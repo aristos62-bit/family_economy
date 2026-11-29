@@ -11,7 +11,7 @@
 |---|---|---|
 | — | *(καμία ανοιχτή εκκρεμότητα)* | — |
 
-> Τα **SEC-005c**, **SEC-006a**, **SEC-006b**, **E90**, **E91**, **E92** διορθώθηκαν 28/11/2026 (`2.3.19+26`). Τα **E93–E101** διορθώθηκαν επίσης (E93–E100 στις 28/11/2026, **E101 στις 29/11/2026** — χωρίς version bump).
+> Τα **SEC-005c**, **SEC-006a**, **SEC-006b**, **E90**, **E91**, **E92** διορθώθηκαν 28/11/2026 (`2.3.19+26`). Τα **E93–E101** διορθώθηκαν επίσης (E93–E100 στις 28/11/2026, **E101 στις 29/11/2026** — χωρίς version bump). Το **P3** (dead code) έκλεισε επίσης 29/11/2026.
 
 > **L11** ✅ **FIXED** 27/11/2026 (`2.3.14+21`): ο κεντρικός presenter `AppMessenger` + `MessagePolicy` ολοκληρώθηκε και τα 89 sites μεταφέρθηκαν (0 άμεσα `SnackBar(`). Ο post-commit έλεγχος βρήκε **E77–E83**· **όλα διορθώθηκαν** και το νέο device test πέρασε. Λεπτομέρειες παρακάτω.
 
@@ -151,7 +151,7 @@
 | E99 | Στο 2ο πάτημα ανανέωσης crypto μέσα στο cooldown 30″ δεν γίνεται τίποτα και δεν εμφανίζεται μήνυμα (σιωπηλό `return`) | — | ✅ FIXED | 2026-11-28 |
 | E100 | Ο editor διάταξης μπορεί να αποθηκεύσει προεπιλογές πάνω από την πραγματική διάταξη (πριν/μετά το timeout 2″ ή σε drag/toggle) | — | ✅ FIXED | 2026-11-28 |
 | E101 | Η σελίδα Προϋπολογισμών δεν ενημερώνει τα «Spent» όταν αλλάζει μόνο η κατηγορία/υποκατηγορία μιας κίνησης — απαιτείται cold start | `budget_spent_sync_policy.dart` (νέο) | ✅ FIXED | 2026-11-29 |
-| P3 | `getBudgetsByPeriodAndAccount` (`budgets_provider.dart:641` στην έκδοση πριν το E101) — 0 σημεία κλήσης | — | ℹ️ INFO | 2026-11-29 |
+| P3 | `getBudgetsByPeriodAndAccount` (`budgets_provider.dart:641` στην έκδοση πριν το E101) — 0 σημεία κλήσης | — | ✅ FIXED | 2026-11-29 |
 
 ### Λεπτομέρειες
 
@@ -786,11 +786,13 @@
 - **Αρχεία:** `lib/core/utils/budget_spent_sync_policy.dart` (νέο), `lib/providers/budgets_provider.dart`, `lib/providers/transactions_provider.dart`, `lib/models/budget_model.dart`, `lib/presentation/screens/budget/budget_page.dart`, `test/unit/core/utils/budget_spent_sync_policy_test.dart` (νέο), `test/unit/models/budget_model_test.dart`, `DESIGN.md` §5.2/§5.6.
 - **Κατάσταση:** ✅ FIXED 29/11/2026 (analyze 0/0/0, 409/409· device test POCO X3 ✅).
 
-**P3 — Νεκρή μέθοδος `getBudgetsByPeriodAndAccount` (ℹ️ INFO 29/11/2026)**
+**P3 — Νεκρή μέθοδος `getBudgetsByPeriodAndAccount` (✅ FIXED 29/11/2026, χωρίς version bump)**
 
 - **Εύρημα:** 0 σημεία κλήσης σε `lib/` και `test/` (έλεγχος 29/11/2026· στη γραμμή `:641` του `budgets_provider.dart` πριν το E101).
 - **Επίπτωση:** καμία λειτουργική — τεχνικό χρέος (dead code).
-- **Κατάσταση:** ℹ️ INFO — δεν αφαιρέθηκε (εκτός scope E101)· καταγράφεται για μελλοντικό καθαρισμό.
+- **Διόρθωση:** αφαιρέθηκαν οι γραμμές 504–520 του `budgets_provider.dart` (doc comment + σώμα μεθόδου)· επιβεβαιώθηκε ότι δεν υπάρχει καμία κλήση σε `lib/`, `test/` ή `DESIGN.md`.
+- **Quality gates:** `flutter analyze` 0/0/0 · `flutter test` **409/409** (καμία αλλαγή συμπεριφοράς· χωρίς build/device test).
+- **Κατάσταση:** ✅ FIXED 29/11/2026.
 
 ## Πώς προσθέτω εύρημα
 

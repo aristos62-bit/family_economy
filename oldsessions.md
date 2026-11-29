@@ -22,9 +22,9 @@
 | | |
 |---|---|
 | Έκδοση | **2.3.19+26** |
-| Τελευταίο κεφάλαιο | **58** — E101: Spent σε πραγματικό χρόνο (**✅ FIXED**, 2026-11-29) |
+| Τελευταίο κεφάλαιο | **59** — P3: αφαίρεση νεκρής μεθόδου (**✅ FIXED**, 2026-11-29) |
 | Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **409/409** · rules emulator ✅ 6/6 · device tests POCO X3 ✅ (E94–E101) |
-| Επόμενη εκκρεμότητα | *(καμία ανοιχτή — P3 ℹ️ INFO)* |
+| Επόμενη εκκρεμότητα | *(καμία ανοιχτή — P3 ✅ FIXED)* |
 
 ## Κεφάλαια
 
@@ -88,14 +88,15 @@
 | 56 | 2026-11-28 | 49 | [E98–E99: μηνύματα μετατροπέα](oldsessions/56-e98-e99-converter-messages.md) | E98: `setState` + `return` στο 429 → το πρώτο 429 δείχνει το μήνυμα ορίου· E99: το cooldown 30″ δείχνει «Αναμονή Xs» αντί για σιωπηλό return· analyze 0/0/0, **400/400**· device tests POCO X3 ✅· χωρίς version bump |
 | 57 | 2026-11-28 | 50 | [E100: φραγή αποθήκευσης διάταξης](oldsessions/57-e100-layout-save-guard.md) | `_layoutLoaded` gate: καμία εγγραφή πριν επιτυχή ανάγνωση· καμία χρήση `fallback()` στον editor· disabled save/drag/toggle/περίοδος + retry· αμυντικοί έλεγχοι στις 3 save μεθόδους· analyze 0/0/0, **400/400**· device test POCO X3 ✅· χωρίς version bump |
 | 58 | 2026-11-29 | 51 | [E101: Spent σε πραγματικό χρόνο (v5)](oldsessions/58-e101-spent-sync-v5.md) | Νέο `BudgetSpentSyncPolicy` (fingerprint + `shouldSyncSpent`)· `TransactionsProvider.isPeriodReady` (listener + cache + εύρος)· μία διαδρομή `BudgetsProvider.syncSpentFromCache`· αφαίρεση 5 παλιών μεθόδων/σημείων μηδενισμού· `matchesTransaction` με όλη την `endDate`· analyze 0/0/0, **409/409**· 9 device tests POCO X3 ✅· χωρίς version bump |
+| 59 | 2026-11-29 | 52 | [P3: αφαίρεση νεκρής μεθόδου](oldsessions/59-p3-dead-method.md) | Αφαίρεση `getBudgetsByPeriodAndAccount` (0 call sites σε `lib/`/`test/`/`DESIGN.md`)· καμία αλλαγή συμπεριφοράς· analyze 0/0/0, **409/409**· χωρίς build/device test· χωρίς version bump· P3 ✅ FIXED |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **58** (01–58) |
+| Κεφάλαια στον φάκελο | **59** (01–59) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **3174** |
+| Σύνολο γραμμών κεφαλαίων | **3231** |
 
 > Στο τέλος κάθε session: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

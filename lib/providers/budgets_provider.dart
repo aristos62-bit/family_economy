@@ -501,24 +501,6 @@ class BudgetsProvider extends ChangeNotifier {
     }
   }
 
-  /// Get budgets for specific period and account
-  List<BudgetModel> getBudgetsByPeriodAndAccount({
-    required DateTime startDate,
-    required DateTime endDate,
-    String? accountId,
-  }) {
-    return budgets.where((budget) {
-      final periodMatches = budget.startDate.isAtSameMomentAs(startDate) &&
-          budget.endDate.isAtSameMomentAs(endDate);
-
-      final accountMatches = accountId == null
-          ? budget.accountId == null
-          : budget.accountId == accountId;
-
-      return periodMatches && accountMatches;
-    }).toList();
-  }
-
   // ============================================================
   // DISPOSE
   // ============================================================
