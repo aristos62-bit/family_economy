@@ -11,7 +11,7 @@
 |---|---|---|
 | — | *(καμία ανοιχτή εκκρεμότητα)* | — |
 
-> Τα **SEC-005c**, **SEC-006a**, **SEC-006b**, **E90**, **E91**, **E92** διορθώθηκαν 28/11/2026 (`2.3.19+26`). Τα **E93–E100** διορθώθηκαν επίσης 28/11/2026 (χωρίς version bump).
+> Τα **SEC-005c**, **SEC-006a**, **SEC-006b**, **E90**, **E91**, **E92** διορθώθηκαν 28/11/2026 (`2.3.19+26`). Τα **E93–E101** διορθώθηκαν επίσης (E93–E100 στις 28/11/2026, **E101 στις 29/11/2026** — χωρίς version bump).
 
 > **L11** ✅ **FIXED** 27/11/2026 (`2.3.14+21`): ο κεντρικός presenter `AppMessenger` + `MessagePolicy` ολοκληρώθηκε και τα 89 sites μεταφέρθηκαν (0 άμεσα `SnackBar(`). Ο post-commit έλεγχος βρήκε **E77–E83**· **όλα διορθώθηκαν** και το νέο device test πέρασε. Λεπτομέρειες παρακάτω.
 
@@ -150,6 +150,8 @@
 | E98 | Στο πρώτο 429 του μετατροπέα χάνεται το μήνυμα ορίου API — το `catch` αντικαθιστά το ειδικό μήνυμα με το γενικό | — | ✅ FIXED | 2026-11-28 |
 | E99 | Στο 2ο πάτημα ανανέωσης crypto μέσα στο cooldown 30″ δεν γίνεται τίποτα και δεν εμφανίζεται μήνυμα (σιωπηλό `return`) | — | ✅ FIXED | 2026-11-28 |
 | E100 | Ο editor διάταξης μπορεί να αποθηκεύσει προεπιλογές πάνω από την πραγματική διάταξη (πριν/μετά το timeout 2″ ή σε drag/toggle) | — | ✅ FIXED | 2026-11-28 |
+| E101 | Η σελίδα Προϋπολογισμών δεν ενημερώνει τα «Spent» όταν αλλάζει μόνο η κατηγορία/υποκατηγορία μιας κίνησης — απαιτείται cold start | `budget_spent_sync_policy.dart` (νέο) | ✅ FIXED | 2026-11-29 |
+| P3 | `getBudgetsByPeriodAndAccount` (`budgets_provider.dart:641` στην έκδοση πριν το E101) — 0 σημεία κλήσης | — | ℹ️ INFO | 2026-11-29 |
 
 ### Λεπτομέρειες
 
@@ -764,6 +766,31 @@
 - **Διόρθωση:** `_layoutLoaded` gate — χωρίς επιτυχή ανάγνωση δεν γίνεται καμία εγγραφή· καμία χρήση `fallback()` στον editor· disabled «Αποθήκευση»/drag/toggle/περίοδος μέχρι να φορτώσει· μήνυμα «Φόρτωση διάταξης…» και σε αποτυχία «Δεν φορτώθηκε η διάταξη» + «Δοκιμάστε ξανά»· αμυντικοί έλεγχοι και στις τρεις save μεθόδους.
 - **Αρχεία:** `view_option_page.dart`.
 - **Κατάσταση:** ✅ FIXED 28/11/2026 (analyze 0/0/0, 400/400· device test POCO X3 ✅ — η αποθήκευση κλειδώνει χωρίς επιτυχή ανάγνωση).
+
+**E101 — Η σελίδα Προϋπολογισμών δεν ενημερώνει τα «Spent» μετά από αλλαγή κατηγορίας κίνησης (✅ FIXED 29/11/2026, χωρίς version bump)**
+
+- **Πρόβλημα:** αν σε μια κίνηση αλλάξει **μόνο** η κατηγορία/υποκατηγορία (ή ο λογαριασμός), χωρίς αλλαγή ποσού, η σελίδα Προϋπολογισμών δείχνει τα παλιά «Spent» μέχρι cold start. Τα δεδομένα φτάνουν σωστά (ο listener του `TransactionsProvider` ενημερώνει το `BUDGETS_PAGE` cache)· το `budget_page.dart` αρνείται να ξαναϋπολογίσει.
+- **Αιτίες (ίδιο σημείο, `_ensureTransactionsListenerAndRecalc`):**
+  1. `if (_lastTxHash.isEmpty && budgetsP.isSpentCachePopulated) return;` — το `BudgetPage` καταστρέφεται όταν αλλάζει καρτέλα (`PageView` χωρίς keep-alive), άρα το `_lastTxHash` είναι πάντα κενό στο άνοιγμα· το `_spentAmountCache` όμως επιβιώνει στον root `BudgetsProvider` → skip recalc → παλιές τιμές. Με cold start ο provider ξαναδημιουργείται, το cache είναι κενό και ο υπολογισμός γίνεται.
+  2. `_buildTxHash` = `id:amount` μόνο → αλλαγή κατηγορίας/υποκατηγορίας/λογαριασμού/ημερομηνίας δεν αλλάζει το hash → skip.
+- **Απόπειρα 28/11/2026 (⚠️ REVERTED):** `_lastTxHash` → `String?`, αφαίρεση του early-return `isSpentCachePopulated`, hash με `accountId`/`categoryId`/`subcategoryId`/`transferGroupId`/`date`. Device test: **δεν ενημερωνόταν καθόλου** ο προϋπολογισμός — ο recalc έτρεχε πριν γεμίσει το `BUDGETS_PAGE` cache και μηδένιζε όλα τα spent.
+- **Διόρθωση v5 (29/11/2026):**
+  - **Νέο `core/utils/budget_spent_sync_policy.dart`** (καθαρό Dart, 0 Firebase): `buildSpentFingerprint(...)` — ταξινομημένο αποτύπωμα από `id/ποσό/account/category/subcategory/transferGroup/date/transaction_type` κάθε κίνησης + πεδία κάθε budget + `rangeKey`· `shouldSyncSpent(...)` → `false` όταν `datasetReady == false` (ποτέ υπολογισμός πάνω σε άγνωστο/άδειο dataset).
+  - **`TransactionsProvider`:** `TransactionModel.transactionType` (default `'expense'`, από `transaction_type`) και `isPeriodReady(period, start, end)` = ενεργός listener **και** cache **και** ακριβές εύρος. Το `isPeriodReady` αποφασίζει **μόνο** τον υπολογισμό, ποτέ τη φόρτωση (δεν δημιουργεί βρόχο σε permission-denied).
+  - **`BudgetsProvider`:** `syncSpentFromCache(transactions, datasetReady, rangeKey)` — η **μόνη** διαδρομή· κρατά `_lastSpentFingerprint`/`_lastSpentRangeKey` και καλεί `calculateSpentAmountsFromCache` + `notifyListeners()` μόνο όταν άλλαξαν. `invalidateSpentFingerprint()` στο app resume (χωρίς να αγγίζει το cache).
+  - **Αφαιρέθηκαν:** `calculateSpentAmount`, `recalculateAllSpentAmounts`, `_calculateSpentAmountsAsync`, `saveBudget` (0 call sites), `isSpentCachePopulated`, ο μηδενισμός του cache στο `saveBudgetBatch` και ο επανυπολογισμός στο `updateBudgetDates`.
+  - **`budget_page.dart`:** αφαιρέθηκαν `_lastTxHash`/`_buildTxHash`· ένα debounce 250 ms που **δεν** ακυρώνεται σε κάθε build· μέσα σε αυτό διαβάζονται φρέσκα period txs, υπολογίζεται το `isPeriodReady` και καλείται `syncSpentFromCache`· τα `_listeningStart/_listeningEnd` γράφονται στο post-frame callback πριν το `loadPeriod`.
+  - **`BudgetModel.matchesTransaction`:** άνω όριο `date < endDate + 1 ημέρα` — περιλαμβάνει **όλη** την `endDate` (π.χ. 23:59), όπως το Firestore query.
+- **Tests:** `flutter test` **409/409** (9 νέα: 8 στο `budget_spent_sync_policy_test.dart`, 1 όριο 23:59 στο `budget_model_test.dart`).
+- **Device test (POCO X3):** 9 σενάρια ✅ — αλλαγή μόνο κατηγορίας, μόνο λογαριασμού, κίνηση 23:59 `endDate` (και 00:01 εκτός), δημιουργία/επεξεργασία budget από φόρμα χωρίς μηδενισμό, offline με τελευταίες τιμές χωρίς loop, επανασύνδεση. Στοιχεία: `device test/E101_device_tests.md`, screenshots `e101_01…e101_21`.
+- **Αρχεία:** `lib/core/utils/budget_spent_sync_policy.dart` (νέο), `lib/providers/budgets_provider.dart`, `lib/providers/transactions_provider.dart`, `lib/models/budget_model.dart`, `lib/presentation/screens/budget/budget_page.dart`, `test/unit/core/utils/budget_spent_sync_policy_test.dart` (νέο), `test/unit/models/budget_model_test.dart`, `DESIGN.md` §5.2/§5.6.
+- **Κατάσταση:** ✅ FIXED 29/11/2026 (analyze 0/0/0, 409/409· device test POCO X3 ✅).
+
+**P3 — Νεκρή μέθοδος `getBudgetsByPeriodAndAccount` (ℹ️ INFO 29/11/2026)**
+
+- **Εύρημα:** 0 σημεία κλήσης σε `lib/` και `test/` (έλεγχος 29/11/2026· στη γραμμή `:641` του `budgets_provider.dart` πριν το E101).
+- **Επίπτωση:** καμία λειτουργική — τεχνικό χρέος (dead code).
+- **Κατάσταση:** ℹ️ INFO — δεν αφαιρέθηκε (εκτός scope E101)· καταγράφεται για μελλοντικό καθαρισμό.
 
 ## Πώς προσθέτω εύρημα
 

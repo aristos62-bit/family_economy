@@ -84,6 +84,22 @@ void main() {
       expect(b.matchesTransaction(_tx(date: DateTime(2026, 5, 31))), isTrue);
     });
 
+    test('includes the whole end date, even 23:59 (E101)', () {
+      final b = _budget(budgetType: 'total');
+      expect(
+        b.matchesTransaction(_tx(date: DateTime(2026, 5, 31, 23, 59))),
+        isTrue,
+      );
+      expect(
+        b.matchesTransaction(_tx(date: DateTime(2026, 5, 31, 23, 59, 59))),
+        isTrue,
+      );
+      expect(
+        b.matchesTransaction(_tx(date: DateTime(2026, 6, 1, 0, 0))),
+        isFalse,
+      );
+    });
+
     test('rejects out-of-range dates', () {
       final b = _budget(budgetType: 'total');
       expect(b.matchesTransaction(_tx(date: DateTime(2026, 4, 30))), isFalse);

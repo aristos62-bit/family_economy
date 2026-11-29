@@ -22,9 +22,9 @@
 | | |
 |---|---|
 | Έκδοση | **2.3.19+26** |
-| Τελευταίο κεφάλαιο | **57** — E100: φραγή αποθήκευσης διάταξης (**✅ FIXED**, 2026-11-28) |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **400/400** · rules emulator ✅ 6/6 · device tests POCO X3 ✅ (E94–E100) |
-| Επόμενη εκκρεμότητα | *(καμία ανοιχτή)* |
+| Τελευταίο κεφάλαιο | **58** — E101: Spent σε πραγματικό χρόνο (**✅ FIXED**, 2026-11-29) |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **409/409** · rules emulator ✅ 6/6 · device tests POCO X3 ✅ (E94–E101) |
+| Επόμενη εκκρεμότητα | *(καμία ανοιχτή — P3 ℹ️ INFO)* |
 
 ## Κεφάλαια
 
@@ -87,14 +87,15 @@
 | 55 | 2026-11-28 | 48 | [E97: μήνυμα προγραμματισμένων 5″](oldsessions/55-e97-scheduled-5s.md) | `duration: 5s` στη μία κλήση του `home_page.dart`· global policy αμετάβλητο· analyze 0/0/0, **400/400**· device test POCO X3 ✅· επαλήθευση deployed rules SEC-006b (byte-identical, `f89f2943`)· χωρίς version bump |
 | 56 | 2026-11-28 | 49 | [E98–E99: μηνύματα μετατροπέα](oldsessions/56-e98-e99-converter-messages.md) | E98: `setState` + `return` στο 429 → το πρώτο 429 δείχνει το μήνυμα ορίου· E99: το cooldown 30″ δείχνει «Αναμονή Xs» αντί για σιωπηλό return· analyze 0/0/0, **400/400**· device tests POCO X3 ✅· χωρίς version bump |
 | 57 | 2026-11-28 | 50 | [E100: φραγή αποθήκευσης διάταξης](oldsessions/57-e100-layout-save-guard.md) | `_layoutLoaded` gate: καμία εγγραφή πριν επιτυχή ανάγνωση· καμία χρήση `fallback()` στον editor· disabled save/drag/toggle/περίοδος + retry· αμυντικοί έλεγχοι στις 3 save μεθόδους· analyze 0/0/0, **400/400**· device test POCO X3 ✅· χωρίς version bump |
+| 58 | 2026-11-29 | 51 | [E101: Spent σε πραγματικό χρόνο (v5)](oldsessions/58-e101-spent-sync-v5.md) | Νέο `BudgetSpentSyncPolicy` (fingerprint + `shouldSyncSpent`)· `TransactionsProvider.isPeriodReady` (listener + cache + εύρος)· μία διαδρομή `BudgetsProvider.syncSpentFromCache`· αφαίρεση 5 παλιών μεθόδων/σημείων μηδενισμού· `matchesTransaction` με όλη την `endDate`· analyze 0/0/0, **409/409**· 9 device tests POCO X3 ✅· χωρίς version bump |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **57** (01–57) |
+| Κεφάλαια στον φάκελο | **58** (01–58) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **3098** |
+| Σύνολο γραμμών κεφαλαίων | **3174** |
 
 > Στο τέλος κάθε session: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

@@ -4,10 +4,10 @@
 // Ρόλος: Real-time Firestore listener for budgets
 // NOTE: spent_amount is calculated dynamically, NOT stored!
 //
-// ✅ FIX v2: Real-time transactions listener → auto-recalculate spent amounts
-// ✅ FIX v2: notifyListeners() added in _calculateSpentAmountsAsync
-// ✅ FIX v2: Debounce on transactions changes to avoid UI spam
-// ✅ FIX v2: Immediate notifyListeners() after budget save (optimistic update)
+// E101: ΜΙΑ διαδρομή υπολογισμού — syncSpentFromCache() από τις κινήσεις
+// της περιόδου BUDGETS_PAGE. Το fingerprint (budget_spent_sync_policy.dart)
+// αποφασίζει πότε χρειάζεται recalc, ώστε να μη μηδενίζονται τα Spent πριν
+// φτάσουν τα δεδομένα και να μη γίνονται άσκοποι υπολογισμοί.
 // ============================================================
 
 import 'dart:async';
@@ -15,6 +15,7 @@ import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:family_economy/models/budget_model.dart';
 import 'package:family_economy/providers/transactions_provider.dart';
+import 'package:family_economy/core/utils/budget_spent_sync_policy.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 
@@ -32,6 +33,10 @@ class BudgetsProvider extends ChangeNotifier {
 
   // Cache for spent amounts (calculated dynamically)
   final Map<String, double> _spentAmountCache = {};
+
+  // E101: τελευταίο επιτυχές αποτύπωμα δεδομένων/περιόδου
+  String? _lastSpentFingerprint;
+  String? _lastSpentRangeKey;
 
   BudgetsProvider({
     required this.userId,
@@ -58,11 +63,6 @@ class BudgetsProvider extends ChangeNotifier {
     return _spentAmountCache[budgetUuid] ?? 0.0;
   }
 
-  /// Επιστρέφει true αν το cache έχει τιμές για ΟΛΟΥΣ τους ενεργούς budgets
-  bool get isSpentCachePopulated {
-    if (budgets.isEmpty) return false;
-    return budgets.every((b) => _spentAmountCache.containsKey(b.uuid));
-  }
   /// Group budgets by (name, account, start_date, end_date)
   Map<String, List<BudgetModel>> get groupedBudgets {
     final Map<String, List<BudgetModel>> groups = {};
@@ -183,121 +183,53 @@ class BudgetsProvider extends ChangeNotifier {
   // SPENT AMOUNT CALCULATION
   // ============================================================
 
-  /// Calculate spent amount for a specific budget
-  Future<double> calculateSpentAmount(BudgetModel budget) async {
+  /// E101: ξαναϋπολογίζει τα Spent μόνο όταν το dataset είναι έτοιμο και
+  /// το αποτύπωμα άλλαξε. Επιστρέφει true μόνο όταν έγινε πραγματικός
+  /// υπολογισμός (και άρα `notifyListeners()`).
+  bool syncSpentFromCache({
+    required List<TransactionModel> transactions,
+    required bool datasetReady,
+    required String rangeKey,
+  }) {
+    if (!datasetReady) return false;
+
+    final fingerprint = BudgetSpentSyncPolicy.buildSpentFingerprint(
+      transactions: transactions,
+      budgets: _budgets,
+      rangeKey: rangeKey,
+    );
+
+    final shouldSync = BudgetSpentSyncPolicy.shouldSyncSpent(
+      datasetReady: datasetReady,
+      fingerprint: fingerprint,
+      rangeKey: rangeKey,
+      previousFingerprint: _lastSpentFingerprint,
+      previousRangeKey: _lastSpentRangeKey,
+    );
+
+    if (!shouldSync) return false;
+
     try {
-      DebugConfig.print('📊 Calculating spent for: ${budget.uuid}');
-
-      var query = _db
-          .collection('users')
-          .doc(userId)
-          .collection('transactions')
-          .where('deleted', isEqualTo: false)
-          .where('date',
-          isGreaterThanOrEqualTo: Timestamp.fromDate(budget.startDate))
-          .where('date',
-          isLessThan: Timestamp.fromDate(
-              budget.endDate.add(const Duration(days: 1))));
-
-      // Filter by account if specified
-      if (budget.accountId != null) {
-        query = query.where('account_id', isEqualTo: budget.accountId);
-      }
-
-      // ✅ CRITICAL: Use cache-first to avoid network wait in offline mode
-      QuerySnapshot snapshot;
-      try {
-        snapshot = await query
-            .get(const GetOptions(source: Source.cache))
-            .timeout(const Duration(seconds: 2));
-        DebugConfig.print('✅ Used cache for spent calculation: ${budget.uuid}');
-      } catch (e) {
-        // Cache miss or timeout - try server with short timeout
-        DebugConfig.print('⚠️ Cache miss for ${budget.uuid}, trying server...');
-        snapshot = await query
-            .get(const GetOptions(source: Source.serverAndCache))
-            .timeout(
-          const Duration(seconds: 3),
-          onTimeout: () {
-            DebugConfig.print('⏱️ Server timeout for ${budget.uuid} - returning empty');
-            throw TimeoutException('Server query timeout');
-          },
-        );
-      }
-
-      double total = 0.0;
-
-      for (final doc in snapshot.docs) {
-        final data = doc.data() as Map<String, dynamic>? ?? {};
-
-        final amount = (data['amount'] as num?)?.toDouble() ?? 0.0;
-        final transactionType = data['transaction_type'] as String?;
-        final categoryId = data['category_id'] as String?;
-        final subcategoryId = data['subcategory_id'] as String?;
-
-        // Skip transfers
-        if (transactionType == 'transfer') continue;
-
-        // ✅ FIX: Skip income — budgets track EXPENSES only
-        if (transactionType == 'income') continue;
-
-        // Match based on budget type
-        bool matches = false;
-
-        if (budget.isTotalBudget) {
-          // Total budget: all non-transfer transactions
-          matches = true;
-        } else if (budget.isSubcategoryBudget) {
-          // Subcategory budget: exact match
-          matches = categoryId == budget.categoryId &&
-              subcategoryId == budget.subcategoryId;
-        } else if (budget.isCategoryBudget) {
-          // Category budget: all subcategories under this category
-          matches = categoryId == budget.categoryId;
-        }
-
-        if (matches) {
-          total += amount.abs();
-        }
-      }
-
-      // Update cache
-      final rounded = CurrencyFormatter.round(total);
-      _spentAmountCache[budget.uuid] = rounded;
-
-      DebugConfig.print('✅ Spent calculated: ${budget.uuid} = €$rounded');
-      return rounded;
+      calculateSpentAmountsFromCache(transactions);
+      _lastSpentFingerprint = fingerprint;
+      _lastSpentRangeKey = rangeKey;
+      return true;
     } catch (e) {
-      DebugConfig.print('🔴 Error calculating spent amount for ${budget.uuid}: $e');
-      // Set to 0 in cache to prevent repeated errors
-      _spentAmountCache[budget.uuid] = 0.0;
-      return 0.0;
+      DebugConfig.print('🔴 BudgetsProvider: sync spent error: $e');
+      return false;
     }
   }
 
-  /// Recalculate spent amounts for ALL budgets
-  Future<void> recalculateAllSpentAmounts() async {
-    try {
-      for (final budget in budgets) {
-        await calculateSpentAmount(budget);
-      }
-
-      notifyListeners();
-      DebugConfig.print('✅ Recalculated spent amounts for ${budgets.length} budgets');
-    } catch (e) {
-      DebugConfig.print('🔴 Error recalculating spent amounts: $e');
-      rethrow;
-    }
+  /// E101: ακυρώνει το αποτύπωμα (π.χ. app resume) χωρίς να αγγίξει το cache.
+  void invalidateSpentFingerprint() {
+    _lastSpentFingerprint = null;
+    _lastSpentRangeKey = null;
   }
 
   /// Υπολογίζει spent amounts για ΟΛΑ τα budgets από ήδη φορτωμένες συναλλαγές
   /// (in-memory, χωρίς Firestore queries).
   /// [transactions]: λίστα από TransactionsProvider (περίοδος BUDGETS_PAGE)
-  /// [categoryTypes]: categoryId → type ('income'/'expense'), από CategoriesProvider
-  void calculateSpentAmountsFromCache(
-    List<TransactionModel> transactions, {
-    Map<String, String>? categoryTypes,
-  }) {
+  void calculateSpentAmountsFromCache(List<TransactionModel> transactions) {
     DebugConfig.print('📊 BudgetsProvider: calculating spent amounts from cache (${transactions.length} transactions, ${_budgets.length} budgets)');
 
     int matchedCount = 0;
@@ -306,14 +238,11 @@ class BudgetsProvider extends ChangeNotifier {
       double total = 0;
 
       for (final tx in transactions) {
-        // ← skip transfers
-        if (tx.isTransfer) continue;
+        // ← skip transfers (και με τα δύο σήματα: group id ή transaction_type)
+        if (tx.isTransfer || tx.transactionType == 'transfer') continue;
 
-        // ← skip income (αν έχουμε category types)
-        if (categoryTypes != null && tx.categoryId != null) {
-          final catType = categoryTypes[tx.categoryId];
-          if (catType == 'income') continue;
-        }
+        // ← skip income — τα budgets μετρούν ΜΟΝΟ έξοδα
+        if (tx.transactionType == 'income') continue;
 
         // ← budget matching (ημερομηνία, account, budgetType)
         if (!budget.matchesTransaction(tx)) continue;
@@ -333,29 +262,6 @@ class BudgetsProvider extends ChangeNotifier {
   // CRUD OPERATIONS
   // ============================================================
 
-  /// Save budget (create or update)
-  Future<void> saveBudget(BudgetModel budget) async {
-    try {
-      final budgetRef = _db
-          .collection('users')
-          .doc(userId)
-          .collection('budgets')
-          .doc(budget.uuid);
-
-      await budgetRef.set(budget.toMap(), SetOptions(merge: true));
-
-      DebugConfig.print('✅ Budget saved: ${budget.uuid}');
-
-      // Recalculate spent amount for this budget
-      await calculateSpentAmount(budget);
-      notifyListeners(); // ✅ FIX: notify after single save too
-      DebugConfig.print('↗️ Budget saved & UI notified: ${budget.uuid}');
-    } catch (e) {
-      DebugConfig.print('🔴 Error saving budget: $e');
-      rethrow;
-    }
-  }
-
   /// ✅ Batch save multiple budgets (OFFLINE SAFE)
   Future<void> saveBudgetBatch(List<BudgetModel> budgets) async {
     if (budgets.isEmpty) {
@@ -373,10 +279,6 @@ class BudgetsProvider extends ChangeNotifier {
       }
       // Πρόσθεσε τα νέα
       _budgets.addAll(budgets);
-      // Αρχικοποίηση cache (προσωρινά 0, θα υπολογιστεί στο background)
-      for (final b in budgets) {
-        _spentAmountCache[b.uuid] = 0.0;
-      }
       notifyListeners(); // άμεση ενημέρωση UI
 
       final batch = _db.batch();
@@ -409,40 +311,11 @@ class BudgetsProvider extends ChangeNotifier {
         DebugConfig.print('⚠️ BATCH SAVE: Committed to cache (will sync when online)');
       }
 
-      // Υπολόγισε spent amounts στο background (δεν μπλοκάρει)
-      _calculateSpentAmountsAsync(budgets);
-
-      DebugConfig.print('✅ BATCH SAVE: Complete (spent calculation in background)');
+      DebugConfig.print('✅ BATCH SAVE: Complete');
     } catch (e) {
       DebugConfig.print('🔴 BATCH SAVE ERROR: $e');
       rethrow;
     }
-  }
-
-  /// ✅ Calculate spent amounts asynchronously (non-blocking)
-  /// ✅ FIX: Now calls notifyListeners() at the end so UI updates automatically
-  Future<void> _calculateSpentAmountsAsync(List<BudgetModel> budgets) async {
-    for (final budget in budgets) {
-      try {
-        // This may take time in offline mode, but won't block the UI
-        await calculateSpentAmount(budget).timeout(
-          const Duration(seconds: 2),
-          onTimeout: () {
-            DebugConfig.print('⏱️ Spent calculation timeout for ${budget.uuid} - setting to 0.0');
-            _spentAmountCache[budget.uuid] = 0.0;
-            return 0.0;
-          },
-        );
-      } catch (e) {
-        DebugConfig.print('⚠️ Background spent calculation failed for ${budget.uuid}: $e');
-        // Set to 0 in cache to prevent errors
-        _spentAmountCache[budget.uuid] = 0.0;
-      }
-    }
-
-    // ✅ FIX: Notify AFTER all calculations complete
-    notifyListeners();
-    DebugConfig.print('✅ Background spent calculation complete for ${budgets.length} budgets → UI notified');
   }
 
   /// Delete single budget
@@ -616,15 +489,6 @@ class BudgetsProvider extends ChangeNotifier {
         }
       } catch (e) {
         DebugConfig.print('⚠️ updateBudgetDates: written to cache (will sync when online)');
-      }
-
-      // Recalculate spent amounts after date change
-      for (final budget in groupBudgets) {
-        final updated = budget.copyWith(
-          startDate: newStartDate,
-          endDate: newEndDate,
-        );
-        await calculateSpentAmount(updated);
       }
 
       notifyListeners(); // ✅ FIX: notify after date update too

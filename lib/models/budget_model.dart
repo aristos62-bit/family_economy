@@ -190,7 +190,12 @@ class BudgetModel {
   /// (ημερομηνία, λογαριασμός, budget type).
   /// ΔΕΝ ελέγχει income/expense/transfer — o caller κάνει skip.
   bool matchesTransaction(TransactionModel tx) {
-    if (tx.date.isBefore(startDate) || tx.date.isAfter(endDate)) return false;
+    // E101: το άνω όριο ακολουθεί το Firestore query
+    // (`date < endDate + 1 ημέρα`) → περιλαμβάνει ΟΛΗ την endDate (π.χ. 23:59).
+    final endExclusive = endDate.add(const Duration(days: 1));
+    if (tx.date.isBefore(startDate) || !tx.date.isBefore(endExclusive)) {
+      return false;
+    }
     if (accountId != null && tx.accountId != accountId) return false;
     if (isTotalBudget) return true;
     if (isSubcategoryBudget) return tx.categoryId == categoryId && tx.subcategoryId == subcategoryId;

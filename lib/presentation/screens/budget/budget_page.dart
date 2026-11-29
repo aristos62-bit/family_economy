@@ -43,12 +43,7 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
   DateTime? _listeningStart;
   DateTime? _listeningEnd;
 
-  String _lastTxHash = '';
   DateTime? _lastResumed;
-
-  String _buildTxHash(List<TransactionModel> txs) {
-    return txs.map((t) => '${t.id}:${t.amount}').join('|');
-  }
 
   bool _loadScheduled = false;
 
@@ -74,9 +69,9 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
       }
       _lastResumed = now;
       DebugConfig.print(
-        '📱 BudgetPage: app resumed — invalidating hash for recalc',
+        '📱 BudgetPage: app resumed — invalidating spent fingerprint',
       );
-      _lastTxHash = '';
+      context.read<BudgetsProvider>().invalidateSpentFingerprint();
     }
   }
 
@@ -610,7 +605,6 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
   void _ensureTransactionsListenerAndRecalc({
     required TransactionsProvider transactionsP,
     required BudgetsProvider budgetsP,
-    required CategoriesProvider categoriesP,
     required List<BudgetModel> visibleBudgets,
   }) {
     if (visibleBudgets.isEmpty) return;
@@ -630,15 +624,20 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
         _listeningStart != minStart ||
         _listeningEnd != maxEnd;
 
-    // 2) ✅ ΜΗΝ καλείς loadPeriod μέσα στο build → μετά το frame
+    // 2) ✅ ΜΗΝ καλείς loadPeriod μέσα στο build → μετά το frame.
+    // Το isPeriodReady ΔΕΝ αποφασίζει φόρτωση (θα δημιουργούσε βρόχο σε
+    // permission-denied) — μόνο τον υπολογισμό.
     if (rangeChanged && !_loadScheduled) {
-      _listeningStart = minStart;
-      _listeningEnd = maxEnd;
       _loadScheduled = true;
 
       WidgetsBinding.instance.addPostFrameCallback((_) {
         _loadScheduled = false;
         if (!mounted) return;
+
+        // E101: τα πεδία γράφονται ΕΔΩ, ώστε να περιγράφουν αυτό που
+        // πραγματικά φορτώνεται (όχι ένα μεταγενέστερο build).
+        _listeningStart = minStart;
+        _listeningEnd = maxEnd;
 
         DebugConfig.print(
           '📅 BudgetPage: loading BUDGETS_PAGE period $minStart → $maxEnd',
@@ -647,45 +646,27 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
       });
     }
 
-    // 3) ✅ Recalc μόνο όταν αλλάξουν τα transactions του period
-    final allTxs = transactionsP.getTransactionsForPeriod('BUDGETS_PAGE');
-    final txHash = _buildTxHash(allTxs);
+    // 3) ✅ E101: ένας debounce που ΔΕΝ ακυρώνεται σε κάθε build.
+    // Μέσα στο timer διαβάζονται φρέσκα δεδομένα· ο provider αποφασίζει
+    // με fingerprint αν χρειάζεται recalc (και κάνει το notifyListeners).
+    if (_recalcDebounce != null) return;
 
-    if (txHash == _lastTxHash) {
-      DebugConfig.print('🔄 BudgetPage: tx hash unchanged — skip recalc');
-      return;
-    }
-
-    if (_lastTxHash.isEmpty && budgetsP.isSpentCachePopulated) {
-      DebugConfig.print(
-        '🔄 BudgetPage: first load, cache populated — skip recalc',
-      );
-      _lastTxHash = txHash;
-      return;
-    }
-
-    DebugConfig.print(
-      '🔄 BudgetPage: tx hash changed — scheduling in-memory recalc (${allTxs.length} txs, ${budgetsP.budgets.length} budgets)',
-    );
-    _lastTxHash = txHash;
-
-    _recalcDebounce?.cancel();
     _recalcDebounce = Timer(_recalcDebounceDelay, () {
-      try {
-        final categoryTypes = <String, String>{};
-        for (final cat in categoriesP.allCategories) {
-          categoryTypes[cat.uuid] = cat.type;
-        }
-        budgetsP.calculateSpentAmountsFromCache(
-          allTxs,
-          categoryTypes: categoryTypes,
-        );
-      } catch (e) {
-        DebugConfig.print('⚠️ BudgetPage spent recalculation error: $e');
-      }
-
+      _recalcDebounce = null;
       if (!mounted) return;
-      setState(() {});
+
+      final txs = transactionsP.getTransactionsForPeriod('BUDGETS_PAGE');
+      final ready = transactionsP.isPeriodReady(
+        'BUDGETS_PAGE',
+        minStart,
+        maxEnd,
+      );
+
+      budgetsP.syncSpentFromCache(
+        transactions: txs,
+        datasetReady: ready,
+        rangeKey: '${minStart.toIso8601String()}|${maxEnd.toIso8601String()}',
+      );
     });
   }
 
@@ -710,7 +691,6 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
         _ensureTransactionsListenerAndRecalc(
           transactionsP: transactionsP,
           budgetsP: budgetsP,
-          categoriesP: categoriesP,
           visibleBudgets: visibleBudgets,
         );
 

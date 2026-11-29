@@ -23,6 +23,7 @@ class TransactionModel {
   final String? transferGroupId;
   final double amount;
   final DateTime date;
+  final String transactionType; // 'expense' | 'income' | 'transfer'
   final String? notes;
   final List<String> tagIds; // ✅ ΝΕΟΝ: tag UUIDs
 
@@ -35,6 +36,7 @@ class TransactionModel {
     this.transferGroupId,
     required this.amount,
     required this.date,
+    this.transactionType = 'expense',
     this.notes,
     this.tagIds = const [],
   });
@@ -51,6 +53,7 @@ class TransactionModel {
       transferGroupId: data['transfer_group_id'] as String?,
       amount: (data['amount'] as num).toDouble(),
       date: (data['date'] as Timestamp).toDate(),
+      transactionType: (data['transaction_type'] as String?) ?? 'expense',
       notes: data['notes'] as String?,
       tagIds: List<String>.from(data['tags'] as List<dynamic>? ?? []),
     );
@@ -125,6 +128,17 @@ class TransactionsProvider extends ChangeNotifier {
   /// Check if period has active listener
   bool hasActiveListener(String period) {
     return _periodListeners.containsKey(period);
+  }
+
+  /// E101: το dataset της περιόδου είναι έτοιμο για υπολογισμούς spent.
+  /// Αληθές μόνο όταν υπάρχει ενεργός listener, το cache έχει περιεχόμενο
+  /// και το αποθηκευμένο εύρος ταιριάζει ακριβώς με το ζητούμενο.
+  bool isPeriodReady(String period, DateTime start, DateTime end) {
+    if (!hasActiveListener(period)) return false;
+    if (!isPeriodCached(period)) return false;
+    final range = _periodRanges[period];
+    if (range == null) return false;
+    return range.start == start && range.end == end;
   }
 
   // ============================================================

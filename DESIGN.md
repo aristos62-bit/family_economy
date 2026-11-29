@@ -457,8 +457,8 @@ lib/
 |---|---|---|
 | `AccountsProvider` | Λίστα λογαριασμών + **εξαιρέσεις από το σύνολο** (E27) | `updateAccountBalance` **ενεργή** (εγγραφή E20)· οι εξαιρέσεις ζουν εδώ (getter/setter, prefs) ώστε Λογαριασμοί & `graf_4` να δείχνουν το ίδιο σύνολο· η νεκρή `applyLocalBalanceDelta` **αφαιρέθηκε** (E22) |
 | `CategoriesProvider` | Categories + subcategories | `firstLoad` flag για UI readiness |
-| `TransactionsProvider` | Transactions ανά περίοδο | Cache + φίλτρα |
-| `BudgetsProvider` | Budgets + spent | **Τρεις** διαδρομές υπολογισμού (βλ. §5.6) |
+| `TransactionsProvider` | Transactions ανά περίοδο | Cache + φίλτρα· `isPeriodReady` (ενεργός listener + cache + εύρος) για spent |
+| `BudgetsProvider` | Budgets + spent | **Μία** διαδρομή: `syncSpentFromCache` + fingerprint (βλ. §5.6) |
 | `NotificationsProvider` | Ειδοποιήσεις + scheduling | Timer **2 λεπτών** για catch-up recurring |
 | `TagsProvider` | Tags | Optimistic CRUD |
 | `ThemeProvider` | ThemeMode | Μόνο SharedPreferences — **χωρίς** Firestore |
@@ -509,11 +509,19 @@ lib/
 
 ### 5.6 Budgets — υπολογισμός spent
 
-| Διαδρομή | Μέθοδος | Χρήση |
-|---|---|---|
-| Προβολή/λίστα | `calculateSpentAmountsFromCache(...)` (`budgets_provider.dart:297`) | In-memory, 0 επιπλέον queries |
-| Ανά budget | `calculateSpentAmount(...)` (`:187`) | Κλήσεις στα `:282`, `:350`, `:627` |
-| Background recalc | `_calculateSpentAmountsAsync(...)` (`:424`) | Μετά από αλλαγές |
+**E101 (29/11/2026): μία διαδρομή υπολογισμού — το spent βγαίνει πάντα από τις τρέχουσες κινήσεις.**
+
+| Στοιχείο | Ρόλος |
+|---|---|
+| `core/utils/budget_spent_sync_policy.dart` | Καθαρό Dart (0 Firebase): `buildSpentFingerprint(...)` — ταξινομημένο αποτύπωμα `id/ποσό/account/category/subcategory/transferGroup/date/type` για κινήσεις + πεδία budgets + `rangeKey`· `shouldSyncSpent(...)` → `false` όταν `datasetReady == false` |
+| `BudgetsProvider.syncSpentFromCache(...)` (`budgets_provider.dart:189`) | Ο **μόνος** δρόμος: αν το fingerprint/range άλλαξε, καλεί `calculateSpentAmountsFromCache` + `notifyListeners()`· αλλιώς δεν κάνει τίποτα. Καλείται από `budget_page.dart` |
+| `BudgetsProvider.invalidateSpentFingerprint()` (`:224`) | Μηδενίζει το αποτύπωμα (app resume) **χωρίς** να αγγίξει το cache |
+| `calculateSpentAmountsFromCache(...)` (`:232`) | In-memory, 0 queries· skip transfer (`isTransfer` ή `transaction_type == 'transfer'`) και income· `CurrencyFormatter.round` |
+| `TransactionsProvider.isPeriodReady(period, start, end)` (`transactions_provider.dart:136`) | «Είναι έτοιμο το dataset;» = ενεργός listener **και** cache **και** ακριβές εύρος. Αποφασίζει **μόνο** τον υπολογισμό, ποτέ τη φόρτωση (δεν δημιουργεί βρόχο σε permission-denied) |
+
+**Αφαιρέθηκαν (E101):** `calculateSpentAmount`, `recalculateAllSpentAmounts`, `_calculateSpentAmountsAsync`, `saveBudget` (0 call sites), `isSpentCachePopulated`, ο μηδενισμός του cache στο `saveBudgetBatch` και ο επανυπολογισμός στο `updateBudgetDates`.
+
+`BudgetModel.matchesTransaction` ακολουθεί το Firestore query: `date >= startDate && date < endDate + 1 ημέρα` — περιλαμβάνει **όλη** την `endDate` (π.χ. 23:59).
 
 ### 5.7 Session
 
