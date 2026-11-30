@@ -14,6 +14,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'package:family_economy/core/utils/account_deletion_policy.dart';
+import 'package:family_economy/core/services/session_lock_service.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/deletion_guard_policy.dart';
 import 'package:family_economy/services/notifications_service.dart';
@@ -144,6 +145,9 @@ class DeletionGuardService {
     } catch (e) {
       DebugConfig.print('⚠️ deletion guard cancelAll failed: $e');
     }
+
+    // E109: αυτή η διαδρομή δεν περνά από το `AuthService.signOut`.
+    SessionLockService.instance.detach();
 
     try {
       await FirebaseAuth.instance.signOut();

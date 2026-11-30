@@ -8,7 +8,9 @@ import 'package:family_economy/core/errors/user_message_exception.dart';
 import 'package:family_economy/core/services/auth_service.dart';
 import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/services/account_deletion_service.dart';
+import 'package:family_economy/core/services/biometric_settings_service.dart';
 import 'package:family_economy/core/services/deletion_guard_service.dart';
+import 'package:family_economy/core/services/session_lock_service.dart';
 import 'package:family_economy/core/utils/account_deletion_policy.dart';
 import 'package:family_economy/core/utils/password_change_policy.dart';
 import 'package:family_economy/services/onboarding_service.dart';
@@ -267,6 +269,20 @@ class _LoginRegisterPageState extends State<LoginRegisterPage> {
 
       final userData = ensured.data;
       final currency = userData?['default_currency'] as String? ?? 'EUR';
+
+      // E109: κλείδωμα σε επιστροφή από background. Χρησιμοποιεί το doc που
+      // μόλις διαβάστηκε (0 επιπλέον reads)· offline + κενό cache → χωρίς
+      // attach, όπως και οι υπόλοιπες ρυθμίσεις ασφαλείας.
+      if (userData != null) {
+        SessionLockService.instance.attach(
+          uid,
+          BiometricSettings(
+            enabled: (userData['fingerprint_enabled'] as bool?) ?? false,
+            mode: (userData['biometric_mode'] as String?) ?? 'always',
+            remember: (userData['biometric_remember'] as bool?) ?? false,
+          ),
+        );
+      }
 
       // E64: offline και το doc δεν υπάρχει ούτε στο cache — ορατό μήνυμα,
       // καμία εγγραφή, η είσοδος συνεχίζει (ίδια φιλοσοφία με E5/2Α).

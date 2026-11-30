@@ -12,8 +12,11 @@ import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 
 // ✅ Offline support imports
+import 'package:family_economy/core/services/auth_service.dart';
 import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/services/deletion_guard_service.dart';
+import 'package:family_economy/core/services/session_lock_service.dart';
+import 'package:family_economy/core/widgets/lock_gate.dart';
 import 'package:family_economy/core/widgets/startup_error_view.dart';
 import 'package:family_economy/presentation/auth/login_page.dart';
 
@@ -180,6 +183,15 @@ Future<void> _bootstrap({
     );
   };
 
+  // E109: «Αποσύνδεση» από την κλειδωμένη οθόνη — ίδιο pattern με τον guard.
+  SessionLockService.instance.onSignOutRequested = () async {
+    await AuthService().signOut();
+    navigatorKey.currentState?.pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const LoginRegisterPage()),
+      (route) => false,
+    );
+  };
+
   DebugConfig.startup("runApp starting");
   runApp(
     MultiProvider(
@@ -228,7 +240,9 @@ class MyApp extends StatelessWidget {
 
         return MediaQuery(
           data: mediaQuery.copyWith(textScaler: textScaler),
-          child: AnnouncementOverlay(child: child ?? const SizedBox.shrink()),
+          child: AnnouncementOverlay(
+            child: LockGate(child: child ?? const SizedBox.shrink()),
+          ),
         );
       },
 

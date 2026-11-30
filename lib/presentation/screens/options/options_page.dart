@@ -24,6 +24,7 @@ import 'package:family_economy/presentation/screens/categories/expense_categorie
 import 'package:family_economy/core/widgets/helper_calculator_sheet.dart';
 import 'package:family_economy/core/services/biometric_auth_service.dart';
 import 'package:family_economy/core/services/biometric_settings_service.dart';
+import 'package:family_economy/core/services/session_lock_service.dart';
 import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/app_info.dart';
@@ -2008,6 +2009,9 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
           });
           return;
         }
+
+        // E109: μόλις ταυτοποιήθηκε — μη μετρηθεί το system prompt ως απουσία.
+        SessionLockService.instance.markAuthenticated();
       }
 
       if (!mounted) return;
@@ -2050,6 +2054,9 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
       );
 
       await BiometricSettingsService.instance.saveAll(_userId, s);
+
+      // E109: η αλλαγή ισχύει αμέσως, χωρίς νέο login.
+      SessionLockService.instance.updateSettings(s);
 
       if (!mounted) return;
 

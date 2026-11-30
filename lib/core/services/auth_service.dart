@@ -6,6 +6,7 @@ import 'package:family_economy/core/data/schema.dart';
 import 'package:family_economy/core/data/user_doc_policy.dart';
 import 'package:family_economy/core/errors/user_message_exception.dart';
 import 'package:family_economy/core/services/deletion_guard_service.dart';
+import 'package:family_economy/core/services/session_lock_service.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 
 /// E64: αποτέλεσμα της εξασφάλισης του user document.
@@ -248,6 +249,7 @@ class AuthService {
   /// «ενεργός» listener μετά το signOut.
   Future<void> signOut() async {
     await DeletionGuardService.instance.detach();
+    SessionLockService.instance.detach();
     await _auth.signOut();
   }
 

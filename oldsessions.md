@@ -21,10 +21,10 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.3.20+27** |
-| Τελευταίο κεφάλαιο | **65** — E108: tombstone create σε σκέλος μεταφοράς που λείπει (**✅**) |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **429/429** · rules emulator ✅ 26/26 · device tests E107/E108 ✅ |
-| Επόμενη εκκρεμότητα | SEC-008 ⏸️ deferred (κεφ. 61) · SEC-010 ⏳ |
+| Έκδοση | **2.3.21+28** |
+| Τελευταίο κεφάλαιο | **66** — E109: βιομετρικό κλείδωμα στην επιστροφή από background (**✅**) |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **446/446** · rules emulator ✅ 26/26 · device tests E109 ✅ |
+| Επόμενη εκκρεμότητα | SEC-008 ⏸️ deferred (κεφ. 61) · SEC-010 ⏳ · P4 (recents) ⏳ · P5 (`biometric_remember`) ⏳ |
 
 ## Κεφάλαια
 
@@ -95,14 +95,15 @@
 | 63 | 2026-11-30 | 54 | [E106: επεξεργασία budget χωρίς σιωπηλή διαγραφή](oldsessions/63-e106-budget-edit-policy.md) | Νέο `budget_edit_policy.dart` (prefill/plan, reuse uuid, preservation total/ανενεργών)· init μετά `firstLoad` + φίλτρο «Όλες»· confirm dialog πριν από deletes· κενή φόρμα blocked (`budgetNothingToSave`)· `_disposed` στο `BudgetsProvider`· 13 tests → **429/429**, analyze 0/0/0· device tests POCO X3 8/8 ✅ (prefill 300/100, cancel, αφαίρεση 1, total ανέπαφο, cleanup 17 alive)· χωρίς version bump |
 | 64 | 2026-11-30 | 55 | [E107: guard γονέα στο update του settings](oldsessions/64-e107-settings-parent-guard.md) | Επαναφορά `parentActive()` στο `update` του `settings` (χάθηκε στο rewrite `fa7e887`)· 2 emulator checks → **22/22**· deploy rules ✅· device test POCO X3 (8.5→12.5 persisted, restore 8.5, logout)· analyze 0/0/0, **429/429**· χωρίς version bump |
 | 65 | 2026-11-30 | 56 | [E108: tombstone create σε σκέλος μεταφοράς που λείπει](oldsessions/65-e108-tombstone-create.md) | `isTombstoneCreate()`/`isFullCreate()` στο `transactions` create (rules-only)· 4 emulator checks → **26/26**· deploy rules ✅· device test POCO X3 (transfer 1 €, peer leg διαγραμμένο μέσω REST, διαγραφή από app → tombstone `{deleted, updated_at}` χωρίς `amount`, υπόλοιπα επανήλθαν)· analyze 0/0/0, **429/429**· χωρίς version bump |
+| 66 | 2026-11-30 | 57 | [E109: βιομετρικό κλείδωμα στην επιστροφή από background](oldsessions/66-e109-biometric-lock.md) | Νέο `AppLockPolicy` (grace 5″), `SessionLockService` (singleton, `locked`/`lastError`, observer, injectable auth, `markAuthenticated`), `LockGate` (overlay πάνω από Navigator)· attach με 0 reads σε `app_start`/`login_page`, detach σε `AuthService.signOut` + `DeletionGuardService`, `updateSettings` από Ρυθμίσεις· κλειδώνει μόνο `always` + διαθέσιμο βιομετρικό, `on_demand` ποτέ· 17 νέα tests → **446/446**· device tests POCO X3 14/14 ✅· **v2.3.21+28** |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **65** (01–65) |
+| Κεφάλαια στον φάκελο | **66** (01–66) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **3738** |
+| Σύνολο γραμμών κεφαλαίων | **3827** |
 
 > Στο τέλος κάθε session: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

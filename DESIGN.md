@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.3.20+27`** (`pubspec.yaml`) |
+| App version | **`2.3.21+28`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,17 +131,17 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.3.20+27)        ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.3.21+28)        ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
    ├── Windows   Runner.rc         FLUTTER_VERSION* (flutter_tools/cmake)   (auto)
    ├── Web       build/web/version.json                                     (auto)
    │
-   └── build_and_setup_final.bat  APP_VER=2.3.20 · BUILD_NO=27   (από pubspec, STEP 0)
-         ├── APK      FamilyBudget_v2.3.20.apk
+   └── build_and_setup_final.bat  APP_VER=2.3.21 · BUILD_NO=28   (από pubspec, STEP 0)
+         ├── APK      FamilyBudget_v2.3.21.apk
          └── ISCC /DMyAppVersion /DMyBuildNo /DMyOutputBase
-               └── FamilyBudgetSetup_v2.3.20.exe   (FileVersion 2.3.20.27)
+               └── FamilyBudgetSetup_v2.3.21.exe   (FileVersion 2.3.21.28)
 ```
 
 **Κανόνες παραγωγής (R1–R5):**
@@ -154,7 +154,7 @@ pubspec.yaml  (version: 2.3.20+27)        ← ΜΟΝΟ εδώ αλλάζει η 
 | **R4** | Κάθε παραδοτέο φέρει την έκδοση **στο όνομα** | `FamilyBudget_v2.1.2.apk`, `FamilyBudgetSetup_v2.1.2.exe` |
 | **R5** | Κάθε release = **tag** | `v2.1.0` στο commit του release |
 
-Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.3.20 (build 27)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
+Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.3.21 (build 28)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
 
 #### 1.5.3 Πίνακας απόφασης
 
@@ -242,7 +242,7 @@ pubspec.yaml  (version: 2.3.20+27)        ← ΜΟΝΟ εδώ αλλάζει η 
 
 | Στοιχείο | Πλήθος |
 |---|---|
-| Dart αρχεία στο `lib/` | **120** (0 tracked `*.backup`· τα τοπικά είναι ignored) |
+| Dart αρχεία στο `lib/` | **123** (0 tracked `*.backup`· τα τοπικά είναι ignored) |
 | Σελίδες (`*_page.dart`) | 32 |
 | Αρχεία Oil module | 13 (`oil_page.dart` + `oil/`) |
 | Providers | 7 |
@@ -413,6 +413,8 @@ lib/
 
 > **Από `2.3.17+24` (E87/E88, E94):** η αρχική διάταξη γραφημάτων προφορτώνεται **μία φορά** μέσω `ChartLayoutPrefs.loadWithin(uid)` μόλις γίνει γνωστό το `uid` και περνά στο `HomePage` → `GeneralViewPage(initialLayout)`. Το πρώτο καρέ της Αρχικής δείχνει την τελική διάταξη· αν η ανάγνωση ξεπεράσει τα **500 ms** ή αποτύχει, επιστρέφεται `null` και η σελίδα φορτώνει μόνη της όπως πριν. Κάθε **νέα** `GeneralViewPage` (το `PageView` την καταστρέφει στην αλλαγή καρτέλας) ξαναδιαβάζει τα prefs με όριο **2 s** — το `initialLayout` μένει μόνο για το πρώτο καρέ (E94). Η ίδια προφόρτωση γίνεται και στο `login_page.dart` πριν τη μετάβαση.
 
+> **Από `2.3.21+28` (E109):** μετά το βιομετρικό gate (βήμα 4) και **πριν** τη μετάβαση, το `SessionLockService.attach(uid, bio)` ενεργοποιεί το κλείδωμα στην επιστροφή από background με τις **ίδιες** ρυθμίσεις (0 επιπλέον reads). Το attach γίνεται και στο `login_page.dart` μετά το `ensureUserDocument` (μόνο όταν υπάρχει `data`).
+
 ### 4.4 `MyApp` / `ErrorApp`
 
 - **E59 (`2.3.10+17`):** ο `Phoenix` wrapper και η εξάρτηση `flutter_phoenix` **αφαιρέθηκαν** — το `MyApp.build` επιστρέφει απευθείας το `MaterialApp`. Καμία αναφορά δεν έμεινε σε `lib/`/`test/` (`pubspec.lock`: μόνο το `flutter_phoenix` έφυγε, το transitive `nested` προέρχεται από άλλο πακέτο).
@@ -424,7 +426,8 @@ lib/
 - `localizationsDelegates`: Material/Widgets/Cupertino.
 - `supportedLocales`: `el-GR` (προεπιλογή), `en-US` (fallback).
 - `themeMode` από `ThemeProvider` (light/dark/system).
-- `builder`: `TextScaler` clamp **0.85 – 1.45** + `AnnouncementOverlay`.
+- `builder`: `TextScaler` clamp **0.85 – 1.45** + `AnnouncementOverlay` + `LockGate` (E109: overlay πάνω από τον Navigator· κλειδωμένο → `IgnorePointer` + `ExcludeSemantics` στο περιεχόμενο και αδιαφανής οθόνη).
+- **E109 (`2.3.21+28`):** το `SessionLockService.instance.onSignOutRequested` ορίζεται στο composition root (δίπλα στο `DeletionGuardService.onLocked`) — κάνει `AuthService().signOut()` και `pushAndRemoveUntil` στη σελίδα σύνδεσης.
 - Κεντρικός presenter μηνυμάτων: `AppMessenger` (`core/messaging/app_messenger.dart`) + `MessagePolicy` (`core/utils/message_policy.dart`) — όλα τα μηνύματα περνούν από εκεί (βλ. §5.5).
 
 ---
@@ -909,6 +912,8 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 | Υλοποίηση | `local_auth` + `FlutterFragmentActivity` (Android) |
 | Ρυθμίσεις ανά χρήστη | `biometric_mode`: `always` / `on_demand`, `biometric_remember` |
 | Πού ελέγχεται | `AppStart` (mode `always`) → πριν το κύριο UI |
+| Κλείδωμα σε resume (E109) | `SessionLockService` + `LockGate`: μόνο `enabled && mode == always`, χρήστης συνδεδεμένος, **διαθέσιμο** βιομετρικό, απουσία ≥ **5″**· `on_demand` δεν κλειδώνει ποτέ· Web/Windows χωρίς βιομετρικό δεν κλειδώνουν |
+| Ροή ξεκλειδώματος | Αυτόματο prompt μετά το πρώτο frame· ακύρωση/σφάλμα → παραμένει κλειδωμένο + «Ξεκλείδωμα»/«Αποσύνδεση»· `markAuthenticated()` μετά από επιτυχές prompt εκτός lock (Ρυθμίσεις) |
 
 ### 8.8 Ειδοποιήσεις & scheduled
 
@@ -1033,6 +1038,8 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 | L33 | **Windows build:** με VS 2022 17.10.1 + Windows SDK 10.0.22621.0 το link αποτυγχάνει (LNK2019/LNK1120: `__std_*`, `_Cnd_timedwait_for_unchecked`, `_Avx2WmemEnabled` από Firebase C++ SDK 13.13.1). Απαιτείται VS 2026 18.1.1 + SDK 10.0.26100 (flutterfire #17270) | §2.5 |
 | L34 | **KGP:** `file_picker`, `firebase_auth`, `firebase_core`, `package_info_plus`, `shared_preferences_android` εφαρμόζουν ακόμα Kotlin Gradle Plugin· μελλοντική Flutter θα αποτύχει μέχρι να υιοθετήσουν Built-in Kotlin | §2.1 |
 | L36 | `ConnectivityService`: το `dispose()` (ακύρωση debounce timer + stream subscription, `connectivity_service.dart:111-116`) **δεν καλείται** πουθενά — ο provider χρησιμοποιεί `.value` (`main.dart:189-191`) και το `MyApp` είναι πλέον `StatelessWidget` (χωρίς `dispose`). Σκόπιμο singleton που ζει όσο η διεργασία· επίπτωση μόνο σε hot-restart, καμία στη λειτουργία | §4.1, §5.9 |
+| L37 | **Recents (E109):** το στιγμιότυπο της εφαρμογής στη λίστα «Πρόσφατων» του Android δείχνει το περιεχόμενο της τελευταίας οθόνης· δεν υπάρχει `FLAG_SECURE` (native αλλαγή, εκτός scope E109 — P4) | §8.7 |
+| L38 | **Offline + κενό cache (E109):** αν στο login το `ensureUserDocument` δεν επιστρέψει `data`, δεν γίνεται `SessionLockService.attach` → κανένα κλείδωμα σε resume μέχρι την επόμενη εκκίνηση (ίδια φιλοσοφία με E65· καταγράφεται, δεν μπλοκάρει την είσοδο) | §4.3, §8.7 |
 
 ---
 

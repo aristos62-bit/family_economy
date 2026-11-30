@@ -11,6 +11,7 @@ import 'package:family_economy/core/services/biometric_auth_service.dart';
 import 'package:family_economy/core/services/biometric_settings_service.dart';
 import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/services/deletion_guard_service.dart';
+import 'package:family_economy/core/services/session_lock_service.dart';
 import 'package:family_economy/core/utils/account_deletion_policy.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
@@ -155,6 +156,10 @@ class _AppStartState extends State<AppStart> {
           throw const UserMessageException('Αποτυχία βιομετρικής ταυτοποίησης');
         }
       }
+
+      // E109: κλείδωμα σε επιστροφή από background με τις ρυθμίσεις που
+      // μόλις διαβάστηκαν (0 επιπλέον reads).
+      SessionLockService.instance.attach(uid, bio);
 
       if (!mounted) return;
 
