@@ -4,10 +4,12 @@
 // ============================================================
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 // Core imports
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
+import 'package:family_economy/core/data/user_doc_policy.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
@@ -213,6 +215,9 @@ class _AccountsPageState extends State<AccountsPage>
                 // Όνομα
                 TextField(
                   controller: nameController,
+                  inputFormatters: [
+                    LengthLimitingTextInputFormatter(FieldLimits.accountName),
+                  ],
                   decoration: InputDecoration(
                     labelText: 'Όνομα',
                     border: const OutlineInputBorder(),
@@ -433,6 +438,9 @@ class _AccountsPageState extends State<AccountsPage>
                 // Όνομα
                 TextField(
                   controller: nameController,
+                  inputFormatters: [
+                    LengthLimitingTextInputFormatter(FieldLimits.accountName),
+                  ],
                   decoration: InputDecoration(
                     labelText: 'Όνομα',
                     border: const OutlineInputBorder(),

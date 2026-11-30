@@ -163,7 +163,7 @@ class _TagsManagementPageState extends State<TagsManagementPage> {
               ),
             ),
           // ─── Error Banner ────────────────────────────────
-          if (tagsProvider.error != null)
+          if (tagsProvider.writeError != null || tagsProvider.error != null)
             Semantics(
               liveRegion: true,
               child: Container(
@@ -185,10 +185,11 @@ class _TagsManagementPageState extends State<TagsManagementPage> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        MessagePolicy.fromProvider(
-                          tagsProvider.error,
-                          action: 'φόρτωσης ετικετών',
-                        ),
+                        tagsProvider.writeError ??
+                            MessagePolicy.fromProvider(
+                              tagsProvider.error,
+                              action: 'φόρτωσης ετικετών',
+                            ),
                         style: TypographyUI.bodySmall(
                           brightness,
                         ).copyWith(color: ColorsUI.getError(brightness)),
@@ -205,7 +206,9 @@ class _TagsManagementPageState extends State<TagsManagementPage> {
                             color: ColorsUI.getError(brightness),
                           ),
                         ),
-                        onPressed: tagsProvider.clearError,
+                        onPressed: tagsProvider.writeError != null
+                            ? tagsProvider.clearWriteError
+                            : tagsProvider.clearError,
                         tooltip: 'Κλείσιμο',
                       ),
                     ),

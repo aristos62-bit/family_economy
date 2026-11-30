@@ -8,8 +8,48 @@ service cloud.firestore {
 
     // 🔐 USERS ROOT DOCUMENT
     match /users/{userId} {
-      // ✅ Προσθήκη ελέγχου userId != "" για αποφυγή denials κατά το initialization της εφαρμογής
-      allow read, create, update, delete: if isSignedIn() && request.auth.uid == userId && userId != "";
+
+      function isOwner() {
+        return isSignedIn() && request.auth.uid == userId && userId != "";
+      }
+
+      // SEC-008: ΑΝΕΝΕΡΓΟ (απόφαση χρήστη 29/11/2026) — ανοιχτή εγγραφή.
+      // Καλείται από rootCreateOk() και rootUpdateOk() (exit from deleted).
+      // Ενεργοποίηση: επανάφερε το σώμα από backups/2026-11-29-sec007-sec008/.
+      function emailAllowed() {
+        return true;
+      }
+
+      // ── SEC-007 helpers ────────────────────────────────────
+      function strMax(value, max) {
+        return value is string && value.size() <= max;
+      }
+
+      function timestampOrShortString(value) {
+        return value is timestamp || strMax(value, 40);
+      }
+
+      function keysOk() {
+        return request.resource.data.keys().size() <= 60;
+      }
+
+      // Μόνο σε update: το πεδίο άλλαξε ΚΑΙ υπάρχει ακόμα στο νέο doc.
+      function touched(name) {
+        return name in request.resource.data.diff(resource.data).affectedKeys()
+          && name in request.resource.data;
+      }
+
+      function userIdCreateOk() {
+        return !('user_id' in request.resource.data)
+          || (request.resource.data.user_id is string
+              && request.resource.data.user_id == userId);
+      }
+
+      function userIdUpdateOk() {
+        return !('user_id' in request.resource.data.diff(resource.data).affectedKeys())
+          || (request.resource.data.user_id is string
+              && request.resource.data.user_id == userId);
+      }
 
       // SEC-006b: νέο doc σε υποσυλλογή μόνο όταν το root doc υπάρχει και δεν
       // είναι σημασμένο για διαγραφή. Τα delete μένουν ελεύθερα ώστε να τρέχει
@@ -22,112 +62,293 @@ service cloud.firestore {
                .data.get('deleted', false) != true;
       }
 
-      // ✅ TAGS
-      match /tags/{tagId} {
-        allow read, update, delete:
-          if isSignedIn() && request.auth.uid == userId && userId != "";
-        allow create:
-          if isSignedIn() && request.auth.uid == userId && userId != ""
-             && parentActive();
+      function subCreateOk() {
+        return parentActive() && keysOk() && userIdCreateOk();
+      }
+
+      function subUpdateOk() {
+        return keysOk() && userIdUpdateOk();
+      }
+
+      // ── ROOT: create / update validation ───────────────────
+      // Marker διαγραφής (SEC-005b): 2 πεδία, χωρίς allow-list.
+      function isMarkerCreate() {
+        return 'deleted' in request.resource.data
+          && request.resource.data.deleted == true
+          && request.resource.data.keys().hasOnly(['deleted', 'deleted_at', 'updated_at'])
+          && 'deleted_at' in request.resource.data;
+      }
+
+      function isExitFromDeleted() {
+        return resource.data.get('deleted', false) == true
+          && request.resource.data.get('deleted', false) != true;
+      }
+
+      function rootCreateOk() {
+        return emailAllowed()
+          && 'onboarding_completed' in request.resource.data
+          && request.resource.data.onboarding_completed is bool
+          && 'created_at' in request.resource.data
+          && request.resource.data.created_at is timestamp
+          && (!('deleted' in request.resource.data)
+              || request.resource.data.deleted is bool)
+          && (!('is_guest' in request.resource.data)
+              || request.resource.data.is_guest is bool)
+          && (!('fingerprint_enabled' in request.resource.data)
+              || request.resource.data.fingerprint_enabled is bool)
+          && (!('biometric_remember' in request.resource.data)
+              || request.resource.data.biometric_remember is bool)
+          && (!('updated_at' in request.resource.data)
+              || timestampOrShortString(request.resource.data.updated_at))
+          && (!('last_sync_at' in request.resource.data)
+              || timestampOrShortString(request.resource.data.last_sync_at))
+          && (!('default_currency' in request.resource.data)
+              || strMax(request.resource.data.default_currency, 8))
+          && (!('preferred_language' in request.resource.data)
+              || strMax(request.resource.data.preferred_language, 20))
+          && (!('display_name' in request.resource.data)
+              || strMax(request.resource.data.display_name, 120))
+          && (!('username' in request.resource.data)
+              || strMax(request.resource.data.username, 120))
+          && (!('email' in request.resource.data)
+              || strMax(request.resource.data.email, 254))
+          && (!('biometric_mode' in request.resource.data)
+              || request.resource.data.biometric_mode in ['always', 'on_demand'])
+          && (!('last_modified_device_id' in request.resource.data)
+              || strMax(request.resource.data.last_modified_device_id, 128))
+          && (!('uuid' in request.resource.data)
+              || strMax(request.resource.data.uuid, 128))
+          && (!('auth_provider' in request.resource.data)
+              || strMax(request.resource.data.auth_provider, 40))
+          && (!('user_id' in request.resource.data)
+              || (request.resource.data.user_id is string
+                  && request.resource.data.user_id == userId));
+      }
+
+      function rootUpdateOk() {
+        return (!isExitFromDeleted() || emailAllowed())
+          && (!touched('deleted') || request.resource.data.deleted is bool)
+          && (!touched('onboarding_completed')
+              || request.resource.data.onboarding_completed is bool)
+          && (!touched('is_guest') || request.resource.data.is_guest is bool)
+          && (!touched('fingerprint_enabled')
+              || request.resource.data.fingerprint_enabled is bool)
+          && (!touched('biometric_remember')
+              || request.resource.data.biometric_remember is bool)
+          && (!touched('created_at')
+              || request.resource.data.created_at is timestamp)
+          && (!touched('updated_at')
+              || timestampOrShortString(request.resource.data.updated_at))
+          && (!touched('last_sync_at')
+              || timestampOrShortString(request.resource.data.last_sync_at))
+          && (!touched('default_currency')
+              || strMax(request.resource.data.default_currency, 8))
+          && (!touched('preferred_language')
+              || strMax(request.resource.data.preferred_language, 20))
+          && (!touched('display_name')
+              || strMax(request.resource.data.display_name, 120))
+          && (!touched('username')
+              || strMax(request.resource.data.username, 120))
+          && (!touched('email')
+              || strMax(request.resource.data.email, 254))
+          && (!touched('biometric_mode')
+              || request.resource.data.biometric_mode in ['always', 'on_demand'])
+          && (!touched('last_modified_device_id')
+              || strMax(request.resource.data.last_modified_device_id, 128))
+          && (!touched('uuid')
+              || strMax(request.resource.data.uuid, 128))
+          && (!touched('auth_provider')
+              || strMax(request.resource.data.auth_provider, 40))
+          && (!touched('user_id')
+              || (request.resource.data.user_id is string
+                  && request.resource.data.user_id == userId));
+      }
+
+      allow read, delete: if isOwner();
+      allow create: if isOwner() && (isMarkerCreate() || rootCreateOk());
+      allow update: if isOwner() && rootUpdateOk();
+
+      // ── TIER A: validated collections ──────────────────────
+      // ✅ BUDGETS
+      match /budgets/{budgetId} {
+        allow read, delete: if isOwner();
+        allow create: if isOwner() && subCreateOk()
+          && 'amount' in request.resource.data
+          && request.resource.data.amount is number
+          && 'deleted' in request.resource.data
+          && request.resource.data.deleted is bool
+          && 'start_date' in request.resource.data
+          && strMax(request.resource.data.start_date, 10)
+          && 'end_date' in request.resource.data
+          && strMax(request.resource.data.end_date, 10)
+          && 'created_at' in request.resource.data
+          && request.resource.data.created_at is timestamp
+          && 'updated_at' in request.resource.data
+          && request.resource.data.updated_at is timestamp
+          && 'user_id' in request.resource.data
+          && request.resource.data.user_id is string
+          && request.resource.data.user_id == userId;
+        allow update: if isOwner() && subUpdateOk()
+          && (!touched('amount') || request.resource.data.amount is number)
+          && (!touched('deleted') || request.resource.data.deleted is bool)
+          && (!touched('start_date')
+              || strMax(request.resource.data.start_date, 10))
+          && (!touched('end_date')
+              || strMax(request.resource.data.end_date, 10))
+          && (!touched('created_at')
+              || request.resource.data.created_at is timestamp)
+          && (!touched('updated_at')
+              || request.resource.data.updated_at is timestamp);
       }
 
       // ✅ ACCOUNTS
       match /accounts/{accountId} {
-        allow read, update, delete: if isSignedIn() && request.auth.uid == userId && userId != "";
-        allow create:
-          if isSignedIn() && request.auth.uid == userId && userId != ""
-             && parentActive();
-      }
-
-      // ✅ CATEGORIES & SUBCATEGORIES (Βελτιωμένο με recursive wildcard)
-      match /categories/{categoryId} {
-        allow read, update, delete: if isSignedIn() && request.auth.uid == userId && userId != "";
-        allow create:
-          if isSignedIn() && request.auth.uid == userId && userId != ""
-             && parentActive();
-
-        // ✅ Καλύπτει τις subcategories και οποιαδήποτε άλλη υπο-συλλογή
-        match /{allSubcollections=**} {
-          allow read, update, delete: if isSignedIn() && request.auth.uid == userId && userId != "";
-          allow create:
-            if isSignedIn() && request.auth.uid == userId && userId != ""
-               && parentActive();
-        }
+        allow read, delete: if isOwner();
+        allow create: if isOwner() && subCreateOk()
+          && 'initial_balance' in request.resource.data
+          && request.resource.data.initial_balance is number
+          && 'current_balance' in request.resource.data
+          && request.resource.data.current_balance is number
+          && 'is_active' in request.resource.data
+          && request.resource.data.is_active is bool
+          && 'display_order' in request.resource.data
+          && request.resource.data.display_order is int
+          && 'icon_index' in request.resource.data
+          && request.resource.data.icon_index is int
+          && 'currency' in request.resource.data
+          && strMax(request.resource.data.currency, 8)
+          && 'name' in request.resource.data
+          && strMax(request.resource.data.name, 120)
+          && 'deleted' in request.resource.data
+          && request.resource.data.deleted is bool
+          && 'created_at' in request.resource.data
+          && request.resource.data.created_at is timestamp
+          && 'updated_at' in request.resource.data
+          && request.resource.data.updated_at is timestamp;
+        allow update: if isOwner() && subUpdateOk()
+          && (!touched('initial_balance')
+              || request.resource.data.initial_balance is number)
+          && (!touched('current_balance')
+              || request.resource.data.current_balance is number)
+          && (!touched('is_active')
+              || request.resource.data.is_active is bool)
+          && (!touched('display_order')
+              || request.resource.data.display_order is int)
+          && (!touched('icon_index')
+              || request.resource.data.icon_index is int)
+          && (!touched('currency')
+              || strMax(request.resource.data.currency, 8))
+          && (!touched('name')
+              || strMax(request.resource.data.name, 120))
+          && (!touched('deleted')
+              || request.resource.data.deleted is bool)
+          && (!touched('created_at')
+              || request.resource.data.created_at is timestamp)
+          && (!touched('updated_at')
+              || request.resource.data.updated_at is timestamp);
       }
 
       // ✅ TRANSACTIONS
       match /transactions/{transactionId} {
-        allow read, update, delete: if isSignedIn() && request.auth.uid == userId && userId != "";
-        allow create:
-          if isSignedIn() && request.auth.uid == userId && userId != ""
-             && parentActive();
+        allow read, delete: if isOwner();
+        allow create: if isOwner() && subCreateOk()
+          && 'amount' in request.resource.data
+          && request.resource.data.amount is number
+          && 'deleted' in request.resource.data
+          && request.resource.data.deleted is bool
+          && 'updated_at' in request.resource.data
+          && request.resource.data.updated_at is timestamp
+          && (!('notes' in request.resource.data)
+              || request.resource.data.notes == null
+              || strMax(request.resource.data.notes, 500))
+          && (!('annulled_by_account_deleted' in request.resource.data)
+              || strMax(request.resource.data.annulled_by_account_deleted, 128));
+        allow update: if isOwner() && subUpdateOk()
+          && (!touched('amount') || request.resource.data.amount is number)
+          && (!touched('deleted') || request.resource.data.deleted is bool)
+          && (!touched('updated_at')
+              || request.resource.data.updated_at is timestamp)
+          && (!touched('notes')
+              || request.resource.data.notes == null
+              || strMax(request.resource.data.notes, 500))
+          && (!touched('annulled_by_account_deleted')
+              || strMax(request.resource.data.annulled_by_account_deleted, 128));
       }
 
-      // ✅ BUDGETS
-      match /budgets/{budgetId} {
-        allow read, update, delete: if isSignedIn() && request.auth.uid == userId && userId != "";
-        allow create:
-          if isSignedIn() && request.auth.uid == userId && userId != ""
-             && parentActive();
+      // ── TIER B: universal guards ───────────────────────────
+      // ✅ TAGS
+      match /tags/{tagId} {
+        allow read, delete: if isOwner();
+        allow create: if isOwner() && subCreateOk();
+        allow update: if isOwner() && subUpdateOk();
       }
 
       // ✅ NOTIFICATIONS
       match /notifications/{notificationId} {
-        allow read, update, delete: if isSignedIn() && request.auth.uid == userId && userId != "";
-        allow create:
-          if isSignedIn() && request.auth.uid == userId && userId != ""
-             && parentActive();
+        allow read, delete: if isOwner();
+        allow create: if isOwner() && subCreateOk();
+        allow update: if isOwner() && subUpdateOk();
       }
 
       // ✅ TRANSACTION SPLITS
       match /transaction_splits/{splitId} {
-        allow read, update, delete: if isSignedIn() && request.auth.uid == userId && userId != "";
-        allow create:
-          if isSignedIn() && request.auth.uid == userId && userId != ""
-             && parentActive();
+        allow read, delete: if isOwner();
+        allow create: if isOwner() && subCreateOk();
+        allow update: if isOwner() && subUpdateOk();
       }
 
       // ✅ TRANSACTION TAGS
       match /transaction_tags/{tagLinkId} {
-        allow read, update, delete: if isSignedIn() && request.auth.uid == userId && userId != "";
-        allow create:
-          if isSignedIn() && request.auth.uid == userId && userId != ""
-             && parentActive();
+        allow read, delete: if isOwner();
+        allow create: if isOwner() && subCreateOk();
+        allow update: if isOwner() && subUpdateOk();
       }
 
       // ✅ ATTACHMENTS
       match /attachments/{attachmentId} {
-        allow read, update, delete: if isSignedIn() && request.auth.uid == userId && userId != "";
-        allow create:
-          if isSignedIn() && request.auth.uid == userId && userId != ""
-             && parentActive();
+        allow read, delete: if isOwner();
+        allow create: if isOwner() && subCreateOk();
+        allow update: if isOwner() && subUpdateOk();
       }
 
       // ✅ ACCOUNT SNAPSHOTS
       match /account_snapshots/{snapshotId} {
-        allow read, update, delete: if isSignedIn() && request.auth.uid == userId && userId != "";
-        allow create:
-          if isSignedIn() && request.auth.uid == userId && userId != ""
-             && parentActive();
+        allow read, delete: if isOwner();
+        allow create: if isOwner() && subCreateOk();
+        allow update: if isOwner() && subUpdateOk();
       }
 
       // ✅ SETTINGS
       match /settings/{settingId} {
-        allow read, delete:
-          if isSignedIn() && request.auth.uid == userId && userId != "";
-        allow create, update:
-          if isSignedIn() && request.auth.uid == userId && userId != ""
-             && parentActive();
+        allow read, delete: if isOwner();
+        allow create: if isOwner() && subCreateOk();
+        allow update: if isOwner() && subUpdateOk();
       }
 
       // ✅ OIL PURCHASES
       match /oil_purchases/{purchaseId} {
-        allow read, update, delete:
-          if isSignedIn() && request.auth.uid == userId && userId != "";
-        allow create:
-          if isSignedIn() && request.auth.uid == userId && userId != ""
-             && parentActive();
+        allow read, delete: if isOwner();
+        allow create: if isOwner() && subCreateOk();
+        allow update: if isOwner() && subUpdateOk();
       }
+
+      // ✅ CATEGORIES & SUBCATEGORIES
+      match /categories/{categoryId} {
+        allow read, delete: if isOwner();
+        allow create: if isOwner() && subCreateOk();
+        allow update: if isOwner() && subUpdateOk();
+
+        match /{allSubcollections=**} {
+          allow read, delete: if isOwner();
+          allow create: if isOwner() && subCreateOk();
+          allow update: if isOwner() && subUpdateOk();
+        }
+      }
+    }
+
+    // SEC-008: μόνο το console/admin SDK διαχειρίζεται την allow-list.
+    match /access_allowlist/{emailId} {
+      allow read, write: if false;
     }
 
     // ✅ EXCHANGE RATES (read-only για όλους)

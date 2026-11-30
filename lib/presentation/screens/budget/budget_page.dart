@@ -288,12 +288,12 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
         '[DELETE] Διαγραφή ${uuids.length} budgets (category + subcategory)',
       );
 
-      // ✅ Δείξε άμεσα feedback (δουλεύει και σε offline)
+      // SEC-007: επιτυχία μόνο μετά το await — αν οι κανόνες αρνηθούν,
+      // το catch δείχνει το πραγματικό μήνυμα και όχι ψευδή επιτυχία.
+      await budgetsProvider.deleteBudgetBatch(uuids);
+
       if (!mounted) return;
       AppMessenger.success(context, 'Ο προϋπολογισμός διαγράφηκε');
-
-      // ✅ Το await μπορεί να καθυστερήσει σε offline μέχρι να γυρίσει το internet
-      await budgetsProvider.deleteBudgetBatch(uuids);
     } catch (e) {
       if (!mounted) return;
       AppMessenger.error(
@@ -670,6 +670,54 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
     });
   }
 
+  /// SEC-007: banner άρνησης εγγραφής — μένει μέχρι να το κλείσει ο χρήστης.
+  Widget _buildWriteErrorBanner(
+    BuildContext context,
+    BudgetsProvider budgetsProvider,
+  ) {
+    final brightness = Theme.of(context).brightness;
+    final errorColor = ColorsUI.getError(brightness);
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        width: double.infinity,
+        color: errorColor.withValues(alpha: 0.1),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: Row(
+          children: [
+            ExcludeSemantics(
+              child: Icon(
+                Icons.error_outline_rounded,
+                size: 16,
+                color: errorColor,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                budgetsProvider.writeError!,
+                style: TypographyUI.bodySmall(
+                  brightness,
+                ).copyWith(color: errorColor),
+              ),
+            ),
+            Semantics(
+              button: true,
+              label: 'Κλείσιμο μηνύματος σφάλματος',
+              child: IconButton(
+                icon: ExcludeSemantics(
+                  child: Icon(Icons.close_rounded, size: 16, color: errorColor),
+                ),
+                onPressed: budgetsProvider.clearWriteError,
+                tooltip: 'Κλείσιμο',
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // session available if you need it later (δεν το περνάμε στο InputBudgetPage)
@@ -730,7 +778,7 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
 
         return LayoutBuilder(
           builder: (context, constraints) {
-            return Stack(
+            final content = Stack(
               children: [
                 Padding(
                   padding: const EdgeInsets.only(top: 20),
@@ -1563,6 +1611,13 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                     ),
                   ),
                 ),
+              ],
+            );
+            return Column(
+              children: [
+                if (budgetsP.writeError != null)
+                  _buildWriteErrorBanner(context, budgetsP),
+                Expanded(child: content),
               ],
             );
           },

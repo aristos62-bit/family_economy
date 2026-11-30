@@ -506,15 +506,15 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
         }
       }
 
-      // 2) EDIT MODE: delete old group first
-      if (widget.existingBudgets != null &&
-          widget.existingBudgets!.isNotEmpty) {
-        final oldUuids = widget.existingBudgets!.map((b) => b.uuid).toList();
-        await budgetsP.deleteBudgetBatch(oldUuids);
-      }
+      // 2) EDIT MODE: τα παλιά διαγράφονται στο ίδιο batch με τα νέα
+      // (all-or-nothing — καμία μερική αποθήκευση).
+      final oldUuids = widget.existingBudgets
+              ?.map((b) => b.uuid)
+              .toList(growable: false) ??
+          const <String>[];
 
       // 3) Save new budgets (offline-safe)
-      await budgetsP.saveBudgetBatch(toSave);
+      await budgetsP.saveBudgetBatch(toSave, deleteUuids: oldUuids);
 
       if (!mounted) return;
       Navigator.pop(context, true);

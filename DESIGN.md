@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.3.19+26`** (`pubspec.yaml`) |
+| App version | **`2.3.20+27`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,17 +131,17 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.3.19+26)        ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.3.20+27)        ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
    ├── Windows   Runner.rc         FLUTTER_VERSION* (flutter_tools/cmake)   (auto)
    ├── Web       build/web/version.json                                     (auto)
    │
-   └── build_and_setup_final.bat  APP_VER=2.3.19 · BUILD_NO=26   (από pubspec, STEP 0)
-         ├── APK      FamilyBudget_v2.3.19.apk
+   └── build_and_setup_final.bat  APP_VER=2.3.20 · BUILD_NO=27   (από pubspec, STEP 0)
+         ├── APK      FamilyBudget_v2.3.20.apk
          └── ISCC /DMyAppVersion /DMyBuildNo /DMyOutputBase
-               └── FamilyBudgetSetup_v2.3.19.exe   (FileVersion 2.3.19.26)
+               └── FamilyBudgetSetup_v2.3.20.exe   (FileVersion 2.3.20.27)
 ```
 
 **Κανόνες παραγωγής (R1–R5):**
@@ -154,7 +154,7 @@ pubspec.yaml  (version: 2.3.19+26)        ← ΜΟΝΟ εδώ αλλάζει η 
 | **R4** | Κάθε παραδοτέο φέρει την έκδοση **στο όνομα** | `FamilyBudget_v2.1.2.apk`, `FamilyBudgetSetup_v2.1.2.exe` |
 | **R5** | Κάθε release = **tag** | `v2.1.0` στο commit του release |
 
-Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.3.19 (build 26)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
+Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.3.20 (build 27)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
 
 #### 1.5.3 Πίνακας απόφασης
 
@@ -338,7 +338,7 @@ lib/
       charts/general_view_page.dart, view_option_page.dart
       home/home_page.dart
       options/options_page.dart, change_password_page.dart, database_cleanup_page.dart,
-              delete_account_page.dart, user_details_option.dart, unit_converter_page.dart
+              delete_account_page.dart, unit_converter_page.dart
       options/oil_page.dart + oil/ # oil.dart, tank_*.dart, purchase_*.dart, *_card.dart, utils.dart
       scheduled/scheduled_transactions_page.dart
       splash/splash_screen.dart
@@ -666,6 +666,7 @@ lib/
 | `settings` (doc `oil_tank`) | ✅ |
 | `tags` | ✅ |
 | `exchange_rates` | ⚠️ **0** — μόνο `import-data.js` / `docs/` |
+| `access_allowlist` | **6** — top-level, μόνο console/Admin SDK· φραγή SEC-008 ⏸️ **ανενεργή** |
 | `account_snapshots` | ⚠️ **0** |
 | `attachments` | ⚠️ **0** |
 | `transaction_splits` | ⚠️ **0** |
@@ -779,7 +780,7 @@ schema_version (int), schema_updated_at (Timestamp)
 
 ### 6.4 Δομικά χαρακτηριστικά
 
-- Όλα τα δεδομένα χρήστη ζουν **κάτω από `users/{uid}`** (εκτός από το global `exchange_rates`).
+- Όλα τα δεδομένα χρήστη ζουν **κάτω από `users/{uid}`** (εκτός από το global `exchange_rates` και το admin-only `access_allowlist`).
 - **Soft-delete παντού**: `deleted: boolean` αντί για πραγματική διαγραφή — εκατοντάδες αναφορές σε όλο το `lib/`.
 - Sync πεδία: `uuid` (παντού ως doc id / αναφορά), `updated_at`, `last_modified_device_id`, `deleted` — από δεκάδες έως εκατοντάδες αναφορές.
 - **Διαγραφή λογαριασμού χρήστη**: **client-side cascade** (SEC-005, `AccountDeletionService`) — marker `deleted:true` → 12 συλλογές (υποκατηγορίες πρώτα) → root doc → Auth user. Το Firestore δεν κάνει cascade από μόνο του· το `DatabaseCleanupService` παραμένει για επιλεκτικό καθαρισμό παλιών δεδομένων.
@@ -807,6 +808,7 @@ schema_version (int), schema_updated_at (Timestamp)
 | `users/{uid}/oil_purchases` | `read, create, update, delete` — μόνο ιδιοκτήτης |
 | `users/{uid}/categories/{id}` + `{allSubcollections=**}` | `read, create, update, delete` — μόνο ιδιοκτήτης (recursive wildcard για subcategories) |
 | `exchange_rates/{rateId}` | `read: true` (δημόσιο) · `write: false` |
+| `access_allowlist/{email}` | `read, write: if false` — μόνο console/Admin SDK (SEC-008 — ⏸️ ανενεργό) |
 
 Συνθήκη σε όλα: `isSignedIn() && request.auth.uid == userId && userId != ""`.
 
@@ -818,17 +820,21 @@ exists(/databases/$(database)/documents/users/$(userId))
        .data.get('deleted', false) != true
 ```
 
-Το `Map.get(key, default)` είναι υποχρεωτικό — τα κανονικά docs δεν έχουν πεδίο `deleted`. Εφαρμόζεται **μόνο στα `create`**: (α) τα updates σε διαγραμμένα docs αποτυγχάνουν ούτως ή άλλως με not-found, (β) το cascade delete πρέπει να μείνει ελεύθερο (εκείνη τη στιγμή ο marker είναι `deleted:true`), (γ) τα batched writes έχουν όριο **20 access calls** — ένα `get` ανά doc θα το έσπαγε στα chunks των 499. Το root doc και το `exchange_rates` δεν αλλάζουν.
+Το `Map.get(key, default)` είναι υποχρεωτικό — τα κανονικά docs δεν έχουν πεδίο `deleted`. Εφαρμόζεται **μόνο στα `create`**: (α) τα updates σε διαγραμμένα docs αποτυγχάνουν ούτως ή άλλως με not-found, (β) το cascade delete πρέπει να μείνει ελεύθερο (εκείνη τη στιγμή ο marker είναι `deleted:true`), (γ) τα batched writes έχουν όριο **20 access calls** — ένα `get` ανά doc θα το έσπαγε στα chunks των 499. Το root doc και το `exchange_rates` δεν απέκτησαν `parentActive()`.
 
-Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rules` (6 περιπτώσεις: ενεργός γονέας allow· `deleted:true` deny· missing parent deny· cascade delete allow· root create allow· ξένο uid deny).
+**SEC-007 — validation πεδίων:** το root create/update ελέγχει τύπους και όρια ανά πεδίο (`display_name`/`username` ≤ 120, `email` ≤ 254, `currency` ≤ 8, `language` ≤ 20, `biometric_mode` σε `['always','on_demand']`, `created_at` timestamp, `updated_at` timestamp ή string ≤ 40 για παλιούς clients). Tier A (budgets/accounts/transactions) ελέγχει τα πεδία που γράφει ο client· Tier B (tags, notifications, splits, transaction_tags, attachments, account_snapshots, settings, oil_purchases, categories) μόνο καθολικούς ελέγχους: `user_id` (αν υπάρχει/άλλαξε), `keys().size() <= 60`, `parentActive()` στο create. `schema_version`/`schema_updated_at` μένουν εκτός ελέγχων.
 
-### 7.2 Τι **δεν** κάνουν οι κανόνες
+**SEC-008 — allow-list δημιουργίας (⏸️ ΑΝΕΝΕΡΓΟ από 29/11/2026, βλ. `oldsessions/61-sec008-deferred.md`):** όταν ενεργό, το πλήρες root create απαιτεί `exists(access_allowlist/{lower(email)})`· το marker create (`deleted`, `deleted_at`, `updated_at`) επιτρέπεται χωρίς allow-list (SEC-005b) και η έξοδος από `deleted` απαιτεί allow-list. Read/update υπαρχόντων docs δεν αλλάζουν.
+
+Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rules` (20 περιπτώσεις: root create με/χωρίς allow-list — οι 2 χωρίς allow-list πλέον περιμένουν **allow** λόγω απενεργοποίησης —, marker, λάθος τύποι, Tier A payloads, legacy `user_id`, tombstone, notes > 500, increment + serverTimestamp).
+
+### 7.2 Όρια της validation — τι **δεν** καλύπτεται
 
 | Θέμα | Κατάσταση |
 |---|---|
-| Validation πεδίων (τύποι, εύρη, υποχρεωτικά) | ❌ καμία |
-| Όρια μεγέθους εγγράφων/ arrays | ❌ κανένα |
-| Διαχωρισμός ρόλων (admin/user) | ❌ δεν υπάρχει |
+| Validation πεδίων (τύποι, όρια, υποχρεωτικά) | ⚠️ μερική (SEC-007): root + Tier A (budgets/accounts/transactions)· Tier B μόνο καθολικοί έλεγχοι |
+| Όρια μεγέθους εγγράφων/ arrays | ⚠️ `keys().size() <= 60` ανά doc· όρια string ανά πεδίο σε root/Tier A |
+| Διαχωρισμός ρόλων (admin/user) | ⚠️ allow-list δημιουργίας — ⏸️ ανενεργή (SEC-008)· ρόλοι στην εφαρμογή δεν υπάρχουν |
 | Server-side έλεγχοι (Cloud Functions) | ❌ δεν υπάρχουν |
 | Cascade διαγραφής | ❌ στους κανόνες — η εφαρμογή το κάνει **client-side** (SEC-005, `AccountDeletionService`) |
 | Guard γονέα σε update/delete | ❌ σκόπιμα — μόνο στα `create` (SEC-006b)· τα orphan updates απορρίπτονται από το not-found του Firestore |
@@ -836,7 +842,8 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 ### 7.3 Όρια ασφάλειας του μοντέλου
 
 - Η απομόνωση βασίζεται **αποκλειστικά** στο `request.auth.uid == userId`.
-- Ο client έχει πλήρη δικαιώματα **μέσα** στον δικό του χώρο (συμπεριλαμβανομένης διαγραφής του root `users/{uid}`).
+- Η **δημιουργία** root doc δεν έχει φραγή (SEC-008 ⏸️ ανενεργό από 29/11/2026 — `oldsessions/61-sec008-deferred.md`)· η υποδομή `access_allowlist` (6 docs, id = πεζό email) παραμένει έτοιμη για επανενεργοποίηση.
+- Ο client έχει πλήρη δικαιώματα **μέσα** στον δικό του χώρο, εντός των τύπων/ορίων των SEC-007 (συμπεριλαμβανομένης διαγραφής του root `users/{uid}`).
 - Μετά τη διαγραφή, ο server αρνείται **νέα** docs σε υποσυλλογές (SEC-006b)· τα υπάρχοντα μπορούν να διαβαστούν/ενημερωθούν/διαγραφούν μόνο όσο το root doc υπάρχει (μετά το root delete το Firestore επιστρέφει not-found).
 - Το `exchange_rates` είναι **δημόσια αναγνώσιμο** και μη εγγράψιμο από clients.
 - Δεν υπάρχει διαδρομή διαχειριστή μέσα στην εφαρμογή (όλα μέσω client SDK).
@@ -939,8 +946,8 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 | `firestore.rules`, `firestore.indexes.json` | Κανόνες + 7 indexes (5 ενεργά + 2 legacy· deploy μέσω CLI) |
 | `fam_eco_new.iss` | Inno Setup installer (σχετικές διαδρομές, έκδοση από `/D`) |
 | `build_and_setup_final.bat` | Build + packaging script (version από pubspec, logs σε `build_logs/`) |
-| `import-data.js` + `package.json` + `package-lock.json` | Node.js import script (`firebase-admin`) + `npm run test:rules` (SEC-006b emulator tests) |
-| `tools/rules_test/firestore.rules.test.js` | Emulator tests των κανόνων (6 περιπτώσεις, `@firebase/rules-unit-testing`) |
+| `import-data.js` + `package.json` + `package-lock.json` | Node.js import script (`firebase-admin`) + `npm run test:rules` (SEC-006b/007/008 emulator tests) |
+| `tools/rules_test/firestore.rules.test.js` | Emulator tests των κανόνων (20 περιπτώσεις, `@firebase/rules-unit-testing`) |
 | `data/*.json` (14) | Δεδομένα εισαγωγής |
 | `docs/` (15) | Legacy τεκμηρίωση schema |
 | `backups/` | Τοπικά αντίγραφα — **ignored** (0 tracked) |

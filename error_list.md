@@ -9,7 +9,8 @@
 
 | # | Ενέργεια | ID |
 |---|---|---|
-| — | *(καμία ανοιχτή εκκρεμότητα)* | — |
+| 1 | Έλεγχος πεδίων στους κανόνες Firestore (validation τύπων/ορίων) | SEC-007 |
+| 2 | ~~Φραγή δημιουργίας λογαριασμού χωρίς allow-list~~ — ⏸️ αναβλήθηκε 29/11/2026 (βλ. SEC-008) | SEC-008 |
 
 > Τα **SEC-005c**, **SEC-006a**, **SEC-006b**, **E90**, **E91**, **E92** διορθώθηκαν 28/11/2026 (`2.3.19+26`). Τα **E93–E101** διορθώθηκαν επίσης (E93–E100 στις 28/11/2026, **E101 στις 29/11/2026** — χωρίς version bump). Το **P3** (dead code) έκλεισε επίσης 29/11/2026.
 
@@ -152,6 +153,20 @@
 | E100 | Ο editor διάταξης μπορεί να αποθηκεύσει προεπιλογές πάνω από την πραγματική διάταξη (πριν/μετά το timeout 2″ ή σε drag/toggle) | — | ✅ FIXED | 2026-11-28 |
 | E101 | Η σελίδα Προϋπολογισμών δεν ενημερώνει τα «Spent» όταν αλλάζει μόνο η κατηγορία/υποκατηγορία μιας κίνησης — απαιτείται cold start | `budget_spent_sync_policy.dart` (νέο) | ✅ FIXED | 2026-11-29 |
 | P3 | `getBudgetsByPeriodAndAccount` (`budgets_provider.dart:641` στην έκδοση πριν το E101) — 0 σημεία κλήσης | — | ✅ FIXED | 2026-11-29 |
+| SEC-007 | Κανόνες χωρίς έλεγχο πεδίων (`firestore.rules`): κάθε συνδεδεμένος γράφει ό,τι θέλει στο δικό του doc | — | ✅ FIXED | 2026-11-29 |
+| SEC-008 | Ανοιχτή εγγραφή (`firestore.rules`): κανένας περιορισμός για το ποιος δημιουργεί λογαριασμό | `firestore.rules` — `emailAllowed()` → `true` | ⏸️ DEFERRED | 2026-11-29 |
+| E102 | `updated_at` ως ISO string στο προφίλ (`options_page.dart:1122`) — ασυμφωνία με `auth_service` | — | ✅ FIXED | 2026-11-29 |
+| E103 | Σιωπηλή άρνηση: budgets `saveBudgetBatch`/`deleteBudgetBatch` (`budgets_provider.dart:310-312,399-401`) + stats4 «αποθηκεύτηκαν τοπικά» (`stats4_budget_page.dart:650-652,775`) | — | ✅ FIXED | 2026-11-29 |
+| E104 | Νεκρός κώδικας: `deleteBudget` (`budgets_provider.dart:322`), `deleteBudgetGroup` (:411), `UserDetailsPage` (`user_details_option.dart:10`) — 0 κλήσεις | — | ✅ FIXED | 2026-11-29 |
+| E105 | Καμία επαλήθευση email στην εγγραφή (`auth_service.dart:56-67`) | — | ↪ SEC-010 | 2026-11-29 |
+| SEC-010 | Επαλήθευση email στην εγγραφή (μεταφέρθηκε από E105 — εκτός φάσης SEC-007/008) | — | ⏳ OPEN | 2026-11-29 |
+| E106 | Επεξεργασία προϋπολογισμού: το «Ποσό» δεν προ-συμπληρώνεται (κενό) και η αποθήκευση στέλνει **0 budgets + soft-delete** → ο προϋπολογισμός διαγράφεται· η λίστα κατηγοριών εμφανίζεται μόνο με επιλεγμένο φίλτρο (`input_budget_page.dart:1087`) που δεν αρχικοποιείται σε edit mode | `input_budget_page.dart:670-733` | ⏳ OPEN | 2026-11-29 |
+
+> **SEC-008 ⏸️ DEFERRED (29/11/2026):** η φραγή allow-list υλοποιήθηκε, δοκιμάστηκε (20/20 emulator checks) και deploy-άστηκε (`ruleset 5aaaa119…`), αλλά **απενεργοποιήθηκε με απόφαση χρήστη** — η εγγραφή παραμένει ανοιχτή. Η υποδομή μένει έτοιμη: `access_allowlist` (6 docs) + `emailAllowed()` που πλέον επιστρέφει `true`. Επανενεργοποίηση = επαναφορά του σώματος από `backups/2026-11-29-sec007-sec008/B12-firestore.rules` + `firebase deploy --only firestore:rules`. Το **SEC-007** (validation) παραμένει ενεργό.
+
+> **SEC-007 ✅ FIXED (29/11/2026):** device tests 15–20 πέρασαν σε POCO X3 (`9593c01e`): εγγραφή/root doc, banner denial με 62 πεδία, batch budget (1 νέο + 1 delete = 2 writes), `updated_at` serverTimestamp, dark/320/600 dp, clean install. Λεπτομέρειες: `oldsessions/62-device-tests-15-20.md`.
+
+> **E106 ⏳ OPEN (29/11/2026):** βρέθηκε κατά το device test 17. Παρατηρήθηκε: edit → επιλογή φίλτρου → «Ποσό» κενό· save → log «Starting 0 budgets + 1 deletes» και το doc έγινε `deleted:true` χωρίς νέο doc. Πιθανή αιτία: το prefill/controller init τρέχει μόνο μία φορά στο `_isLoading` post-frame και δεν επαναλαμβάνεται όταν φορτώσουν οι κατηγορίες. Δεν διορθώθηκε — εκτός φάσης SEC-007/008.
 
 ### Λεπτομέρειες
 

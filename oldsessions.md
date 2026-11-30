@@ -21,10 +21,10 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.3.19+26** |
-| Τελευταίο κεφάλαιο | **59** — P3: αφαίρεση νεκρής μεθόδου (**✅ FIXED**, 2026-11-29) |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **409/409** · rules emulator ✅ 6/6 · device tests POCO X3 ✅ (E94–E101) |
-| Επόμενη εκκρεμότητα | *(καμία ανοιχτή — P3 ✅ FIXED)* |
+| Έκδοση | **2.3.20+27** |
+| Τελευταίο κεφάλαιο | **62** — SEC-007: device tests 15–20 (**✅**) |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **416/416** · rules emulator ✅ 20/20 · device tests 15–20 ✅ |
+| Επόμενη εκκρεμότητα | E106 — edit budget χάνει το ποσό/διαγράφει (⏳) · SEC-008 ⏸️ deferred (κεφ. 61) · SEC-010 ⏳ |
 
 ## Κεφάλαια
 
@@ -89,14 +89,17 @@
 | 57 | 2026-11-28 | 50 | [E100: φραγή αποθήκευσης διάταξης](oldsessions/57-e100-layout-save-guard.md) | `_layoutLoaded` gate: καμία εγγραφή πριν επιτυχή ανάγνωση· καμία χρήση `fallback()` στον editor· disabled save/drag/toggle/περίοδος + retry· αμυντικοί έλεγχοι στις 3 save μεθόδους· analyze 0/0/0, **400/400**· device test POCO X3 ✅· χωρίς version bump |
 | 58 | 2026-11-29 | 51 | [E101: Spent σε πραγματικό χρόνο (v5)](oldsessions/58-e101-spent-sync-v5.md) | Νέο `BudgetSpentSyncPolicy` (fingerprint + `shouldSyncSpent`)· `TransactionsProvider.isPeriodReady` (listener + cache + εύρος)· μία διαδρομή `BudgetsProvider.syncSpentFromCache`· αφαίρεση 5 παλιών μεθόδων/σημείων μηδενισμού· `matchesTransaction` με όλη την `endDate`· analyze 0/0/0, **409/409**· 9 device tests POCO X3 ✅· χωρίς version bump |
 | 59 | 2026-11-29 | 52 | [P3: αφαίρεση νεκρής μεθόδου](oldsessions/59-p3-dead-method.md) | Αφαίρεση `getBudgetsByPeriodAndAccount` (0 call sites σε `lib/`/`test/`/`DESIGN.md`)· καμία αλλαγή συμπεριφοράς· analyze 0/0/0, **409/409**· χωρίς build/device test· χωρίς version bump· P3 ✅ FIXED |
+| 60 | 2026-11-29 | 53 | [SEC-007/SEC-008: validation & allow-list στους κανόνες](oldsessions/60-sec007-sec008-rules-validation.md) | Νέο `firestore.rules` (root per-field, Tier A budgets/accounts/transactions, Tier B καθολικοί έλεγχοι, `keys ≤ 60`, marker χωρίς allow-list, `access_allowlist` admin-only)· `_writeError` + banner σε budgets/tags· single batch save+delete· late-denial handlers· onboarding χωρίς root create· serverTimestamp προφίλ· formatters 120/500· νεκρός κώδικας· 20 emulator checks· analyze 0/0/0, **416/416**· v2.3.20+27· deploy/device tests εκκρεμούν |
+| 61 | 2026-11-29 | 53 | [SEC-008: προσωρινή απενεργοποίηση allow-list](oldsessions/61-sec008-deferred.md) | `emailAllowed()` → `true` (3 γρ.)· 2 emulator checks αντεστραμμένα· deploy `29996b48…` (361 γρ., SHA ίδιο)· SEC-007 ενεργό· SEC-008 ⏸️ DEFERRED· analyze 0/0/0, **416/416**· χωρίς version bump |
+| 62 | 2026-11-29 | 53 | [SEC-007: device tests 15–20](oldsessions/62-device-tests-15-20.md) | Εγγραφή/root doc, banner denial 62 πεδίων, batch budget 1+1 = 2 writes, `updated_at` serverTimestamp, dark/320/600 dp, clean install — όλα ✅· νέο E106 (edit budget χάνει ποσό → soft-delete)· διαγραφή `test@yahoo.com` (Auth + Firestore recursive)· χωρίς αλλαγές κώδικα |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **59** (01–59) |
+| Κεφάλαια στον φάκελο | **62** (01–62) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **3231** |
+| Σύνολο γραμμών κεφαλαίων | **3426** |
 
 > Στο τέλος κάθε session: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

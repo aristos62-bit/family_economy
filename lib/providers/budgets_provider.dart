@@ -15,9 +15,11 @@ import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:family_economy/models/budget_model.dart';
 import 'package:family_economy/providers/transactions_provider.dart';
+import 'package:family_economy/core/data/user_doc_policy.dart';
 import 'package:family_economy/core/utils/budget_spent_sync_policy.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/message_policy.dart';
 
 class BudgetsProvider extends ChangeNotifier {
   final String userId;
@@ -28,6 +30,9 @@ class BudgetsProvider extends ChangeNotifier {
   List<BudgetModel> _budgets = [];
   bool _isLoading = true;
   String? _error;
+
+  /// SEC-007: άρνηση εγγραφής — μένει μέχρι να την κλείσει ο χρήστης.
+  String? _writeError;
 
   bool _orphanCleanupDone = false;
 
@@ -57,6 +62,15 @@ class BudgetsProvider extends ChangeNotifier {
 
   bool get isLoading => _isLoading;
   String? get error => _error;
+
+  /// SEC-007: μήνυμα άρνησης εγγραφής (banner — δεν καθαρίζεται από snapshot).
+  String? get writeError => _writeError;
+
+  void clearWriteError() {
+    if (_writeError == null) return;
+    _writeError = null;
+    notifyListeners();
+  }
 
   /// Get spent amount for a budget (from cache or calculate)
   double getSpentAmount(String budgetUuid) {
@@ -259,18 +273,83 @@ class BudgetsProvider extends ChangeNotifier {
   }
 
   // ============================================================
+  // WRITE HELPERS (SEC-007)
+  // ============================================================
+
+  /// Εκτελεί το commit με timeout 3s και ξεχωρίζει την άρνηση κανόνων.
+  ///
+  /// - offline/timeout: όπως σήμερα — η εγγραφή μένει στην τοπική ουρά.
+  /// - permission-denied (άμεσο): `_writeError` + rethrow στον caller.
+  /// - permission-denied (μετά το timeout): μόνο `_writeError` + banner.
+  Future<void> _commitBudgetBatch(
+    WriteBatch batch, {
+    required String label,
+    required int opCount,
+  }) async {
+    bool timedOut = false;
+    final commitFuture = batch.commit();
+
+    unawaited(commitFuture.then<void>(
+      (_) {},
+      onError: (Object error) {
+        // Άμεση άρνηση: την χειρίζεται το await παρακάτω (με rethrow).
+        if (!timedOut) return;
+        _reportWriteDenied(error);
+      },
+    ));
+
+    try {
+      await commitFuture.timeout(
+        const Duration(seconds: 3),
+        onTimeout: () {
+          timedOut = true;
+          DebugConfig.print('⏱️ $label timeout (offline) - queued for sync');
+        },
+      );
+      if (!timedOut) {
+        DebugConfig.print('✅ $label: Server confirmed $opCount writes');
+      }
+    } on FirebaseException catch (e) {
+      if (_reportWriteDenied(e)) rethrow;
+      DebugConfig.print('⚠️ $label: written to cache (will sync when online)');
+    } catch (e) {
+      DebugConfig.print('⚠️ $label: written to cache (will sync when online)');
+    }
+  }
+
+  /// true όταν ο κωδικός είναι άρνηση κανόνων — ενημερώνει το banner.
+  bool _reportWriteDenied(Object error) {
+    final code = error is FirebaseException ? error.code : null;
+    if (UserDocPolicy.writeErrorKind(code) != WriteErrorKind.denied) {
+      return false;
+    }
+    _writeError = MessagePolicy.writeDenied;
+    notifyListeners();
+    return true;
+  }
+
+  // ============================================================
   // CRUD OPERATIONS
   // ============================================================
 
   /// ✅ Batch save multiple budgets (OFFLINE SAFE)
-  Future<void> saveBudgetBatch(List<BudgetModel> budgets) async {
-    if (budgets.isEmpty) {
+  ///
+  /// SEC-007: με [deleteUuids] τα παλιά μπαίνουν στο ίδιο batch ως
+  /// soft-delete — all-or-nothing, χωρίς ξεχωριστό delete πριν το save.
+  Future<void> saveBudgetBatch(
+    List<BudgetModel> budgets, {
+    List<String> deleteUuids = const <String>[],
+  }) async {
+    if (budgets.isEmpty && deleteUuids.isEmpty) {
       DebugConfig.print('⚠️ saveBudgetBatch: No budgets to save');
       return;
     }
 
     try {
-      DebugConfig.print('📦 BATCH SAVE: Starting ${budgets.length} budgets...');
+      DebugConfig.print(
+        '📦 BATCH SAVE: Starting ${budgets.length} budgets'
+        '${deleteUuids.isEmpty ? '' : ' + ${deleteUuids.length} deletes'}...',
+      );
 
       // ✅ OPTIMISTIC UPDATE: τοπική ενημέρωση της λίστας
       // Αφαίρεσε τυχόν υπάρχοντα budgets με ίδια uuid (π.χ. από προηγούμενη επεξεργασία)
@@ -279,73 +358,104 @@ class BudgetsProvider extends ChangeNotifier {
       }
       // Πρόσθεσε τα νέα
       _budgets.addAll(budgets);
+      // Αφαίρεσε τα παλιά που διαγράφονται στο ίδιο batch
+      if (deleteUuids.isNotEmpty) {
+        _budgets.removeWhere((b) => deleteUuids.contains(b.uuid));
+        for (final uuid in deleteUuids) {
+          _spentAmountCache.remove(uuid);
+        }
+      }
       notifyListeners(); // άμεση ενημέρωση UI
 
-      final batch = _db.batch();
+      final totalOps = budgets.length + deleteUuids.length;
 
-      for (final budget in budgets) {
-        final budgetRef = _db
-            .collection('users')
-            .doc(userId)
-            .collection('budgets')
-            .doc(budget.uuid);
-
-        batch.set(budgetRef, budget.toMap(), SetOptions(merge: true));
-
-        DebugConfig.print('  ➕ Added to batch: ${budget.uuid} (${budget.budgetType})');
-      }
-
-      bool saveTimedOut = false;
-      try {
-        await batch.commit().timeout(
-          const Duration(seconds: 3),
-          onTimeout: () {
-            saveTimedOut = true;
-            DebugConfig.print('⏱️ Batch commit timeout (offline mode) - data saved to cache');
-          },
+      // Firestore: max 500 writes/batch. Πάνω από 499 → save πρώτα, delete μετά.
+      if (totalOps > 499) {
+        DebugConfig.print(
+          '📦 BATCH SAVE: $totalOps ops > 499 — sequential commits',
         );
-        if (!saveTimedOut) {
-          DebugConfig.print('✅ BATCH SAVE: Server confirmed ${budgets.length} budgets');
+        if (budgets.isNotEmpty) {
+          final saveBatch = _db.batch();
+          for (final budget in budgets) {
+            saveBatch.set(
+              _db
+                  .collection('users')
+                  .doc(userId)
+                  .collection('budgets')
+                  .doc(budget.uuid),
+              budget.toMap(),
+              SetOptions(merge: true),
+            );
+          }
+          await _commitBudgetBatch(
+            saveBatch,
+            label: 'BATCH SAVE',
+            opCount: budgets.length,
+          );
         }
-      } catch (e) {
-        DebugConfig.print('⚠️ BATCH SAVE: Committed to cache (will sync when online)');
+        if (deleteUuids.isNotEmpty) {
+          final deleteBatch = _db.batch();
+          for (final uuid in deleteUuids) {
+            deleteBatch.update(
+              _db
+                  .collection('users')
+                  .doc(userId)
+                  .collection('budgets')
+                  .doc(uuid),
+              {
+                'deleted': true,
+                'updated_at': FieldValue.serverTimestamp(),
+              },
+            );
+          }
+          await _commitBudgetBatch(
+            deleteBatch,
+            label: 'BATCH DELETE',
+            opCount: deleteUuids.length,
+          );
+        }
+      } else {
+        final batch = _db.batch();
+
+        for (final budget in budgets) {
+          final budgetRef = _db
+              .collection('users')
+              .doc(userId)
+              .collection('budgets')
+              .doc(budget.uuid);
+
+          batch.set(budgetRef, budget.toMap(), SetOptions(merge: true));
+
+          DebugConfig.print(
+            '  ➕ Added to batch: ${budget.uuid} (${budget.budgetType})',
+          );
+        }
+
+        for (final uuid in deleteUuids) {
+          final budgetRef = _db
+              .collection('users')
+              .doc(userId)
+              .collection('budgets')
+              .doc(uuid);
+
+          batch.update(budgetRef, {
+            'deleted': true,
+            'updated_at': FieldValue.serverTimestamp(),
+          });
+
+          DebugConfig.print('  ➖ Added to delete batch: $uuid');
+        }
+
+        await _commitBudgetBatch(
+          batch,
+          label: 'BATCH SAVE',
+          opCount: totalOps,
+        );
       }
 
       DebugConfig.print('✅ BATCH SAVE: Complete');
     } catch (e) {
       DebugConfig.print('🔴 BATCH SAVE ERROR: $e');
-      rethrow;
-    }
-  }
-
-  /// Delete single budget
-  Future<void> deleteBudget(String budgetUuid) async {
-    try {
-      final ref = _db
-          .collection('users')
-          .doc(userId)
-          .collection('budgets')
-          .doc(budgetUuid);
-
-      // ✅ OFFLINE SAFE: timeout so UI doesn't freeze
-      try {
-        await ref.update({
-          'deleted': true,
-          'updated_at': FieldValue.serverTimestamp(),
-        }).timeout(
-          const Duration(seconds: 3),
-          onTimeout: () {
-            DebugConfig.print('⏱️ deleteBudget timeout (offline) - queued for sync');
-          },
-        );
-      } catch (e) {
-        DebugConfig.print('⚠️ deleteBudget: written to cache (will sync when online)');
-      }
-
-      _spentAmountCache.remove(budgetUuid);
-      DebugConfig.print('✅ Budget deleted (or queued): $budgetUuid');
-    } catch (e) {
-      DebugConfig.print('🔴 Error deleting budget: $e');
       rethrow;
     }
   }
@@ -384,69 +494,15 @@ class BudgetsProvider extends ChangeNotifier {
         DebugConfig.print('  ➖ Added to delete batch: $uuid');
       }
 
-      bool deleteTimedOut = false;
-      try {
-        await batch.commit().timeout(
-          const Duration(seconds: 3),
-          onTimeout: () {
-            deleteTimedOut = true;
-            DebugConfig.print('⏱️ BATCH DELETE timeout (offline) - queued for sync');
-          },
-        );
-        if (!deleteTimedOut) {
-          DebugConfig.print('✅ BATCH DELETE: Server confirmed ${budgetUuids.length} budgets deleted');
-        }
-      } catch (e) {
-        DebugConfig.print('⚠️ BATCH DELETE: Written to cache (will sync when online)');
-      }
+      await _commitBudgetBatch(
+        batch,
+        label: 'BATCH DELETE',
+        opCount: budgetUuids.length,
+      );
 
       // Δεν χρειάζεται notifyListeners() ξανά
     } catch (e) {
       DebugConfig.print('🔴 BATCH DELETE ERROR: $e');
-      rethrow;
-    }
-  }
-
-  /// Delete budget group
-  Future<void> deleteBudgetGroup(List<BudgetModel> groupBudgets) async {
-    try {
-      final batch = _db.batch();
-
-      for (final budget in groupBudgets) {
-        final budgetRef = _db
-            .collection('users')
-            .doc(userId)
-            .collection('budgets')
-            .doc(budget.uuid);
-
-        batch.update(budgetRef, {
-          'deleted': true,
-          'updated_at': FieldValue.serverTimestamp(),
-        });
-
-        _spentAmountCache.remove(budget.uuid);
-      }
-
-      // ✅ OFFLINE SAFE
-      try {
-        bool groupDeleteTimedOut = false;
-        await batch.commit().timeout(
-          const Duration(seconds: 3),
-          onTimeout: () {
-            groupDeleteTimedOut = true;
-            DebugConfig.print('⏱️ deleteBudgetGroup timeout (offline) - queued for sync');
-          },
-        );
-        if (!groupDeleteTimedOut) {
-          DebugConfig.print('✅ deleteBudgetGroup: Server confirmed deletion');
-        }
-      } catch (e) {
-        DebugConfig.print('⚠️ deleteBudgetGroup: written to cache (will sync when online)');
-      }
-
-      DebugConfig.print('✅ Deleted (or queued) ${groupBudgets.length} budgets from group');
-    } catch (e) {
-      DebugConfig.print('🔴 Error deleting budget group: $e');
       rethrow;
     }
   }

@@ -95,6 +95,11 @@ class _AppStartState extends State<AppStart> {
       );
       if (!mounted) return;
 
+      // SEC-008: ο server αρνήθηκε τη δημιουργία (allow-list).
+      if (ensured.outcome == UserDocOutcome.createDenied) {
+        throw const UserMessageException(UserDocPolicy.createDeniedMessage);
+      }
+
       // SEC-005: ημιτελής διαγραφή → κλείδωμα πριν από βιομετρικό/schema.
       // Η συνέχιση γίνεται από τη σελίδα σύνδεσης (reauth + resume).
       if (ensured.outcome == UserDocOutcome.deletionPending) {

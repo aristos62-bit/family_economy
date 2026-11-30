@@ -36,6 +36,21 @@ enum UserDocOutcome {
 
   /// SEC-005: το doc έχει `deleted: true` → ημιτελής διαγραφή, κλείδωμα.
   deletionPending,
+
+  /// SEC-008: ο server αρνήθηκε τη δημιουργία (allow-list).
+  createDenied,
+}
+
+/// SEC-007: είδος αποτυχίας εγγραφής — καθορίζει το μήνυμα προς τον χρήστη.
+enum WriteErrorKind {
+  /// Δεν υπάρχει δίκτυο — η εγγραφή μένει στην τοπική ουρά.
+  offline,
+
+  /// Οι κανόνες ασφαλείας αρνήθηκαν την εγγραφή.
+  denied,
+
+  /// Οποιοδήποτε άλλο σφάλμα.
+  other,
 }
 
 /// E64: ο κανόνας «τι κάνουμε με το user document» χωρίς I/O.
@@ -44,6 +59,10 @@ class UserDocPolicy {
 
   /// Ίδιο όριο με το E5 (`onboarding_service.dart`).
   static const Duration serverTimeout = Duration(seconds: 8);
+
+  /// SEC-008: μήνυμα όταν ο server αρνείται τη δημιουργία λογαριασμού.
+  static const String createDeniedMessage =
+      'Η δημιουργία λογαριασμού δεν επιτρέπεται. Επικοινωνήστε με τον διαχειριστή.';
 
   /// Ίδια λίστα με το E5 (`onboarding_service.dart`).
   static const Set<String> offlineCodes = <String>{
@@ -55,6 +74,17 @@ class UserDocPolicy {
   /// true όταν ο κωδικός σημαίνει «δεν έχουμε δίκτυο».
   static bool isOfflineCode(String? code) =>
       code != null && offlineCodes.contains(code);
+
+  /// SEC-008: ο server αρνήθηκε την εγγραφή λόγω κανόνων ασφαλείας.
+  static bool isPermissionDeniedCode(String? code) =>
+      code == 'permission-denied';
+
+  /// SEC-007: ταξινομεί μια αποτυχία εγγραφής για το σωστό μήνυμα.
+  static WriteErrorKind writeErrorKind(String? code) {
+    if (isOfflineCode(code)) return WriteErrorKind.offline;
+    if (isPermissionDeniedCode(code)) return WriteErrorKind.denied;
+    return WriteErrorKind.other;
+  }
 
   /// SEC-005: το user doc σημαδεύτηκε για διαγραφή (`deleted: true`).
   /// Είναι το μόνο σημείο αλήθειας για το marker — το χρησιμοποιεί και
@@ -87,4 +117,14 @@ class UserDocPolicy {
     }
     return UserDocAction.skipError;
   }
+}
+
+/// Γ: όρια πεδίων — ίδια με τους κανόνες Firestore.
+class FieldLimits {
+  FieldLimits._();
+
+  static const int displayName = 120;
+  static const int username = 120;
+  static const int accountName = 120;
+  static const int transactionNotes = 500;
 }

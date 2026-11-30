@@ -20,6 +20,8 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:provider/provider.dart';
 
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
+import 'package:family_economy/core/data/user_doc_policy.dart';
+import 'package:family_economy/core/errors/user_message_exception.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/session/session_scope.dart';
@@ -642,11 +644,38 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
 
       Future<void> flushBatch() async {
         if (opsInBatch == 0) return;
+        final commitFuture = batch.commit();
+        var batchTimedOut = false;
+
+        // SEC-007: καθυστερημένη άρνηση μετά το timeout — ορατό μήνυμα.
+        unawaited(
+          commitFuture.then<void>(
+            (_) {},
+            onError: (Object error) {
+              if (!batchTimedOut) return;
+              final code = error is FirebaseException ? error.code : null;
+              if (UserDocPolicy.writeErrorKind(code) ==
+                  WriteErrorKind.denied) {
+                _showSnack(MessagePolicy.writeDenied, isError: true);
+              }
+            },
+          ),
+        );
+
         try {
-          await batch.commit().timeout(
+          await commitFuture.timeout(
             const Duration(seconds: 5),
-            onTimeout: () { timedOut = true; },
+            onTimeout: () {
+              batchTimedOut = true;
+              timedOut = true;
+            },
           );
+        } on FirebaseException catch (e) {
+          if (UserDocPolicy.writeErrorKind(e.code) == WriteErrorKind.denied) {
+            // Άμεση άρνηση: σταμάτα — όχι «αποθηκεύτηκαν τοπικά».
+            throw const UserMessageException(MessagePolicy.writeDenied);
+          }
+          timedOut = true;
         } catch (_) {
           timedOut = true;
         }

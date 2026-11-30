@@ -11,7 +11,9 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:family_economy/core/data/user_doc_policy.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/message_policy.dart';
 
 // ============================================================
 // TAG MODEL
@@ -127,6 +129,9 @@ class TagsProvider extends ChangeNotifier {
   bool _disposed = false;
   bool _loading = true;
   String? _error;
+
+  /// SEC-007: άρνηση εγγραφής — μένει μέχρι να την κλείσει ο χρήστης.
+  String? _writeError;
   List<TagModel> _tags = [];
   StreamSubscription<QuerySnapshot>? _subscription;
 
@@ -136,6 +141,9 @@ class TagsProvider extends ChangeNotifier {
 
   bool get loading => _loading;
   String? get error => _error;
+
+  /// SEC-007: μήνυμα άρνησης εγγραφής (banner — δεν καθαρίζεται από snapshot).
+  String? get writeError => _writeError;
 
   /// Μόνο τα non-deleted tags, ταξινομημένα αλφαβητικά
   List<TagModel> get tags {
@@ -263,7 +271,7 @@ class TagsProvider extends ChangeNotifier {
         await docRef.set(newTag.toFirestore());
         DebugConfig.print('✅ TagsProvider: tag created ${newTag.uuid}');
       } catch (e) {
-        DebugConfig.print('⌛ TagsProvider: create queued offline: $e');
+        _handleWriteFailure('create', e);
       }
     }();
 
@@ -328,7 +336,7 @@ class TagsProvider extends ChangeNotifier {
         });
         DebugConfig.print('✅ TagsProvider: tag updated $uuid');
       } catch (e) {
-        DebugConfig.print('⌛ TagsProvider: update queued offline: $e');
+        _handleWriteFailure('update', e);
       }
     }();
 
@@ -366,7 +374,7 @@ class TagsProvider extends ChangeNotifier {
         });
         DebugConfig.print('✅ TagsProvider: tag soft-deleted $uuid');
       } catch (e) {
-        DebugConfig.print('⌛ TagsProvider: delete queued offline: $e');
+        _handleWriteFailure('delete', e);
       }
     }();
 
@@ -379,6 +387,23 @@ class TagsProvider extends ChangeNotifier {
 
   void clearError() {
     _error = null;
+    if (!_disposed) notifyListeners();
+  }
+
+  /// SEC-007: άρνηση κανόνων → banner· offline/άλλα → μόνο log.
+  void _handleWriteFailure(String action, Object error) {
+    final code = error is FirebaseException ? error.code : null;
+    if (UserDocPolicy.writeErrorKind(code) == WriteErrorKind.denied) {
+      _writeError = MessagePolicy.writeDenied;
+      if (!_disposed) notifyListeners();
+      return;
+    }
+    DebugConfig.print('⌛ TagsProvider: $action queued offline: $error');
+  }
+
+  void clearWriteError() {
+    if (_writeError == null) return;
+    _writeError = null;
     if (!_disposed) notifyListeners();
   }
 

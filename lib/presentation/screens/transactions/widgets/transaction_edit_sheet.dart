@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:family_economy/core/data/user_doc_policy.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:provider/provider.dart';
@@ -336,6 +338,11 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
                 controller: _notesController,
                 minLines: 2,
                 maxLines: 4,
+                inputFormatters: [
+                  LengthLimitingTextInputFormatter(
+                    FieldLimits.transactionNotes,
+                  ),
+                ],
                 textInputAction: TextInputAction.newline,
                 decoration: const InputDecoration(
                   border: OutlineInputBorder(),

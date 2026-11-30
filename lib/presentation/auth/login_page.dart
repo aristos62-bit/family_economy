@@ -245,6 +245,13 @@ class _LoginRegisterPageState extends State<LoginRegisterPage> {
       );
       if (!mounted) return;
 
+      // SEC-008: ο server αρνήθηκε τη δημιουργία (allow-list).
+      // Αποσύνδεση πριν το μήνυμα — καμία συνεδρία χωρίς user document.
+      if (ensured.outcome == UserDocOutcome.createDenied) {
+        await _authService.signOut();
+        throw const UserMessageException(UserDocPolicy.createDeniedMessage);
+      }
+
       // SEC-005: ημιτελής διαγραφή → κλείδωμα και συνέχιση από εδώ.
       if (ensured.outcome == UserDocOutcome.deletionPending) {
         await _handlePendingDeletion(user, password);

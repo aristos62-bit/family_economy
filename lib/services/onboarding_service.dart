@@ -9,6 +9,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:uuid/uuid.dart';
 import 'package:family_economy/core/data/onboarding_defaults.dart';
+import 'package:family_economy/core/data/user_doc_policy.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 
 typedef OnboardingProgressCallback = void Function(
@@ -56,24 +57,13 @@ class OnboardingService {
     try {
       // E5 gate (επίπεδο 2): η αλήθεια είναι ΠΑΝΤΑ ο server. Αν δεν απαντήσει,
       // δεν γίνεται καμία εγγραφή (OnboardingOfflineException).
-      var userData = await _readUserDataFromServer(userId);
+      final userData = await _readUserDataFromServer(userId);
 
       if (userData == null) {
-        DebugConfig.print('⚠️ User document not found. Creating it now...');
-
-        // F6: Timestamp (όχι ISO string) — ίδιος τύπος με `auth_service.dart`.
-        final now = Timestamp.now();
-        final initialData = <String, dynamic>{
-          'default_currency': 'EUR',
-          'onboarding_completed': false,
-          'created_at': now,
-          'updated_at': now,
-        };
-        await _firestore
-            .collection('users')
-            .doc(userId)
-            .set(initialData, SetOptions(merge: true));
-        userData = initialData;
+        // SEC-008: η δημιουργία του user document γίνεται μόνο από το
+        // auth_service, μετά από έλεγχο allow-list. Καμία εγγραφή εδώ.
+        DebugConfig.print('⚠️ User document missing — onboarding skipped.');
+        return;
       }
 
       final onboardingCompleted =
@@ -121,7 +111,7 @@ class OnboardingService {
     } on TimeoutException {
       throw const OnboardingOfflineException();
     } on FirebaseException catch (e) {
-      if (_isOfflineCode(e.code)) {
+      if (UserDocPolicy.isOfflineCode(e.code)) {
         throw const OnboardingOfflineException();
       }
       rethrow;
@@ -139,17 +129,11 @@ class OnboardingService {
     } on TimeoutException {
       throw const OnboardingOfflineException();
     } on FirebaseException catch (e) {
-      if (_isOfflineCode(e.code)) {
+      if (UserDocPolicy.isOfflineCode(e.code)) {
         throw const OnboardingOfflineException();
       }
       rethrow;
     }
-  }
-
-  static bool _isOfflineCode(String? code) {
-    return code == 'unavailable' ||
-        code == 'deadline-exceeded' ||
-        code == 'network-request-failed';
   }
 
   Future<void> _createDefaultAccount(String userId) async {

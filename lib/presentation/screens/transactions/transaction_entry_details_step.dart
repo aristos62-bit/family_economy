@@ -6,7 +6,9 @@
 // ============================================================
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:family_economy/core/data/user_doc_policy.dart';
 import 'package:family_economy/presentation/screens/transactions/transaction_entry_state.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
@@ -592,6 +594,9 @@ class _NotesFieldState extends State<_NotesField> {
           controller: _controller,
           label: 'Προσθέστε σημειώσεις',
           maxLines: 3,
+          inputFormatters: [
+            LengthLimitingTextInputFormatter(FieldLimits.transactionNotes),
+          ],
           onChanged: (value) {
             state.notes = value.trim().isEmpty ? null : value.trim();
           },

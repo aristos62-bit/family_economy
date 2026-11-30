@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import 'package:family_economy/core/data/schema.dart';
+import 'package:family_economy/core/data/user_doc_policy.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/session/session_scope.dart';
@@ -1119,7 +1121,7 @@ class _UserDetailsDialogState extends State<_UserDetailsDialog> {
             'username': _usernameController.text.trim(),
             'preferred_language': _selectedLanguage,
             'default_currency': _selectedCurrency,
-            'updated_at': DateTime.now().toUtc().toIso8601String(),
+            'updated_at': FieldValue.serverTimestamp(),
           });
 
       if (!mounted) return;
@@ -1283,6 +1285,7 @@ class _UserDetailsDialogState extends State<_UserDetailsDialog> {
                   controller: _displayNameController,
                   icon: Icons.badge_rounded,
                   hint: 'π.χ. Βαγγέλης Παπαδόπουλος',
+                  maxLength: FieldLimits.displayName,
                 ),
 
                 const SizedBox(height: 16),
@@ -1293,6 +1296,7 @@ class _UserDetailsDialogState extends State<_UserDetailsDialog> {
                   controller: _usernameController,
                   icon: Icons.alternate_email_rounded,
                   hint: 'π.χ. vaggelis',
+                  maxLength: FieldLimits.username,
                 ),
 
                 const SizedBox(height: 16),
@@ -1395,6 +1399,7 @@ class _UserDetailsDialogState extends State<_UserDetailsDialog> {
     required TextEditingController controller,
     required IconData icon,
     String? hint,
+    int? maxLength,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1403,6 +1408,9 @@ class _UserDetailsDialogState extends State<_UserDetailsDialog> {
         const SizedBox(height: 8),
         TextField(
           controller: controller,
+          inputFormatters: [
+            if (maxLength != null) LengthLimitingTextInputFormatter(maxLength),
+          ],
           decoration: InputDecoration(
             hintText: hint,
             prefixIcon: ExcludeSemantics(child: Icon(icon, size: 20)),

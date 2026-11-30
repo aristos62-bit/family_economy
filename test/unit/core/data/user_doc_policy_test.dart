@@ -142,4 +142,73 @@ void main() {
       );
     });
   });
+
+  group('UserDocPolicy.writeErrorKind — SEC-007', () {
+    test('offline codes → offline', () {
+      expect(
+        UserDocPolicy.writeErrorKind('unavailable'),
+        WriteErrorKind.offline,
+      );
+      expect(
+        UserDocPolicy.writeErrorKind('deadline-exceeded'),
+        WriteErrorKind.offline,
+      );
+      expect(
+        UserDocPolicy.writeErrorKind('network-request-failed'),
+        WriteErrorKind.offline,
+      );
+    });
+
+    test('permission-denied → denied', () {
+      expect(
+        UserDocPolicy.writeErrorKind('permission-denied'),
+        WriteErrorKind.denied,
+      );
+    });
+
+    test('null ή άγνωστος κωδικός → other', () {
+      expect(UserDocPolicy.writeErrorKind(null), WriteErrorKind.other);
+      expect(UserDocPolicy.writeErrorKind('internal'), WriteErrorKind.other);
+    });
+  });
+
+  group('UserDocPolicy κωδικοί — SEC-007', () {
+    test('isPermissionDeniedCode μόνο για permission-denied', () {
+      expect(UserDocPolicy.isPermissionDeniedCode('permission-denied'), isTrue);
+      expect(UserDocPolicy.isPermissionDeniedCode('unavailable'), isFalse);
+      expect(UserDocPolicy.isPermissionDeniedCode(null), isFalse);
+    });
+
+    test('isOfflineCode αναγνωρίζει και τα 3 codes', () {
+      for (final code in UserDocPolicy.offlineCodes) {
+        expect(UserDocPolicy.isOfflineCode(code), isTrue, reason: code);
+      }
+      expect(UserDocPolicy.isOfflineCode('permission-denied'), isFalse);
+      expect(UserDocPolicy.isOfflineCode(null), isFalse);
+    });
+  });
+
+  group('UserDocOutcome.createDenied — SEC-008', () {
+    test('ξεχωριστό outcome από skippedOffline/skippedError', () {
+      expect(UserDocOutcome.values, contains(UserDocOutcome.createDenied));
+      expect(
+        UserDocOutcome.createDenied,
+        isNot(UserDocOutcome.skippedOffline),
+      );
+      expect(UserDocOutcome.createDenied, isNot(UserDocOutcome.skippedError));
+      expect(
+        UserDocOutcome.values.where(
+          (outcome) => outcome == UserDocOutcome.createDenied,
+        ),
+        hasLength(1),
+      );
+    });
+
+    test('createDeniedMessage σταθερό', () {
+      expect(
+        UserDocPolicy.createDeniedMessage,
+        'Η δημιουργία λογαριασμού δεν επιτρέπεται. Επικοινωνήστε με τον διαχειριστή.',
+      );
+    });
+  });
 }

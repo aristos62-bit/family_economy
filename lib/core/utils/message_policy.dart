@@ -49,6 +49,10 @@ class MessagePolicy {
 
   static const String genericError = 'Κάτι πήγε στραβά. Δοκιμάστε ξανά.';
 
+  /// SEC-007: οι κανόνες Firestore αρνήθηκαν την εγγραφή.
+  static const String writeDenied =
+      'Η αλλαγή δεν αποθηκεύτηκε. Ελέγξτε τα στοιχεία και δοκιμάστε ξανά.';
+
   static const String _tagsEmptyName =
       'Το όνομα του tag δεν μπορεί να είναι κενό';
   static final RegExp _tagsDuplicate = RegExp(r'^Το tag ".*" υπάρχει ήδη$');

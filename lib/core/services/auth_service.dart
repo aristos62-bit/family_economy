@@ -141,7 +141,23 @@ class AuthService {
 
       // 3) Ο server επιβεβαίωσε ότι λείπει — μόνο τώρα επιτρέπεται εγγραφή.
       final payload = _newUserDocumentPayload(user);
-      await docRef.set(payload, SetOptions(merge: true));
+      try {
+        await docRef.set(payload, SetOptions(merge: true));
+      } on FirebaseException catch (e) {
+        // SEC-008: άρνηση κανόνων (allow-list) → ξεχωριστό outcome.
+        if (UserDocPolicy.isPermissionDeniedCode(e.code)) {
+          DebugConfig.print(
+            '→ user doc: create denied (${e.code}, '
+            '${stopwatch.elapsedMilliseconds}ms)',
+          );
+          return UserDocumentResult(
+            outcome: UserDocOutcome.createDenied,
+            exists: false,
+            errorCode: e.code,
+          );
+        }
+        rethrow;
+      }
       DebugConfig.print(
         '→ user doc: created (${stopwatch.elapsedMilliseconds}ms)',
       );
