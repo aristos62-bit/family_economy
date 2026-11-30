@@ -114,4 +114,4 @@ match /settings/{settingId} {
 - `device test/E107_device_test.md` + screenshots/logs
 - Backups: `backups/2026-11-30-e107-settings-parent-guard/`
 
-**Commit:** `{{COMMIT}}`
+**Commit:** `15a7103`
