@@ -92,4 +92,4 @@ calls. Είναι η ίδια συμπεριφορά με πριν το `fa7e887
 - `oldsessions.md` — ευρετήριο/κατάσταση
 - Backups: `backups/2026-11-30-e108-tombstone-create/`
 
-**Commit:** pending
+**Commit:** `07903cc`
