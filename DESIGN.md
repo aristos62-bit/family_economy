@@ -813,7 +813,7 @@ schema_version (int), schema_updated_at (Timestamp)
 
 Συνθήκη σε όλα: `isSignedIn() && request.auth.uid == userId && userId != ""`.
 
-**SEC-006b — guard γονέα (create-only):** κάθε `create` σε υποσυλλογή απαιτεί επιπλέον `parentActive()`:
+**SEC-006b — guard γονέα:** κάθε `create` σε υποσυλλογή απαιτεί επιπλέον `parentActive()` (και το `update` του `settings` — E107):
 
 ```
 exists(/databases/$(database)/documents/users/$(userId))
@@ -821,13 +821,13 @@ exists(/databases/$(database)/documents/users/$(userId))
        .data.get('deleted', false) != true
 ```
 
-Το `Map.get(key, default)` είναι υποχρεωτικό — τα κανονικά docs δεν έχουν πεδίο `deleted`. Εφαρμόζεται **μόνο στα `create`**: (α) τα updates σε διαγραμμένα docs αποτυγχάνουν ούτως ή άλλως με not-found, (β) το cascade delete πρέπει να μείνει ελεύθερο (εκείνη τη στιγμή ο marker είναι `deleted:true`), (γ) τα batched writes έχουν όριο **20 access calls** — ένα `get` ανά doc θα το έσπαγε στα chunks των 499. Το root doc και το `exchange_rates` δεν απέκτησαν `parentActive()`.
+Το `Map.get(key, default)` είναι υποχρεωτικό — τα κανονικά docs δεν έχουν πεδίο `deleted`. Εφαρμόζεται σε όλα τα `create` και, ως εξαίρεση, στο `update` του `settings` (E107): (α) τα updates σε διαγραμμένα docs αποτυγχάνουν κατά κανόνα με not-found, αλλά το `settings/oil_tank` γράφεται με `set(merge)` και φράσσεται ρητά· (β) το cascade delete πρέπει να μείνει ελεύθερο (εκείνη τη στιγμή ο marker είναι `deleted:true`)· (γ) τα batched writes έχουν όριο **20 access calls** — ένα `get` ανά doc θα το έσπαγε στα chunks των 499· το `settings` γράφεται μόνο μεμονωμένα, άρα 2 access calls ανά update είναι ασφαλή. Το root doc και το `exchange_rates` δεν απέκτησαν `parentActive()`.
 
-**SEC-007 — validation πεδίων:** το root create/update ελέγχει τύπους και όρια ανά πεδίο (`display_name`/`username` ≤ 120, `email` ≤ 254, `currency` ≤ 8, `language` ≤ 20, `biometric_mode` σε `['always','on_demand']`, `created_at` timestamp, `updated_at` timestamp ή string ≤ 40 για παλιούς clients). Tier A (budgets/accounts/transactions) ελέγχει τα πεδία που γράφει ο client· Tier B (tags, notifications, splits, transaction_tags, attachments, account_snapshots, settings, oil_purchases, categories) μόνο καθολικούς ελέγχους: `user_id` (αν υπάρχει/άλλαξε), `keys().size() <= 60`, `parentActive()` στο create. `schema_version`/`schema_updated_at` μένουν εκτός ελέγχων.
+**SEC-007 — validation πεδίων:** το root create/update ελέγχει τύπους και όρια ανά πεδίο (`display_name`/`username` ≤ 120, `email` ≤ 254, `currency` ≤ 8, `language` ≤ 20, `biometric_mode` σε `['always','on_demand']`, `created_at` timestamp, `updated_at` timestamp ή string ≤ 40 για παλιούς clients). Tier A (budgets/accounts/transactions) ελέγχει τα πεδία που γράφει ο client· Tier B (tags, notifications, splits, transaction_tags, attachments, account_snapshots, settings, oil_purchases, categories) μόνο καθολικούς ελέγχους: `user_id` (αν υπάρχει/άλλαξε), `keys().size() <= 60`, `parentActive()` στο create (και στο update του `settings`). `schema_version`/`schema_updated_at` μένουν εκτός ελέγχων.
 
 **SEC-008 — allow-list δημιουργίας (⏸️ ΑΝΕΝΕΡΓΟ από 29/11/2026, βλ. `oldsessions/61-sec008-deferred.md`):** όταν ενεργό, το πλήρες root create απαιτεί `exists(access_allowlist/{lower(email)})`· το marker create (`deleted`, `deleted_at`, `updated_at`) επιτρέπεται χωρίς allow-list (SEC-005b) και η έξοδος από `deleted` απαιτεί allow-list. Read/update υπαρχόντων docs δεν αλλάζουν.
 
-Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rules` (20 περιπτώσεις: root create με/χωρίς allow-list — οι 2 χωρίς allow-list πλέον περιμένουν **allow** λόγω απενεργοποίησης —, marker, λάθος τύποι, Tier A payloads, legacy `user_id`, tombstone, notes > 500, increment + serverTimestamp).
+Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rules` (22 περιπτώσεις: root create με/χωρίς allow-list — οι 2 χωρίς allow-list πλέον περιμένουν **allow** λόγω απενεργοποίησης —, marker, λάθος τύποι, Tier A payloads, legacy `user_id`, tombstone, notes > 500, increment + serverTimestamp, settings update με/χωρίς ενεργό γονέα).
 
 ### 7.2 Όρια της validation — τι **δεν** καλύπτεται
 
@@ -838,14 +838,14 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 | Διαχωρισμός ρόλων (admin/user) | ⚠️ allow-list δημιουργίας — ⏸️ ανενεργή (SEC-008)· ρόλοι στην εφαρμογή δεν υπάρχουν |
 | Server-side έλεγχοι (Cloud Functions) | ❌ δεν υπάρχουν |
 | Cascade διαγραφής | ❌ στους κανόνες — η εφαρμογή το κάνει **client-side** (SEC-005, `AccountDeletionService`) |
-| Guard γονέα σε update/delete | ❌ σκόπιμα — μόνο στα `create` (SEC-006b)· τα orphan updates απορρίπτονται από το not-found του Firestore |
+| Guard γονέα σε update/delete | ❌ σκόπιμα — μόνο στα `create` (SEC-006b), με εξαίρεση το `update` του `settings` (E107)· τα orphan updates απορρίπτονται από το not-found του Firestore |
 
 ### 7.3 Όρια ασφάλειας του μοντέλου
 
 - Η απομόνωση βασίζεται **αποκλειστικά** στο `request.auth.uid == userId`.
 - Η **δημιουργία** root doc δεν έχει φραγή (SEC-008 ⏸️ ανενεργό από 29/11/2026 — `oldsessions/61-sec008-deferred.md`)· η υποδομή `access_allowlist` (6 docs, id = πεζό email) παραμένει έτοιμη για επανενεργοποίηση.
 - Ο client έχει πλήρη δικαιώματα **μέσα** στον δικό του χώρο, εντός των τύπων/ορίων των SEC-007 (συμπεριλαμβανομένης διαγραφής του root `users/{uid}`).
-- Μετά τη διαγραφή, ο server αρνείται **νέα** docs σε υποσυλλογές (SEC-006b)· τα υπάρχοντα μπορούν να διαβαστούν/ενημερωθούν/διαγραφούν μόνο όσο το root doc υπάρχει (μετά το root delete το Firestore επιστρέφει not-found).
+- Μετά τη διαγραφή, ο server αρνείται **νέα** docs σε υποσυλλογές (SEC-006b) και **updates** στο `settings` (E107)· τα υπόλοιπα υπάρχοντα μπορούν να διαβαστούν/ενημερωθούν/διαγραφούν μόνο όσο το root doc υπάρχει (μετά το root delete το Firestore επιστρέφει not-found).
 - Το `exchange_rates` είναι **δημόσια αναγνώσιμο** και μη εγγράψιμο από clients.
 - Δεν υπάρχει διαδρομή διαχειριστή μέσα στην εφαρμογή (όλα μέσω client SDK).
 
@@ -955,7 +955,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 | `fam_eco_new.iss` | Inno Setup installer (σχετικές διαδρομές, έκδοση από `/D`) |
 | `build_and_setup_final.bat` | Build + packaging script (version από pubspec, logs σε `build_logs/`) |
 | `import-data.js` + `package.json` + `package-lock.json` | Node.js import script (`firebase-admin`) + `npm run test:rules` (SEC-006b/007/008 emulator tests) |
-| `tools/rules_test/firestore.rules.test.js` | Emulator tests των κανόνων (20 περιπτώσεις, `@firebase/rules-unit-testing`) |
+| `tools/rules_test/firestore.rules.test.js` | Emulator tests των κανόνων (22 περιπτώσεις, `@firebase/rules-unit-testing`) |
 | `data/*.json` (14) | Δεδομένα εισαγωγής |
 | `docs/` (15) | Legacy τεκμηρίωση schema |
 | `backups/` | Τοπικά αντίγραφα — **ignored** (0 tracked) |

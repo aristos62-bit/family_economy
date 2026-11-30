@@ -319,10 +319,11 @@ service cloud.firestore {
       }
 
       // ✅ SETTINGS
+      // E107/SEC-006b: guard γονέα και στο update (όχι μόνο στο create).
       match /settings/{settingId} {
         allow read, delete: if isOwner();
         allow create: if isOwner() && subCreateOk();
-        allow update: if isOwner() && subUpdateOk();
+        allow update: if isOwner() && subUpdateOk() && parentActive();
       }
 
       // ✅ OIL PURCHASES

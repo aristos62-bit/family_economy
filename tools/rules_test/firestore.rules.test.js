@@ -374,6 +374,33 @@ async function main() {
       );
     });
 
+    // ── E107: settings update με guard γονέα ────────────────
+    await check('settings update με ενεργό root -> allow', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(UID, 'settings', 'oil_tank', { dim1: 1 });
+      await assertSucceeds(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('settings')
+          .doc('oil_tank')
+          .set({ dim1: 2 }, { merge: true }),
+      );
+    });
+
+    await check('settings update με deleted:true -> deny', async () => {
+      await seed(UID, { deleted: true });
+      await seedDoc(UID, 'settings', 'oil_tank', { dim1: 1 });
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('settings')
+          .doc('oil_tank')
+          .set({ dim1: 2 }, { merge: true }),
+      );
+    });
+
     console.log(`\n${passed} checks passed`);
   } finally {
     await testEnv.cleanup();
