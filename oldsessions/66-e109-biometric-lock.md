@@ -86,4 +86,4 @@ composition root), ώστε το `core/` να μη γνωρίζει σελίδε
 - Docs: `DESIGN.md` (§3.1, §4.3, §4.4, §8.7, §11 L37/L38), `README.md`, `error_list.md`, `oldsessions.md`
 - Device tests: `device test/E109_device_tests.md` + `device test/screenshots/e109_*.png`
 
-**Commit:** pending
+**Commit:** `65b6330`
