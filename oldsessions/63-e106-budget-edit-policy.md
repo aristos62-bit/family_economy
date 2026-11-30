@@ -97,4 +97,4 @@ preservation `total` και υποκατηγορίας εκτός λίστας, 
 - `error_list.md` (E106 ✅ + διόρθωση αιτίας), `DESIGN.md` §3.2/§8.9
 - Backups: `backups/2026-11-30-e106-budget-edit/`
 
-**Commit:** `493d2bf`
+**Commit:** `0688bf9`
