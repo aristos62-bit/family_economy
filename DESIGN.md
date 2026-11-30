@@ -242,13 +242,13 @@ pubspec.yaml  (version: 2.3.20+27)        ← ΜΟΝΟ εδώ αλλάζει η 
 
 | Στοιχείο | Πλήθος |
 |---|---|
-| Dart αρχεία στο `lib/` | **119** (κανένα `*.backup`) |
+| Dart αρχεία στο `lib/` | **120** (0 tracked `*.backup`· τα τοπικά είναι ignored) |
 | Σελίδες (`*_page.dart`) | 32 |
 | Αρχεία Oil module | 13 (`oil_page.dart` + `oil/`) |
 | Providers | 7 |
 | Μοντέλα | 2 στο `models/` + 5 ορίζονται **μέσα** σε providers (`AccountModel`, `CategoryModel`, `SubcategoryModel`, `TagModel`, `TransactionModel`) |
 | `docs/` (legacy) | 15 αρχεία (πίνακες + rules) — δεν αναφέρονται από κώδικα/build |
-| `node_modules/` | **Δεν υπάρχει** στο τρέχον clone· δημιουργείται μόνο αν τρέξει το `import-data.js` (**ignored**) |
+| `node_modules/` | **Ignored**· υπάρχει τοπικά μόνο μετά από `npm install` / `npm run test:rules` |
 
 ### 3.2 Δέντρο `lib/`
 
@@ -371,17 +371,17 @@ lib/
 
 | # | Ενέργεια | Γραμμή |
 |---|---|---|
-| 1 | `WidgetsFlutterBinding.ensureInitialized()` (το μόνο βήμα εκτός δοχείου — χωρίς binding δεν μπορεί να υπάρξει UI) | 28 |
-| 2 | `try { _startApplication() } catch → runApp(ErrorApp(onRetry: _startApplication))` (E58) | 31–42 |
-| 3 | `prepareStartup()` → `ThemeProvider.initialize()` με **όριο 4s**· σε throw/λήξη → log + default theme (**best-effort**) | 63–81 |
-| 4 | `NotificationsService().initialize(requestPermissions: false)` με **όριο 6s**· best-effort· η άδεια ζητείται μετά το πρώτο frame (`SplashScreen`) | 83–92 |
-| 5 | `ConnectivityService()` — δημιουργείται **μία φορά** (`??=`), μέσα στη guarded ροή· σφάλμα διαδίδεται | 94–96 |
-| 6 | `_bootstrap(...)` → `Firebase.initializeApp(options)` (`isRetry` → skip αν `Firebase.apps` δεν είναι κενό) | 109–113 · 125 · 134–139 |
-| 7 | `FirebaseAuth.authStateChanges().first` με **timeout 2s** → persisted user | 147–150 |
-| 8 | `Settings(persistenceEnabled: true, cacheSizeUnlimited)` — **best-effort** (L18) | 160–169 |
-| 9 | `FirebaseFirestore.setLoggingEnabled(DebugConfig.isDebug)` | 172 |
-| 10 | `runApp(MultiProvider(ThemeProvider, ConnectivityService) → MyApp)` (το `MyApp` είναι πλέον `StatelessWidget` — E15) | 174–187 |
-| 11 | Σε αποτυχία (connectivity/Firebase) → `ErrorApp`· το «Δοκιμή ξανά» καλεί ξανά το `_startApplication` (ίδια instances, κανένα διπλό listener) | 35–41 · 103–113 |
+| 1 | `WidgetsFlutterBinding.ensureInitialized()` (το μόνο βήμα εκτός δοχείου — χωρίς binding δεν μπορεί να υπάρξει UI) | 29 |
+| 2 | `try { _startApplication() } catch → runApp(ErrorApp(onRetry: _startApplication))` (E58) | 32–37 |
+| 3 | `prepareStartup()` → `ThemeProvider.initialize()` με **όριο 4s**· σε throw/λήξη → log + default theme (**best-effort**) | 59–77 |
+| 4 | `NotificationsService().initialize(requestPermissions: false)` με **όριο 6s**· best-effort· η άδεια ζητείται μετά το πρώτο frame (`SplashScreen`) | 79–89 |
+| 5 | `ConnectivityService()` — δημιουργείται **μία φορά** (`??=`), μέσα στη guarded ροή· σφάλμα διαδίδεται | 91–93 |
+| 6 | `_bootstrap(...)` → `Firebase.initializeApp(options)` (`isRetry` → skip αν `Firebase.apps` δεν είναι κενό) | 122–139 |
+| 7 | `FirebaseAuth.authStateChanges().first` με **timeout 2s** → persisted user | 146–149 |
+| 8 | `Settings(persistenceEnabled: true, cacheSizeUnlimited)` — **best-effort** (L18) | 160–163 |
+| 9 | `FirebaseFirestore.setLoggingEnabled(DebugConfig.isDebug)` | 171 |
+| 10 | `runApp(MultiProvider(ThemeProvider, ConnectivityService) → MyApp)` (το `MyApp` είναι πλέον `StatelessWidget` — E15) | 184–195 |
+| 11 | Σε αποτυχία (connectivity/Firebase) → `ErrorApp`· το «Δοκιμή ξανά» καλεί ξανά το `_startApplication` (ίδια instances, κανένα διπλό listener) | 34–37 · 100–111 |
 
 ### 4.2 `SplashScreen`
 
@@ -418,8 +418,8 @@ lib/
 - **E59 (`2.3.10+17`):** ο `Phoenix` wrapper και η εξάρτηση `flutter_phoenix` **αφαιρέθηκαν** — το `MyApp.build` επιστρέφει απευθείας το `MaterialApp`. Καμία αναφορά δεν έμεινε σε `lib/`/`test/` (`pubspec.lock`: μόνο το `flutter_phoenix` έφυγε, το transitive `nested` προέρχεται από άλλο πακέτο).
 - **E15/L6:** το `MyApp` είναι πλέον `StatelessWidget` χωρίς `connectivityService` παράμετρο· δεν υπάρχει `initState`/`dispose` ούτε callback συγχρονισμού. Ο `ConnectivityService` μένει στο `MultiProvider` (`.value`) και το διαβάζουν οι οθόνες.
 - `ErrorApp` → κοινό `StartupErrorView` (`core/widgets/startup_error_view.dart`)· **ίδια** κείμενα, ίδιο `Scaffold` background.
-- Το `ErrorApp` είναι stateful· το κουμπί «Δοκιμή ξανά» καλεί ξανά την πλήρη εκκίνηση (`_startApplication`, `main.dart:103`) και ανοίγει την εφαρμογή· σε αποτυχία δείχνει το νέο σφάλμα + μετρητή προσπαθειών (L18). Δεν υπάρχει `Phoenix.rebirth`.
-- **E58 (`2.3.10+17`):** καμία αρχικοποίηση δεν μένει εκτός δοχείου σφάλματος. Το `prepareStartup` (`main.dart:63`) τρέχει theme (όριο 4s) και notifications (όριο 6s) **best-effort** — σε throw/λήξη γράφει log και συνεχίζει· το `ConnectivityService` δημιουργείται **μία φορά ανά διεργασία** (`??=`, `main.dart:94-96`) μέσα στην ίδια ροή, ώστε ένα σφάλμα να οδηγεί σε `ErrorApp` αντί για κενή οθόνη και το «Δοκιμή ξανά» να μην προσθέτει δεύτερο instance/listener. Η άδεια ειδοποιήσεων ζητείται **μετά το πρώτο frame** (`SplashScreen`, `notifications_service.dart` → δημόσιο `requestPermissions()`), όχι πριν το `runApp`.
+- Το `ErrorApp` είναι stateful· το κουμπί «Δοκιμή ξανά» καλεί ξανά την πλήρη εκκίνηση (`_startApplication`, `main.dart:100`) και ανοίγει την εφαρμογή· σε αποτυχία δείχνει το νέο σφάλμα + μετρητή προσπαθειών (L18). Δεν υπάρχει `Phoenix.rebirth`.
+- **E58 (`2.3.10+17`):** καμία αρχικοποίηση δεν μένει εκτός δοχείου σφάλματος. Το `prepareStartup` (`main.dart:59`) τρέχει theme (όριο 4s) και notifications (όριο 6s) **best-effort** — σε throw/λήξη γράφει log και συνεχίζει· το `ConnectivityService` δημιουργείται **μία φορά ανά διεργασία** (`??=`, `main.dart:91-93`) μέσα στην ίδια ροή, ώστε ένα σφάλμα να οδηγεί σε `ErrorApp` αντί για κενή οθόνη και το «Δοκιμή ξανά» να μην προσθέτει δεύτερο instance/listener. Η άδεια ειδοποιήσεων ζητείται **μετά το πρώτο frame** (`SplashScreen`, `notifications_service.dart` → δημόσιο `requestPermissions()`), όχι πριν το `runApp`.
 - **Retry hardening (`2.3.9+16`, μετά από code review):** η προσπάθεια έχει όριο **20s** (`Future.timeout` + `ignore()` ώστε μια καθυστερημένη ολοκλήρωση να μη βγει uncaught) και σε λήξη εμφανίζεται σχετικό μήνυμα αντί για μόνιμο «Νέα προσπάθεια…»· το κουμπί είναι **disabled** όσο τρέχει (`StartupErrorView.primaryEnabled`, default `true` ώστε το `AppStart` να μη μεταβληθεί)· κάθε αποτυχία/λήξη γράφεται με `DebugConfig.print`.
 - `localizationsDelegates`: Material/Widgets/Cupertino.
 - `supportedLocales`: `el-GR` (προεπιλογή), `en-US` (fallback).
@@ -442,14 +442,14 @@ lib/
 | Firestore | `users/{userId}/...` | ✅ |
 
 **Κανόνας που ισχύει ως πρόθεση, όχι ως πραγματικότητα:** «Firestore μόνο από Providers/Services».
-Μετρημένο: **70 άμεσες κλήσεις `FirebaseFirestore.instance` σε 30 αρχεία**
+Μετρημένο: **69 άμεσες κλήσεις `FirebaseFirestore.instance` σε 30 αρχεία**
 
 | Στρώμα | Κλήσεις |
 |---|---|
-| `presentation/` | **36** (σε 14 αρχεία) |
+| `presentation/` | **33** (σε 12 αρχεία) |
 | `providers/` | 24 (σε 6 αρχεία) |
 | `services/` | 3 (σε 3 αρχεία) |
-| `core/` | 6 (σε 6 αρχεία) |
+| `core/` | 8 (σε 8 αρχεία) |
 | `main.dart` | 1 (σε 1 αρχείο) |
 
 ### 5.2 Providers
@@ -505,7 +505,7 @@ lib/
 | Μέτρηση | Τιμή |
 |---|---|
 | Άμεσα `SnackBar(...)` στο `lib/` | **0** — μόνο η κατασκευή μέσα στον presenter |
-| Αρχεία που καλούν `AppMessenger` | 28 |
+| Αρχεία που καλούν `AppMessenger` | 25 |
 | Κεντρικό `MessageService` | **Αφαιρέθηκε** (E15) — αντικαταστάθηκε από το παραπάνω ζεύγος |
 
 ### 5.6 Budgets — υπολογισμός spent
@@ -515,9 +515,9 @@ lib/
 | Στοιχείο | Ρόλος |
 |---|---|
 | `core/utils/budget_spent_sync_policy.dart` | Καθαρό Dart (0 Firebase): `buildSpentFingerprint(...)` — ταξινομημένο αποτύπωμα `id/ποσό/account/category/subcategory/transferGroup/date/type` για κινήσεις + πεδία budgets + `rangeKey`· `shouldSyncSpent(...)` → `false` όταν `datasetReady == false` |
-| `BudgetsProvider.syncSpentFromCache(...)` (`budgets_provider.dart:189`) | Ο **μόνος** δρόμος: αν το fingerprint/range άλλαξε, καλεί `calculateSpentAmountsFromCache` + `notifyListeners()`· αλλιώς δεν κάνει τίποτα. Καλείται από `budget_page.dart` |
-| `BudgetsProvider.invalidateSpentFingerprint()` (`:224`) | Μηδενίζει το αποτύπωμα (app resume) **χωρίς** να αγγίξει το cache |
-| `calculateSpentAmountsFromCache(...)` (`:232`) | In-memory, 0 queries· skip transfer (`isTransfer` ή `transaction_type == 'transfer'`) και income· `CurrencyFormatter.round` |
+| `BudgetsProvider.syncSpentFromCache(...)` (`budgets_provider.dart:210`) | Ο **μόνος** δρόμος: αν το fingerprint/range άλλαξε, καλεί `calculateSpentAmountsFromCache` + `notifyListeners()`· αλλιώς δεν κάνει τίποτα. Καλείται από `budget_page.dart` |
+| `BudgetsProvider.invalidateSpentFingerprint()` (`:245`) | Μηδενίζει το αποτύπωμα (app resume) **χωρίς** να αγγίξει το cache |
+| `calculateSpentAmountsFromCache(...)` (`:253`) | In-memory, 0 queries· skip transfer (`isTransfer` ή `transaction_type == 'transfer'`) και income· `CurrencyFormatter.round` |
 | `TransactionsProvider.isPeriodReady(period, start, end)` (`transactions_provider.dart:136`) | «Είναι έτοιμο το dataset;» = ενεργός listener **και** cache **και** ακριβές εύρος. Αποφασίζει **μόνο** τον υπολογισμό, ποτέ τη φόρτωση (δεν δημιουργεί βρόχο σε permission-denied) |
 
 **Αφαιρέθηκαν (E101):** `calculateSpentAmount`, `recalculateAllSpentAmounts`, `_calculateSpentAmountsAsync`, `saveBudget` (0 call sites), `isSpentCachePopulated`, ο μηδενισμός του cache στο `saveBudgetBatch` και ο επανυπολογισμός στο `updateBudgetDates`.
@@ -544,7 +544,7 @@ lib/
 
 ### 5.9 Connectivity & accessibility
 
-- `ConnectivityService`: μία φορά ανά διεργασία από `prepareStartup` (`main.dart:94-96`)· 2s debounce πριν επιβεβαιώσει επανασύνδεση· ενημερώνει τις οθόνες με `notifyListeners()` (`isOnline`/`isOffline`/`isConfirmedOffline`). Το `dispose()` δεν καλείται (`.value` provider — L36).
+- `ConnectivityService`: μία φορά ανά διεργασία από `prepareStartup` (`main.dart:91-93`)· 2s debounce πριν επιβεβαιώσει επανασύνδεση· ενημερώνει τις οθόνες με `notifyListeners()` (`isOnline`/`isOffline`/`isConfirmedOffline`). Το `dispose()` δεν καλείται (`.value` provider — L36).
 - `AccessibilityService`: χρησιμοποιείται σε **59** αρχεία (semantics/ανακοινώσεις).
 - `AnnouncementOverlay` στο `MaterialApp.builder` (μαζί με `TextScaler` clamp 0.85–1.45).
 
@@ -760,16 +760,16 @@ schema_version (int), schema_updated_at (Timestamp)
 ```
 
 > **E4:** `schema_version` = έκδοση **δεδομένων** ανά χρήστη (`baseline = current = 1`). Αν το πεδίο λείπει ⇒ baseline. Το `schema_updated_at` είναι **πληροφοριακό** — καμία απόφαση δεν βασίζεται σε αυτό (μπορεί να είναι `null` μέχρι τον συγχρονισμό).
-> **Δεν** υπάρχει αντίγραφο σε SharedPreferences: το root doc είναι διαθέσιμο offline (`persistenceEnabled` + `CACHE_SIZE_UNLIMITED`, `main.dart:65–68`).
+> **Δεν** υπάρχει αντίγραφο σε SharedPreferences: το root doc είναι διαθέσιμο offline (`persistenceEnabled` + `CACHE_SIZE_UNLIMITED`, `main.dart:160–163`).
 
 ### 6.3 Indexes (`firestore.indexes.json`)
 
 | # | Πεδία | Χρήση (query) | Κατάσταση |
 |---|---|---|---|
-| D1 | `account_id ASC`, `deleted ASC`, `date ASC`, `__name__ ASC` | Budgets spent **ανά λογαριασμό** (`budgets_provider.dart:192-204`) | ✅ ενεργό |
-| D2 | `account_id ASC`, `deleted ASC`, `date DESC`, `__name__ DESC` | Κινήσεις λογαριασμού (`transactions_show_page.dart:123-149`) | ✅ ενεργό |
+| D1 | `account_id ASC`, `deleted ASC`, `date ASC`, `__name__ ASC` | Budgets spent **ανά λογαριασμό** — in-memory (`budgets_provider.dart:253`, §5.6) | ✅ ενεργό |
+| D2 | `account_id ASC`, `deleted ASC`, `date DESC`, `__name__ DESC` | Κινήσεις λογαριασμού (`transactions_show_page.dart:100-126`) | ✅ ενεργό |
 | D3 | `category_id ASC`, `deleted ASC`, `date ASC`, `__name__ ASC` | — κανένα τρέχον query (equality-only → index merging) | ⚠️ legacy |
-| D4 | `deleted ASC`, `date ASC`, `__name__ ASC` | Περίοδος: `TransactionsProvider.loadPeriod` + budgets spent (`transactions_provider.dart:199-204`, `budgets_provider.dart:192-204`) | ✅ ενεργό |
+| D4 | `deleted ASC`, `date ASC`, `__name__ ASC` | Περίοδος: `TransactionsProvider.loadPeriod` (`transactions_provider.dart:212-219`) + budgets spent in-memory (`budgets_provider.dart:253`, §5.6) | ✅ ενεργό |
 | D5 | `deleted ASC`, `date DESC`, `__name__ DESC` | Γράφημα 6 (`graf_6_page.dart:44-52`) | ✅ ενεργό |
 | D6 | `is_scheduled ASC`, `is_executed ASC`, `deleted ASC`, `scheduled_for_date ASC`, `__name__ ASC` | Προγραμματισμένες + executor (`scheduled_transactions_service.dart:359-367, 752-760`) | ✅ ενεργό |
 | D7 | `user_id ASC`, `is_scheduled ASC`, `is_executed ASC`, `deleted ASC`, `scheduled_for_date ASC`, `__name__ ASC` | — κανένα query δεν φιλτράρει `user_id` | ⚠️ legacy |
@@ -827,7 +827,7 @@ exists(/databases/$(database)/documents/users/$(userId))
 
 **SEC-008 — allow-list δημιουργίας (⏸️ ΑΝΕΝΕΡΓΟ από 29/11/2026, βλ. `oldsessions/61-sec008-deferred.md`):** όταν ενεργό, το πλήρες root create απαιτεί `exists(access_allowlist/{lower(email)})`· το marker create (`deleted`, `deleted_at`, `updated_at`) επιτρέπεται χωρίς allow-list (SEC-005b) και η έξοδος από `deleted` απαιτεί allow-list. Read/update υπαρχόντων docs δεν αλλάζουν.
 
-Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rules` (26 περιπτώσεις: root create με/χωρίς allow-list — οι 2 χωρίς allow-list πλέον περιμένουν **allow** λόγω απενεργοποίησης —, marker, λάθος τύποι, Tier A payloads, legacy `user_id`, tombstone create/update, notes > 500, increment + serverTimestamp, settings update με/χωρίς ενεργό γονέα).
+Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rules` (αποτελέσματα και αναλυτικές περιπτώσεις: `oldsessions/`).
 
 ### 7.2 Όρια της validation — τι **δεν** καλύπτεται
 
@@ -893,7 +893,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 
 - `DebugConfig._debug = false` (default OFF).
 - `DebugConfig.print()` — κανονικά logs, `DebugConfig.startup()` — χρόνοι εκκίνησης.
-- `FirebaseFirestore.setLoggingEnabled(DebugConfig.isDebug)` (`main.dart:71`).
+- `FirebaseFirestore.setLoggingEnabled(DebugConfig.isDebug)` (`main.dart:171`).
 
 ### 8.6 Theme & τοπικοποίηση
 
@@ -954,8 +954,8 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 | `firestore.rules`, `firestore.indexes.json` | Κανόνες + 7 indexes (5 ενεργά + 2 legacy· deploy μέσω CLI) |
 | `fam_eco_new.iss` | Inno Setup installer (σχετικές διαδρομές, έκδοση από `/D`) |
 | `build_and_setup_final.bat` | Build + packaging script (version από pubspec, logs σε `build_logs/`) |
-| `import-data.js` + `package.json` + `package-lock.json` | Node.js import script (`firebase-admin`) + `npm run test:rules` (SEC-006b/007/008 emulator tests) |
-| `tools/rules_test/firestore.rules.test.js` | Emulator tests των κανόνων (26 περιπτώσεις, `@firebase/rules-unit-testing`) |
+| `import-data.js` + `package.json` + `package-lock.json` | Node.js import script (`firebase-admin`) + `npm run test:rules` (emulator tests κανόνων) |
+| `tools/rules_test/firestore.rules.test.js` | Emulator tests των κανόνων (`@firebase/rules-unit-testing`) |
 | `data/*.json` (14) | Δεδομένα εισαγωγής |
 | `docs/` (15) | Legacy τεκμηρίωση schema |
 | `backups/` | Τοπικά αντίγραφα — **ignored** (0 tracked) |
@@ -978,7 +978,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 2. `Dependencies/VC_redist.x64.exe` (17,7 MB) στο repo — απαραίτητο για τον installer.
 3. Το `.iss` χρησιμοποιεί **σχετικές** διαδρομές → μεταφέρεται σε άλλο PC. Απαιτεί `/DMyAppVersion` (αλλιώς `#error`).
 4. `build/` και `build_logs/` είναι ignored (δεν μπαίνουν σε commits).
-5. `node_modules/` είναι πλέον ignored (δεν υπάρχει στο τρέχον clone· δημιουργείται μόνο από το `import-data.js`).
+5. `node_modules/` είναι **ignored**· υπάρχει τοπικά μόνο μετά από `npm install` / `npm run test:rules` (όχι σε καθαρό clone).
 6. `InstallerOutput/` είναι **ignored** (38,6 MB setup exe — δεν ανεβαίνει ποτέ).
 
 ### 10.5 Επαλήθευση indexes & rules (read-only)
@@ -1008,7 +1008,7 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 
 | # | Περιορισμός | Στοιχείο |
 |---|---|---|
-| L1 | Το layering δεν επιβάλλεται: 70 άμεσες κλήσεις Firestore σε 30 αρχεία (36 σε UI) | §5.1 |
+| L1 | Το layering δεν επιβάλλεται: 69 άμεσες κλήσεις Firestore σε 30 αρχεία (33 σε UI) | §5.1 |
 | L2 | Τα υπόλοιπα γράφονται από **6** διαφορετικά αρχεία | §5.4 |
 | L3 | 5 συλλογές υπάρχουν στους κανόνες αλλά δεν χρησιμοποιούνται | §6.1 |
 | L4 | Κανόνες χωρίς validation πεδίων/ορίων | §7.2 |
@@ -1032,7 +1032,7 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 | L32 | Καθαρισμός (E34): hard delete κατηγορίας → μόνο το `ScheduledTransactionsService.getCategoryName/getSubcategoryName` δείχνει «Άγνωστη Κατηγορία/Υποκατηγορία» (οι κινήσεις δείχνουν ήδη «Χωρίς κατηγορία») | §5.14 |
 | L33 | **Windows build:** με VS 2022 17.10.1 + Windows SDK 10.0.22621.0 το link αποτυγχάνει (LNK2019/LNK1120: `__std_*`, `_Cnd_timedwait_for_unchecked`, `_Avx2WmemEnabled` από Firebase C++ SDK 13.13.1). Απαιτείται VS 2026 18.1.1 + SDK 10.0.26100 (flutterfire #17270) | §2.5 |
 | L34 | **KGP:** `file_picker`, `firebase_auth`, `firebase_core`, `package_info_plus`, `shared_preferences_android` εφαρμόζουν ακόμα Kotlin Gradle Plugin· μελλοντική Flutter θα αποτύχει μέχρι να υιοθετήσουν Built-in Kotlin | §2.1 |
-| L36 | `ConnectivityService`: το `dispose()` (ακύρωση debounce timer + stream subscription, `connectivity_service.dart:111-116`) **δεν καλείται** πουθενά — ο provider χρησιμοποιεί `.value` (`main.dart:181-183`) και το `MyApp` είναι πλέον `StatelessWidget` (χωρίς `dispose`). Σκόπιμο singleton που ζει όσο η διεργασία· επίπτωση μόνο σε hot-restart, καμία στη λειτουργία | §4.1, §5.9 |
+| L36 | `ConnectivityService`: το `dispose()` (ακύρωση debounce timer + stream subscription, `connectivity_service.dart:111-116`) **δεν καλείται** πουθενά — ο provider χρησιμοποιεί `.value` (`main.dart:189-191`) και το `MyApp` είναι πλέον `StatelessWidget` (χωρίς `dispose`). Σκόπιμο singleton που ζει όσο η διεργασία· επίπτωση μόνο σε hot-restart, καμία στη λειτουργία | §4.1, §5.9 |
 
 ---
 
