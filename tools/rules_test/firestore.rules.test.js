@@ -401,6 +401,62 @@ async function main() {
       );
     });
 
+    // ── E108: tombstone ως create (σκέλος που λείπει) ───────
+    const tombstone = () => ({
+      deleted: true,
+      updated_at: firebase.firestore.FieldValue.serverTimestamp(),
+    });
+
+    await check('διαγραφή μεταφοράς με σκέλος που λείπει -> allow', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(UID, 'transactions', 'leg', txPayload());
+      const store = db(UID);
+      const col = store.collection('users').doc(UID).collection('transactions');
+      const batch = store.batch();
+      batch.set(col.doc('leg'), tombstone(), { merge: true });
+      batch.set(col.doc('missing'), tombstone(), { merge: true });
+      await assertSucceeds(batch.commit());
+    });
+
+    await check('tombstone create με annulled marker -> allow', async () => {
+      await seed(UID, { deleted: false });
+      await assertSucceeds(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('missing')
+          .set(
+            { ...tombstone(), annulled_by_account_deleted: 'acc1' },
+            { merge: true },
+          ),
+      );
+    });
+
+    await check('tombstone create με επιπλέον πεδίο -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('missing')
+          .set({ ...tombstone(), notes: 'x' }),
+      );
+    });
+
+    await check('ελλιπές create με deleted:false -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('missing')
+          .set({ ...tombstone(), deleted: false }),
+      );
+    });
+
     console.log(`\n${passed} checks passed`);
   } finally {
     await testEnv.cleanup();

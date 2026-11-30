@@ -250,19 +250,36 @@ service cloud.firestore {
 
       // ✅ TRANSACTIONS
       match /transactions/{transactionId} {
+
+        // E108: set(merge) σε σκέλος μεταφοράς που λείπει = create.
+        // Δεκτό μόνο ως καθαρό tombstone.
+        function isTombstoneCreate() {
+          return request.resource.data.keys().hasOnly(
+                   ['deleted', 'updated_at', 'annulled_by_account_deleted'])
+            && request.resource.data.keys().hasAll(['deleted', 'updated_at'])
+            && request.resource.data.deleted == true
+            && request.resource.data.updated_at is timestamp
+            && (!('annulled_by_account_deleted' in request.resource.data)
+                || strMax(request.resource.data.annulled_by_account_deleted, 128));
+        }
+
+        function isFullCreate() {
+          return 'amount' in request.resource.data
+            && request.resource.data.amount is number
+            && 'deleted' in request.resource.data
+            && request.resource.data.deleted is bool
+            && 'updated_at' in request.resource.data
+            && request.resource.data.updated_at is timestamp
+            && (!('notes' in request.resource.data)
+                || request.resource.data.notes == null
+                || strMax(request.resource.data.notes, 500))
+            && (!('annulled_by_account_deleted' in request.resource.data)
+                || strMax(request.resource.data.annulled_by_account_deleted, 128));
+        }
+
         allow read, delete: if isOwner();
         allow create: if isOwner() && subCreateOk()
-          && 'amount' in request.resource.data
-          && request.resource.data.amount is number
-          && 'deleted' in request.resource.data
-          && request.resource.data.deleted is bool
-          && 'updated_at' in request.resource.data
-          && request.resource.data.updated_at is timestamp
-          && (!('notes' in request.resource.data)
-              || request.resource.data.notes == null
-              || strMax(request.resource.data.notes, 500))
-          && (!('annulled_by_account_deleted' in request.resource.data)
-              || strMax(request.resource.data.annulled_by_account_deleted, 128));
+          && (isTombstoneCreate() || isFullCreate());
         allow update: if isOwner() && subUpdateOk()
           && (!touched('amount') || request.resource.data.amount is number)
           && (!touched('deleted') || request.resource.data.deleted is bool)
