@@ -53,6 +53,10 @@ class MessagePolicy {
   static const String writeDenied =
       'Η αλλαγή δεν αποθηκεύτηκε. Ελέγξτε τα στοιχεία και δοκιμάστε ξανά.';
 
+  /// E106: η κενή φόρμα δεν σβήνει προϋπολογισμό.
+  static const String budgetNothingToSave =
+      'Δεν υπάρχει ποσό για αποθήκευση. Συμπληρώστε τουλάχιστον ένα ποσό.';
+
   static const String _tagsEmptyName =
       'Το όνομα του tag δεν μπορεί να είναι κενό';
   static final RegExp _tagsDuplicate = RegExp(r'^Το tag ".*" υπάρχει ήδη$');

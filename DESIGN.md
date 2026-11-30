@@ -292,6 +292,7 @@ lib/
       database_cleanup_policy.dart             # Κανόνας καθαρισμού: ηλικία, soft-deleted, chunks, μηνύματα (E34, καθαρό Dart)
       account_deletion_policy.dart             # Κανόνας πλήρους διαγραφής: σειρά 12 συλλογών, chunks, μηνύματα (SEC-005, καθαρό Dart)
       app_info.dart                            # έκδοση από package_info_plus (footer Επιλογών)
+      budget_edit_policy.dart                  # E106: prefill/plan επεξεργασίας budget, χωρίς σιωπηλή διαγραφή (καθαρό Dart)
       chart_helpers.dart
       currency_formatter.dart
       debug_config.dart                        # _debug = false (logs OFF)
@@ -919,6 +920,13 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 - `budget_type`: `total` / `category` / `subcategory`.
 - `matchesTransaction(...)` αποφασίζει αν μια συναλλαγή «πέφτει» στο budget.
 - Spent: cache path + per-budget path (βλ. §5.6).
+- **E106 (30/11/2026) — επεξεργασία χωρίς σιωπηλή διαγραφή.** Η φόρμα δεν αποφασίζει μόνη της: `core/utils/budget_edit_policy.dart` (καθαρό Dart) παράγει το prefill και το πλάνο αποθήκευσης.
+  - `buildPrefill`: ποσό κατηγορίας διατηρείται (`manualCategories`) όταν δεν υπάρχουν ποσά υποκατηγοριών· αλλιώς η κατηγορία δείχνει το άθροισμά τους· μηδενικά/αρνητικά δεν σβήνουν θετικό αποθηκευμένο ποσό.
+  - `buildPlan`: επαναχρήση uuid για ίδιο `(categoryId, subcategoryId)` — νέο id μόνο για νέες γραμμές· `created_at`/`last_modified_device_id` διατηρούνται.
+  - Κενή φόρμα → `isBlocked` + `budgetNothingToSave` (καμία κλήση `saveBudgetBatch`).
+  - Αφαίρεση ποσών → `AlertDialog` επιβεβαίωσης με πλήθος πριν από το batch (`deleteUuids`).
+  - Εγγραφές που η φόρμα δεν αναπαριστά (`total`, ανενεργές, κατηγορίες/υποκατηγορίες εκτός λίστας) **δεν** διαγράφονται.
+  - `BudgetsProvider` έχει `_disposed` guard σε listeners/`notifyListeners()`.
 
 ### 8.10 Accessibility
 

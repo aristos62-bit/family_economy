@@ -14,6 +14,7 @@ import 'package:family_economy/core/widgets/custom_currency_field.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
+import 'package:family_economy/core/utils/budget_edit_policy.dart';
 
 import 'package:family_economy/models/budget_model.dart';
 import 'package:family_economy/providers/accounts_provider.dart';
@@ -48,6 +49,13 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
 
   bool _isLoading = true;
   bool _isSubmitting = false;
+
+  /// E106: η αρχικοποίηση τρέχει μία φορά, μετά το `CategoriesProvider.firstLoad`.
+  bool _initScheduled = false;
+
+  /// E106: ποσά από τις υπάρχουσες εγγραφές — μένουν διαθέσιμα για
+  /// κατηγορίες/υποκατηγορίες που φτάνουν αργότερα.
+  BudgetEditPrefill? _prefill;
 
   /// ✅ κρατάμε τη λογική “μόνο εισοδήματα” όπως στο παλιό (επηρεάζει τα έσοδα περιόδου)
   bool _onlyIncome = true;
@@ -102,6 +110,7 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
   void initState() {
     super.initState();
     _initializeDatesAndEditMode();
+    _scheduleInitialization();
     AccessibilityService.announceAfterFirstFrame(
       context,
       widget.existingBudgets != null
@@ -129,12 +138,150 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
       // Προαιρετικό: αν θες να “θυμάται” το onlyIncome, χρειάζεται field στο model.
       // Εδώ κρατάμε default true, όπως είπες να μην πειράζουμε μοντέλα.
       _onlyIncome = true;
+
+      // E106: στο edit mode η φόρμα δείχνει αμέσως όλες τις κατηγορίες.
+      _selectedCategoryFilter = '-1';
     }
   }
 
   // ============================================================
   // HELPERS
   // ============================================================
+
+  /// E106: μία αρχικοποίηση, μόλις ολοκληρωθεί το `firstLoad` των κατηγοριών.
+  void _scheduleInitialization() {
+    if (_initScheduled) return;
+    _initScheduled = true;
+
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+
+      final categoriesP = context.read<CategoriesProvider>();
+      await categoriesP.firstLoad;
+      if (!mounted) return;
+
+      _prepareControllersAndPrefill(categoriesP);
+    });
+  }
+
+  /// Χτίζει controllers + ποσά από τη νέα policy (χωρίς μηδενισμό ποσών).
+  void _prepareControllersAndPrefill(CategoriesProvider categoriesP) {
+    final expenseCats = categoriesP.getCategoriesByType('expense');
+    final prefill = BudgetEditPolicy.buildPrefill(
+      existingBudgets: widget.existingBudgets ?? const <BudgetModel>[],
+    );
+    _prefill = prefill;
+
+    _categoryAmounts
+      ..clear()
+      ..addAll(prefill.categoryAmounts);
+    _subcategoryAmounts
+      ..clear()
+      ..addAll(prefill.subcategoryAmounts);
+    _categoryManual.clear();
+    _expandedCategories.clear();
+
+    final visibleCategoryIds = <String>{};
+    final visibleSubcategoryIds = <String>{};
+
+    for (final cat in expenseCats) {
+      final catId = cat.uuid;
+      visibleCategoryIds.add(catId);
+
+      final subcats = categoriesP.getSubcategoriesForCategory(catId);
+      final catAmount = _categoryAmounts[catId] ?? 0.0;
+
+      final catController = _amountControllers.putIfAbsent(
+        catId,
+        () => TextEditingController(),
+      );
+      catController.text = catAmount > 0 ? catAmount.toStringAsFixed(2) : '';
+
+      _categoryManual[catId] = subcats.isEmpty
+          ? true
+          : prefill.manualCategories.contains(catId);
+
+      for (final sc in subcats) {
+        final subId = sc.uuid;
+        visibleSubcategoryIds.add(subId);
+
+        final subAmount = _subcategoryAmounts[subId] ?? 0.0;
+        final subController = _subAmountControllers.putIfAbsent(
+          subId,
+          () => TextEditingController(),
+        );
+        subController.text = subAmount > 0
+            ? subAmount.toStringAsFixed(2)
+            : '';
+
+        if (subAmount > 0) {
+          _expandedCategories.add(catId);
+        }
+      }
+    }
+
+    // Ποσά εκτός της τρέχουσας λίστας δεν εμφανίζονται ούτε μετράνε.
+    _categoryAmounts.removeWhere(
+      (catId, _) => !visibleCategoryIds.contains(catId),
+    );
+    _subcategoryAmounts.removeWhere(
+      (subId, _) => !visibleSubcategoryIds.contains(subId),
+    );
+
+    setState(() => _isLoading = false);
+  }
+
+  TextEditingController _controllerForCategory(String catId) {
+    return _amountControllers.putIfAbsent(catId, () {
+      final controller = TextEditingController();
+      final amount = _categoryAmounts[catId] ?? 0.0;
+      if (amount > 0) controller.text = amount.toStringAsFixed(2);
+      return controller;
+    });
+  }
+
+  TextEditingController _controllerForSubcategory(String subId) {
+    return _subAmountControllers.putIfAbsent(subId, () {
+      final controller = TextEditingController();
+      final amount = _subcategoryAmounts[subId] ?? 0.0;
+      if (amount > 0) controller.text = amount.toStringAsFixed(2);
+      return controller;
+    });
+  }
+
+  /// E106: γεμίζει ποσά για γραμμές που εμφανίστηκαν μετά το init
+  /// (π.χ. υποκατηγορίες που ήρθαν αργότερα). Δεν αγγίζει controllers.
+  void _seedPrefillAmounts(CategoriesProvider categoriesP) {
+    final prefill = _prefill;
+    if (prefill == null) return;
+
+    for (final cat in categoriesP.getCategoriesByType('expense')) {
+      final catId = cat.uuid;
+      final subcats = categoriesP.getSubcategoriesForCategory(catId);
+
+      _categoryAmounts.putIfAbsent(
+        catId,
+        () => prefill.categoryAmounts[catId] ?? 0.0,
+      );
+      _categoryManual.putIfAbsent(
+        catId,
+        () => subcats.isEmpty
+            ? true
+            : prefill.manualCategories.contains(catId),
+      );
+
+      for (final sc in subcats) {
+        final subId = sc.uuid;
+        final amount = _subcategoryAmounts.putIfAbsent(
+          subId,
+          () => prefill.subcategoryAmounts[subId] ?? 0.0,
+        );
+        if (amount > 0) {
+          _expandedCategories.add(catId);
+        }
+      }
+    }
+  }
 
   String _mapPeriodTypeToUi(String pt) {
     switch (pt) {
@@ -421,6 +568,46 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
   }) async {
     if (_startDate == null || _endDate == null) return;
 
+    if (_isLoading) {
+      AppMessenger.error(context, MessagePolicy.budgetNothingToSave);
+      return;
+    }
+
+    final categories = <BudgetEditCategoryInput>[
+      for (final cat in categoriesP.getCategoriesByType('expense'))
+        BudgetEditCategoryInput(
+          categoryId: cat.uuid,
+          subcategoryIds: [
+            for (final sc in categoriesP.getSubcategoriesForCategory(cat.uuid))
+              sc.uuid,
+          ],
+        ),
+    ];
+
+    final plan = BudgetEditPolicy.buildPlan(
+      categories: categories,
+      categoryAmounts: _categoryAmounts,
+      subcategoryAmounts: _subcategoryAmounts,
+      manualCategories: _categoryManual,
+      existingBudgets: widget.existingBudgets ?? const <BudgetModel>[],
+    );
+
+    DebugConfig.print(
+      '🧮 BUDGET PLAN: ${plan.rows.length} rows, '
+      '${plan.deleteUuids.length} deletes '
+      '(removed=${plan.removedCount}, blocked=${plan.isBlocked})',
+    );
+
+    if (plan.isBlocked) {
+      AppMessenger.error(context, MessagePolicy.budgetNothingToSave);
+      return;
+    }
+
+    if (plan.deleteUuids.isNotEmpty) {
+      final confirmed = await _confirmBudgetRemovals(plan.removedCount);
+      if (confirmed != true || !mounted) return;
+    }
+
     setState(() => _isSubmitting = true);
 
     try {
@@ -428,93 +615,36 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
 
       final budgetName = _nameController.text.trim();
       final periodType = _mapUiToPeriodType(_periodTypeUi);
+      final now = DateTime.now();
 
-      // 1) build budgets list (subcategory + parent)
-      final List<BudgetModel> toSave = [];
+      final toSave = <BudgetModel>[
+        for (final row in plan.rows)
+          BudgetModel(
+            uuid: row.existingUuid ?? _newBudgetDocId(userId),
+            userId: userId,
+            name: budgetName.isEmpty ? null : budgetName,
+            budgetType: row.subcategoryId == null ? 'category' : 'subcategory',
+            categoryId: row.categoryId,
+            subcategoryId: row.subcategoryId,
+            accountId: _selectedAccountId,
+            periodType: periodType,
+            startDate: _startDate!,
+            endDate: _endDate!,
+            amount: row.amount,
+            currency: 'EUR',
+            alertThreshold: 80,
+            allowOverspend: true,
+            isActive: true,
+            createdAt: row.existing?.createdAt ?? now,
+            updatedAt: now,
+            lastModifiedDeviceId: row.existing?.lastModifiedDeviceId ?? '',
+            deleted: false,
+          ),
+      ];
 
-      for (final cat in categoriesP.getCategoriesByType('expense')) {
-        final catId = cat.uuid;
-
-        final subcats = categoriesP.getSubcategoriesForCategory(catId);
-
-        double subTotal = 0.0;
-        bool hasSub = false;
-
-        // Subcategory rows
-        for (final sc in subcats) {
-          final subId = sc.uuid;
-          final value = _subcategoryAmounts[subId] ?? 0.0;
-
-          if (value > 0) {
-            hasSub = true;
-            subTotal += value;
-
-            toSave.add(
-              BudgetModel(
-                uuid: _newBudgetDocId(userId),
-                userId: userId,
-                name: budgetName.isEmpty ? null : budgetName,
-                budgetType: 'subcategory',
-                categoryId: catId,
-                subcategoryId: subId,
-                accountId: _selectedAccountId,
-                periodType: periodType,
-                startDate: _startDate!,
-                endDate: _endDate!,
-                amount: value,
-                currency: 'EUR',
-                alertThreshold: 80,
-                allowOverspend: true,
-                isActive: true,
-                createdAt: DateTime.now(),
-                updatedAt: DateTime.now(),
-                lastModifiedDeviceId: '',
-                deleted: false,
-              ),
-            );
-          }
-        }
-
-        // Parent category row (always store)
-        final manual = _categoryAmounts[catId] ?? 0.0;
-        final finalAmount = hasSub ? subTotal : manual;
-
-        if (finalAmount > 0) {
-          toSave.add(
-            BudgetModel(
-              uuid: _newBudgetDocId(userId),
-              userId: userId,
-              name: budgetName.isEmpty ? null : budgetName,
-              budgetType: 'category',
-              categoryId: catId,
-              subcategoryId: null,
-              accountId: _selectedAccountId,
-              periodType: periodType,
-              startDate: _startDate!,
-              endDate: _endDate!,
-              amount: finalAmount,
-              currency: 'EUR',
-              alertThreshold: 80,
-              allowOverspend: true,
-              isActive: true,
-              createdAt: DateTime.now(),
-              updatedAt: DateTime.now(),
-              lastModifiedDeviceId: '',
-              deleted: false,
-            ),
-          );
-        }
-      }
-
-      // 2) EDIT MODE: τα παλιά διαγράφονται στο ίδιο batch με τα νέα
+      // EDIT MODE: τα παλιά που δεν καλύπτονται διαγράφονται στο ίδιο batch
       // (all-or-nothing — καμία μερική αποθήκευση).
-      final oldUuids = widget.existingBudgets
-              ?.map((b) => b.uuid)
-              .toList(growable: false) ??
-          const <String>[];
-
-      // 3) Save new budgets (offline-safe)
-      await budgetsP.saveBudgetBatch(toSave, deleteUuids: oldUuids);
+      await budgetsP.saveBudgetBatch(toSave, deleteUuids: plan.deleteUuids);
 
       if (!mounted) return;
       Navigator.pop(context, true);
@@ -528,6 +658,34 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }
+  }
+
+  Future<bool?> _confirmBudgetRemovals(int count) {
+    final message = count == 1
+        ? 'Θα αφαιρεθεί 1 ποσό από τον προϋπολογισμό. Συνέχεια;'
+        : 'Θα αφαιρεθούν $count ποσά από τον προϋπολογισμό. Συνέχεια;';
+
+    return showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Αφαίρεση ποσών'),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Άκυρο'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text(
+              'Συνέχεια',
+              style: TextStyle(color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   // ============================================================
@@ -643,96 +801,8 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
             .toList();
         final expenseCats = categoriesP.getCategoriesByType('expense');
 
-        // 2) First load: prepare controllers once
-        if (_isLoading) {
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (!mounted) return;
-
-            // init controllers for categories/subcategories (once)
-            for (final cat in expenseCats) {
-              _amountControllers.putIfAbsent(
-                cat.uuid,
-                () => TextEditingController(),
-              );
-              _categoryAmounts.putIfAbsent(cat.uuid, () => 0.0);
-              _categoryManual.putIfAbsent(cat.uuid, () => false);
-
-              final subcats = categoriesP.getSubcategoriesForCategory(cat.uuid);
-              for (final sc in subcats) {
-                _subAmountControllers.putIfAbsent(
-                  sc.uuid,
-                  () => TextEditingController(),
-                );
-                _subcategoryAmounts.putIfAbsent(sc.uuid, () => 0.0);
-              }
-            }
-
-            // EDIT MODE: fill amounts from existingBudgets (only once)
-            if (widget.existingBudgets != null &&
-                widget.existingBudgets!.isNotEmpty) {
-              final rows = widget.existingBudgets!;
-
-              _subcategoryAmounts.clear();
-              _categoryAmounts.clear();
-
-              for (final b in rows) {
-                final catId = b.categoryId;
-                if (catId == null) continue;
-
-                if (b.budgetType == 'subcategory' && b.subcategoryId != null) {
-                  _subcategoryAmounts[b.subcategoryId!] = b.amount;
-                  _subAmountControllers[b.subcategoryId!]?.text = b.amount > 0
-                      ? b.amount.toStringAsFixed(2)
-                      : '';
-                } else if (b.budgetType == 'category') {
-                  _categoryAmounts[catId] = b.amount;
-                  _amountControllers[catId]?.text = b.amount > 0
-                      ? b.amount.toStringAsFixed(2)
-                      : '';
-                }
-              }
-
-              // manual/auto + expand
-              _expandedCategories.clear();
-
-              for (final cat in expenseCats) {
-                final catId = cat.uuid;
-                final subcats = categoriesP.getSubcategoriesForCategory(catId);
-                final hasSubcats = subcats.isNotEmpty;
-
-                // Υπολογισμός αθροίσματος υποκατηγοριών (αν υπάρχουν)
-                double subSum = 0.0;
-                for (final sc in subcats) {
-                  subSum += _subcategoryAmounts[sc.uuid] ?? 0.0;
-                }
-
-                if (hasSubcats) {
-                  // Αν έχει υποκατηγορίες, πάντα δίνουμε δυνατότητα επεξεργασίας υποκατηγοριών
-                  _categoryManual[catId] = false;
-                  // Το ποσό της κατηγορίας είναι το άθροισμα των υποκατηγοριών
-                  _categoryAmounts[catId] = subSum;
-                  _amountControllers[catId]?.text = subSum > 0
-                      ? subSum.toStringAsFixed(2)
-                      : '';
-                  if (subSum > 0) {
-                    // _expandedCategories.add(catId);
-                  }
-                } else {
-                  // Κατηγορία χωρίς υποκατηγορίες: χειροκίνητο ποσό
-                  final parent = _categoryAmounts[catId] ?? 0.0;
-                  _categoryManual[catId] = true;
-                  _categoryAmounts[catId] = parent;
-                  _amountControllers[catId]?.text = parent > 0
-                      ? parent.toStringAsFixed(2)
-                      : '';
-                }
-              }
-            }
-
-            setState(() => _isLoading = false);
-          });
-        }
-
+        // 2) E106: η αρχικοποίηση γίνεται μία φορά, μετά το firstLoad
+        // (βλ. `_scheduleInitialization`). Μέχρι τότε μένει ο spinner.
         if (_isLoading) {
           return Scaffold(
             body: Semantics(
@@ -746,7 +816,10 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
           );
         }
 
-        // 3) Ensure tx listener (NO build-time calls)
+        // 3) E106: ποσά για γραμμές που εμφανίστηκαν μετά το init.
+        _seedPrefillAmounts(categoriesP);
+
+        // 4) Ensure tx listener (NO build-time calls)
         _ensureTransactionsListener(transactionsP);
 
         // 4) Income (real-time)
@@ -1185,7 +1258,9 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                                             child: euroInputField(
                                               context: context,
                                               controller:
-                                                  _amountControllers[catId]!,
+                                                  _controllerForCategory(
+                                                    catId,
+                                                  ),
                                               enabled:
                                                   !hasSubcats ||
                                                   subTotal == 0.0,
@@ -1280,7 +1355,9 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                                                 child: euroInputField(
                                                   context: context,
                                                   controller:
-                                                      _subAmountControllers[subId]!,
+                                                      _controllerForSubcategory(
+                                                        subId,
+                                                      ),
                                                   enabled:
                                                       !(_categoryManual[catId] ??
                                                           false),

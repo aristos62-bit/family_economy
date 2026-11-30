@@ -36,6 +36,9 @@ class BudgetsProvider extends ChangeNotifier {
 
   bool _orphanCleanupDone = false;
 
+  /// E106: μετά το dispose κανένα `notifyListeners()`.
+  bool _disposed = false;
+
   // Cache for spent amounts (calculated dynamically)
   final Map<String, double> _spentAmountCache = {};
 
@@ -69,7 +72,7 @@ class BudgetsProvider extends ChangeNotifier {
   void clearWriteError() {
     if (_writeError == null) return;
     _writeError = null;
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   /// Get spent amount for a budget (from cache or calculate)
@@ -114,6 +117,8 @@ class BudgetsProvider extends ChangeNotifier {
   }
 
   void _onBudgetsChanged(QuerySnapshot snapshot) {
+    if (_disposed) return;
+
     try {
       final newBudgets = snapshot.docs
           .map((doc) => BudgetModel.fromFirestore(doc))
@@ -139,22 +144,24 @@ class BudgetsProvider extends ChangeNotifier {
         }
       }
 
-      notifyListeners();
+      if (!_disposed) notifyListeners();
 
     } catch (e) {
       DebugConfig.print('🔴 Error parsing budgets: $e');
       _error = 'Αποτυχία φόρτωσης προϋπολογισμών. Δοκιμάστε ξανά.';
       _isLoading = false;
-      notifyListeners();
+      if (!_disposed) notifyListeners();
     }
   }
 
 
   void _onError(Object error) {
+    if (_disposed) return;
+
     DebugConfig.print('🔴 Budgets listener error: $error');
     _error = 'Αποτυχία φόρτωσης προϋπολογισμών. Δοκιμάστε ξανά.';
     _isLoading = false;
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   /// ✅ FIX: Διαγράφει subcategory budgets χωρίς parent category budget
@@ -269,7 +276,7 @@ class BudgetsProvider extends ChangeNotifier {
     }
 
     DebugConfig.print('✅ BudgetsProvider: cache updated — $matchedCount transaction matches across ${_budgets.length} budgets');
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
   // ============================================================
@@ -324,7 +331,7 @@ class BudgetsProvider extends ChangeNotifier {
       return false;
     }
     _writeError = MessagePolicy.writeDenied;
-    notifyListeners();
+    if (!_disposed) notifyListeners();
     return true;
   }
 
@@ -365,7 +372,7 @@ class BudgetsProvider extends ChangeNotifier {
           _spentAmountCache.remove(uuid);
         }
       }
-      notifyListeners(); // άμεση ενημέρωση UI
+      if (!_disposed) notifyListeners(); // άμεση ενημέρωση UI
 
       final totalOps = budgets.length + deleteUuids.length;
 
@@ -475,7 +482,7 @@ class BudgetsProvider extends ChangeNotifier {
       for (final uuid in budgetUuids) {
         _spentAmountCache.remove(uuid);
       }
-      notifyListeners(); // άμεση ενημέρωση UI
+      if (!_disposed) notifyListeners(); // άμεση ενημέρωση UI
 
       final batch = _db.batch();
 
@@ -547,7 +554,7 @@ class BudgetsProvider extends ChangeNotifier {
         DebugConfig.print('⚠️ updateBudgetDates: written to cache (will sync when online)');
       }
 
-      notifyListeners(); // ✅ FIX: notify after date update too
+      if (!_disposed) notifyListeners(); // ✅ FIX: notify after date update too
 
       DebugConfig.print(
           '✅ Updated dates for ${groupBudgets.length} budgets in group');
@@ -563,6 +570,8 @@ class BudgetsProvider extends ChangeNotifier {
 
   @override
   void dispose() {
+    _disposed = true;
+
     _budgetsSubscription?.cancel();
     _spentAmountCache.clear();
 

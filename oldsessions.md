@@ -92,14 +92,15 @@
 | 60 | 2026-11-29 | 53 | [SEC-007/SEC-008: validation & allow-list στους κανόνες](oldsessions/60-sec007-sec008-rules-validation.md) | Νέο `firestore.rules` (root per-field, Tier A budgets/accounts/transactions, Tier B καθολικοί έλεγχοι, `keys ≤ 60`, marker χωρίς allow-list, `access_allowlist` admin-only)· `_writeError` + banner σε budgets/tags· single batch save+delete· late-denial handlers· onboarding χωρίς root create· serverTimestamp προφίλ· formatters 120/500· νεκρός κώδικας· 20 emulator checks· analyze 0/0/0, **416/416**· v2.3.20+27· deploy/device tests εκκρεμούν |
 | 61 | 2026-11-29 | 53 | [SEC-008: προσωρινή απενεργοποίηση allow-list](oldsessions/61-sec008-deferred.md) | `emailAllowed()` → `true` (3 γρ.)· 2 emulator checks αντεστραμμένα· deploy `29996b48…` (361 γρ., SHA ίδιο)· SEC-007 ενεργό· SEC-008 ⏸️ DEFERRED· analyze 0/0/0, **416/416**· χωρίς version bump |
 | 62 | 2026-11-29 | 53 | [SEC-007: device tests 15–20](oldsessions/62-device-tests-15-20.md) | Εγγραφή/root doc, banner denial 62 πεδίων, batch budget 1+1 = 2 writes, `updated_at` serverTimestamp, dark/320/600 dp, clean install — όλα ✅· νέο E106 (edit budget χάνει ποσό → soft-delete)· διαγραφή `test@yahoo.com` (Auth + Firestore recursive)· χωρίς αλλαγές κώδικα |
+| 63 | 2026-11-30 | 54 | [E106: επεξεργασία budget χωρίς σιωπηλή διαγραφή](oldsessions/63-e106-budget-edit-policy.md) | Νέο `budget_edit_policy.dart` (prefill/plan, reuse uuid, preservation total/ανενεργών)· init μετά `firstLoad` + φίλτρο «Όλες»· confirm dialog πριν από deletes· κενή φόρμα blocked (`budgetNothingToSave`)· `_disposed` στο `BudgetsProvider`· 13 tests → **429/429**, analyze 0/0/0· device tests POCO X3 8/8 ✅ (prefill 300/100, cancel, αφαίρεση 1, total ανέπαφο, cleanup 17 alive)· χωρίς version bump |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **62** (01–62) |
+| Κεφάλαια στον φάκελο | **63** (01–63) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **3426** |
+| Σύνολο γραμμών κεφαλαίων | **3526** |
 
 > Στο τέλος κάθε session: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 
