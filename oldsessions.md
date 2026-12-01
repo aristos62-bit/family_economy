@@ -23,8 +23,8 @@
 |---|---|
 | Έκδοση | **2.3.22+29** |
 | Τελευταίο κεφάλαιο | **67** — P5: αφαίρεση «Να το θυμάται» (`biometric_remember`) (**✅**) |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **446/446** · rules emulator ✅ 26/26 · device tests E109 ✅ · device test P5 ⏳ |
-| Επόμενη εκκρεμότητα | **P4** (recents) ⏳ · SEC-010 🔮 μελλοντική αναβάθμιση · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **446/446** · rules emulator ✅ 26/26 · device tests E109 ✅ · device test P5 ✅ |
+| Επόμενη εκκρεμότητα | **Καμία ενεργή** · P4 & SEC-010 🔮 στην ενότητα «Μελλοντικά Features» · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
@@ -96,7 +96,7 @@
 | 64 | 2026-11-30 | 55 | [E107: guard γονέα στο update του settings](oldsessions/64-e107-settings-parent-guard.md) | Επαναφορά `parentActive()` στο `update` του `settings` (χάθηκε στο rewrite `fa7e887`)· 2 emulator checks → **22/22**· deploy rules ✅· device test POCO X3 (8.5→12.5 persisted, restore 8.5, logout)· analyze 0/0/0, **429/429**· χωρίς version bump |
 | 65 | 2026-11-30 | 56 | [E108: tombstone create σε σκέλος μεταφοράς που λείπει](oldsessions/65-e108-tombstone-create.md) | `isTombstoneCreate()`/`isFullCreate()` στο `transactions` create (rules-only)· 4 emulator checks → **26/26**· deploy rules ✅· device test POCO X3 (transfer 1 €, peer leg διαγραμμένο μέσω REST, διαγραφή από app → tombstone `{deleted, updated_at}` χωρίς `amount`, υπόλοιπα επανήλθαν)· analyze 0/0/0, **429/429**· χωρίς version bump |
 | 66 | 2026-11-30 | 57 | [E109: βιομετρικό κλείδωμα στην επιστροφή από background](oldsessions/66-e109-biometric-lock.md) | Νέο `AppLockPolicy` (grace 5″), `SessionLockService` (singleton, `locked`/`lastError`, observer, injectable auth, `markAuthenticated`), `LockGate` (overlay πάνω από Navigator)· attach με 0 reads σε `app_start`/`login_page`, detach σε `AuthService.signOut` + `DeletionGuardService`, `updateSettings` από Ρυθμίσεις· κλειδώνει μόνο `always` + διαθέσιμο βιομετρικό, `on_demand` ποτέ· 17 νέα tests → **446/446**· device tests POCO X3 14/14 ✅· **v2.3.21+28** |
-| 67 | 2026-12-01 | 58 | [P5: αφαίρεση «Να το θυμάται»](oldsessions/67-p5-remove-biometric-remember.md) | Επιλογή Β: αφαίρεση checkbox + πεδίου `remember` από `BiometricSettings`/service· `setRemember` (0 κλήσεις) και αναγνώσεις σε `app_start`/`login_page`/`auth_service` καθαρίστηκαν· παλιά docs κρατούν το πεδίο (merge, χωρίς μετανάστευση)· E109 ανέπαφο· analyze 0/0/0, **446/446**, apk ✅· **v2.3.22+29** |
+| 67 | 2026-12-01 | 58 | [P5: αφαίρεση «Να το θυμάται»](oldsessions/67-p5-remove-biometric-remember.md) | Επιλογή Β: αφαίρεση checkbox + πεδίου `remember` από `BiometricSettings`/service· `setRemember` (0 κλήσεις) και αναγνώσεις σε `app_start`/`login_page`/`auth_service` καθαρίστηκαν· παλιά docs κρατούν το πεδίο (merge, χωρίς μετανάστευση)· E109 ανέπαφο· analyze 0/0/0, **446/446**, apk ✅, device test POCO X3 3/3 ✅· νέα ενότητα **«Μελλοντικά Features»** στο `error_list.md` (P4 + SEC-010 μεταφέρθηκαν εκεί)· **v2.3.22+29** |
 
 ## Έλεγχος συνέπειας
 
@@ -104,7 +104,7 @@
 |---|---|
 | Κεφάλαια στον φάκελο | **67** (01–67) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **3905** |
+| Σύνολο γραμμών κεφαλαίων | **3915** |
 
 > Στο τέλος κάθε session: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 
