@@ -59,13 +59,34 @@ queries/rules/indexes, UI/κείμενα/a11y. Legacy docs χωρίς πεδία
 |---|---|
 | `flutter analyze` | ✅ 0 errors / 0 warnings / 0 info |
 | `flutter test` | ✅ **453/453** |
-| Device test POCO X3 | _(εκκρεμεί)_ |
+| Device test POCO X3 | ✅ 5/5 (μετρήσεις· βλ. παρακάτω) |
+
+### Device test (POCO X3, `2.3.22+29`)
+
+| # | Έλεγχος | Αποτέλεσμα |
+|---|---|---|
+| 1 | Νέα εκκρεμής 500,00 € (20/12) → εβδομαδιαία «Έξοδα» Αρχικής | ✅ 0,00 € (`e110_39_home_after_schedule.png`) |
+| 2 | «Κατηγορίες Εξόδων» **Εβδομάδα** με υπάρχουσα εκκρεμή 400,00 € (2/12) | ✅ «Δεν βρέθηκαν έξοδα» (`e110_44_expense_chart_week.png`) |
+| 3 | «Κατηγορίες Εξόδων» **Μήνας** με εκκρεμείς 400 + 200 + 500 | ✅ «Δεν βρέθηκαν έξοδα» (`e110_50_expense_chart_month.png`) |
+| 4 | Λίστα προγραμματισμένων | ✅ η 500,00 € εμφανίστηκε στις 20/12 (`e110_42_scheduled_scrolled.png`) |
+| 5 | Ακύρωση 500,00 € | ✅ εξαφανίστηκε (`e110_62_cancelled.png`) |
+
+Δεν εκτελέστηκαν σε device (χωρίς αλλαγή ρολογιού/root): εκτελεσμένη
+προγραμματισμένη, αποτυχημένη παρελθούσα, legacy doc χωρίς flags — καλύπτονται
+από τα unit tests. Η άμεση μελλοντική κίνηση (E20) παραμένει καλυμμένη από το
+παλιό device test E20. Λεπτομέρειες: `device test/E110_device_tests.md`.
+
+**Παρατήρηση εκτός E110:** στο dialog «Βιομετρική Ταυτοποίηση» εμφανίστηκε
+`BOTTOM OVERFLOWED BY 30 PIXELS` σε landscape (debug)· δεν άλλαξε καμία ρύθμιση.
+Καταγράφηκε για χωριστό έλεγχο, δεν διορθώθηκε εδώ.
 
 ### Εκκρεμότητες
 
 - **Καμία ενεργή.** Πιθανό follow-up (δεν άνοιξε ID): τα `includeFuture:false`
   σε stats_page/tag_stats/stats3/graf_6 κόβουν με ημερομηνία και
   **εκτελεσμένες** μελλοντικές κινήσεις — αντίστροφη ασυνέπεια, εκτός scope.
+- Νέο εύρημα εκτός E110: debug overflow 30 px στο dialog βιομετρικών σε
+  landscape (βλ. παραπάνω) — δεν άνοιξε ID, προς απόφαση χρήστη.
 
 ### Backups
 
@@ -75,6 +96,7 @@ queries/rules/indexes, UI/κείμενα/a11y. Legacy docs χωρίς πεδία
 
 - Επεξεργασίες: 6 dart αρχεία + 4 test αρχεία + `DESIGN.md` (§5.2, §5.6)
 - Docs: `error_list.md` (E110), `oldsessions.md`, το παρόν κεφάλαιο
+- Device test: `device test/E110_device_tests.md` + screenshots/logs `e110_*`
 - Νέα: —
 
-**Commit:** `38384c4`
+**Commit:** `38384c4` (κώδικας) · docs/device-test: _(βλ. επόμενο commit)_
