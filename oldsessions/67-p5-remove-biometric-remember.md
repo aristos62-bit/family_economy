@@ -75,4 +75,4 @@
 - Docs: `error_list.md`, `oldsessions.md`, το παρόν κεφάλαιο
 - Νέα: —
 
-**Commit:** `—` (καταγράφεται στο επόμενο docs commit)
+**Commit:** `3074a0a`
