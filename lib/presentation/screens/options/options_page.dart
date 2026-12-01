@@ -28,6 +28,7 @@ import 'package:family_economy/core/services/session_lock_service.dart';
 import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/app_info.dart';
+import 'package:family_economy/core/utils/biometric_settings_policy.dart';
 import 'package:family_economy/presentation/screens/options/change_password_page.dart';
 import 'package:family_economy/presentation/screens/options/delete_account_page.dart';
 import 'package:family_economy/presentation/screens/options/database_cleanup_page.dart';
@@ -1911,9 +1912,16 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
   bool _saving = false;
 
   bool _enabled = false;
-  String _mode = 'always'; // 'always' | 'on_demand'
+  String _mode = BiometricSettingsPolicy.modeAlways;
+
+  /// Τιμή που είναι αποθηκευμένη στο Firestore — βάση για τον έλεγχο
+  /// αν η αλλαγή αδυνατίζει την προστασία.
+  bool _initialEnabled = false;
+  String _initialMode = BiometricSettingsPolicy.modeAlways;
 
   String? _error;
+  String? _inlineError;
+  final GlobalKey _inlineErrorKey = GlobalKey();
 
   late final String _userId;
 
@@ -1950,6 +1958,8 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
       setState(() {
         _enabled = s.enabled;
         _mode = s.mode;
+        _initialEnabled = s.enabled;
+        _initialMode = s.mode;
         _loading = false;
       });
     } catch (e, st) {
@@ -1972,6 +1982,7 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
     setState(() {
       _saving = true;
       _error = null;
+      _inlineError = null;
     });
 
     try {
@@ -1986,7 +1997,7 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
             'Η συσκευή δεν υποστηρίζει βιομετρικά',
           );
           setState(() {
-            _enabled = false;
+            _enabled = _initialEnabled;
             _error = 'Η συσκευή δεν υποστηρίζει βιομετρικά';
             _saving = false;
           });
@@ -2002,7 +2013,7 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
           if (!mounted) return;
           AccessibilityService.announceError('Αποτυχία επιβεβαίωσης');
           setState(() {
-            _enabled = false;
+            _enabled = _initialEnabled;
             _saving = false;
           });
           return;
@@ -2029,7 +2040,8 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
 
       if (!mounted) return;
       setState(() {
-        _enabled = false;
+        _enabled = _initialEnabled;
+        _mode = _initialMode;
         _saving = false;
         _error = 'Αποτυχία αποθήκευσης ρυθμίσεων βιομετρικών. Δοκιμάστε ξανά.';
       });
@@ -2039,12 +2051,68 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
   }
 
   Future<void> _save() async {
+    if (_saving) return;
+
+    // Απενεργοποίηση ή υποβάθμιση του αυτόματου κλειδώματος απαιτεί
+    // επιβεβαίωση, ώστε όποιος βρει την εφαρμογή ανοιχτή να μην μπορεί
+    // να αφαιρέσει την προστασία.
+    final requiresAuth = BiometricSettingsPolicy.requiresAuthentication(
+      fromEnabled: _initialEnabled,
+      fromMode: _initialMode,
+      toEnabled: _enabled,
+      toMode: _mode,
+    );
+
     setState(() {
       _saving = true;
       _error = null;
+      _inlineError = null;
     });
 
     try {
+      if (requiresAuth) {
+        final available = await BiometricAuthService.instance.isAvailable();
+
+        // Χωρίς διαθέσιμο βιομετρικό το app lock δεν ενεργοποιείται
+        // ούτως ή άλλως (E109) — δεν υπάρχει προστασία προς παράκαμψη.
+        if (available) {
+          final ok = await BiometricAuthService.instance.authenticate(
+            reason: BiometricSettingsPolicy.confirmReason,
+          );
+
+          if (!mounted) return;
+
+          if (!ok) {
+            setState(() {
+              _enabled = _initialEnabled;
+              _mode = _initialMode;
+              _saving = false;
+              _inlineError = BiometricSettingsPolicy.cancelledMessage;
+            });
+
+            // Σε χαμηλό (landscape) παράθυρο το μήνυμα μπορεί να βρίσκεται
+            // κάτω από την ορατή περιοχή — κάνουμε scroll μέχρι αυτό.
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              final errorContext = _inlineErrorKey.currentContext;
+              if (errorContext == null) return;
+              Scrollable.ensureVisible(
+                errorContext,
+                alignment: 1.0,
+                duration: const Duration(milliseconds: 200),
+              );
+            });
+
+            AccessibilityService.announceError(
+              BiometricSettingsPolicy.cancelledMessage,
+            );
+            return;
+          }
+
+          // E109: το system prompt δεν πρέπει να μετρηθεί ως απουσία.
+          SessionLockService.instance.markAuthenticated();
+        }
+      }
+
       final s = BiometricSettings(
         enabled: _enabled,
         mode: _mode,
@@ -2138,6 +2206,10 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
   }
 
   Widget _buildContent(BuildContext context) {
+    final errorColor = ColorsUI.getError(context.brightness);
+
+    // Σε landscape το dialog είναι χαμηλό: τίτλος και κουμπιά μένουν
+    // σταθερά, ενώ το μεσαίο τμήμα σκρολάρει αντί να υπερχειλίζει.
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -2147,95 +2219,122 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
           child: Text('Βιομετρική Ταυτοποίηση', style: context.titleLg),
         ),
         const SizedBox(height: 8),
-        Text(
-          'Ενεργοποίησε είσοδο με δακτυλικό/Face ID και διάλεξε πότε θα ζητείται.',
-          style: context.bodySm,
-        ),
-        const SizedBox(height: 14),
-
-        // Enable switch
-        SwitchListTile(
-          value: _enabled,
-          onChanged: _saving ? null : (v) => _toggleEnabled(v),
-          title: Text('Ενεργοποίηση', style: context.bodyMd),
-          subtitle: Text(
-            _enabled ? 'Ενεργό' : 'Ανενεργό',
-            style: context.bodySm.copyWith(color: context.cText2),
-          ),
-        ),
-
-        const SizedBox(height: 8),
-
-        // Mode
-        Opacity(
-          opacity: _enabled ? 1 : 0.5,
-          child: IgnorePointer(
-            ignoring: !_enabled || _saving,
+        Flexible(
+          child: SingleChildScrollView(
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Πότε να ζητείται;', style: context.bodyMd),
-                const SizedBox(height: 6),
-                SegmentedButton<String>(
-                  segments: const [
-                    ButtonSegment(
-                      value: 'always',
-                      label: Text('Κάθε φορά'),
-                      icon: Icon(Icons.lock),
-                    ),
-                    ButtonSegment(
-                      value: 'on_demand',
-                      label: Text('Όταν το ζητήσω'),
-                      icon: Icon(Icons.lock_open),
-                    ),
-                  ],
-                  selected: <String>{_mode},
-                  onSelectionChanged: (Set<String> newSelection) {
-                    setState(() {
-                      _mode = newSelection.first;
-                    });
-                  },
-                ),
-                const SizedBox(height: 6),
                 Text(
-                  _mode == 'always'
-                      ? 'Θα ζητάει βιομετρικό σε κάθε είσοδο.'
-                      : 'Θα ζητάει βιομετρικό μόνο όταν το επιλέξεις.',
-                  style: context.bodySm.copyWith(color: context.cText2),
+                  'Ενεργοποίησε είσοδο με δακτυλικό/Face ID και διάλεξε πότε θα ζητείται.',
+                  style: context.bodySm,
                 ),
-              ],
-            ),
-          ),
-        ),
+                const SizedBox(height: 14),
 
-        const SizedBox(height: 12),
+                // Enable switch
+                SwitchListTile(
+                  value: _enabled,
+                  onChanged: _saving ? null : (v) => _toggleEnabled(v),
+                  title: Text('Ενεργοποίηση', style: context.bodyMd),
+                  subtitle: Text(
+                    _enabled ? 'Ενεργό' : 'Ανενεργό',
+                    style: context.bodySm.copyWith(color: context.cText2),
+                  ),
+                ),
 
-        if (_saving) ...[
-          Semantics(
-            liveRegion: true,
-            label: 'Αποθήκευση ρυθμίσεων. Παρακαλώ περιμένετε.',
-            excludeSemantics: true,
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: ExcludeSemantics(
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2,
-                      color: context.cPrimary,
+                const SizedBox(height: 8),
+
+                // Mode
+                Opacity(
+                  opacity: _enabled ? 1 : 0.5,
+                  child: IgnorePointer(
+                    ignoring: !_enabled || _saving,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Πότε να ζητείται;', style: context.bodyMd),
+                        const SizedBox(height: 6),
+                        SegmentedButton<String>(
+                          segments: const [
+                            ButtonSegment(
+                              value: BiometricSettingsPolicy.modeAlways,
+                              label: Text('Κάθε φορά'),
+                              icon: Icon(Icons.lock),
+                            ),
+                            ButtonSegment(
+                              value: BiometricSettingsPolicy.modeOnDemand,
+                              label: Text('Όταν το ζητήσω'),
+                              icon: Icon(Icons.lock_open),
+                            ),
+                          ],
+                          selected: <String>{_mode},
+                          onSelectionChanged: (Set<String> newSelection) {
+                            setState(() {
+                              _mode = newSelection.first;
+                            });
+                          },
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          _mode == BiometricSettingsPolicy.modeAlways
+                              ? 'Θα ζητάει βιομετρικό σε κάθε είσοδο.'
+                              : 'Θα ζητάει βιομετρικό μόνο όταν το επιλέξεις.',
+                          style: context.bodySm.copyWith(
+                            color: context.cText2,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
-                const SizedBox(width: 10),
-                ExcludeSemantics(
-                  child: Text('Αποθήκευση...', style: context.bodySm),
-                ),
+
+                const SizedBox(height: 12),
+
+                if (_saving) ...[
+                  Semantics(
+                    liveRegion: true,
+                    label: 'Αποθήκευση ρυθμίσεων. Παρακαλώ περιμένετε.',
+                    excludeSemantics: true,
+                    child: Row(
+                      children: [
+                        SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: ExcludeSemantics(
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: context.cPrimary,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        ExcludeSemantics(
+                          child: Text(
+                            'Αποθήκευση...',
+                            style: context.bodySm,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+
+                if (_inlineError != null) ...[
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      _inlineError!,
+                      key: _inlineErrorKey,
+                      style: context.bodySm.copyWith(color: errorColor),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
               ],
             ),
           ),
-          const SizedBox(height: 10),
-        ],
+        ),
+        const SizedBox(height: 12),
 
         // Buttons
         Row(
