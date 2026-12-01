@@ -99,4 +99,4 @@ queries/rules/indexes, UI/κείμενα/a11y. Legacy docs χωρίς πεδία
 - Device test: `device test/E110_device_tests.md` + screenshots/logs `e110_*`
 - Νέα: —
 
-**Commit:** `38384c4` (κώδικας) · docs/device-test: _(βλ. επόμενο commit)_
+**Commit:** `38384c4` (κώδικας) · `5db10b2` (docs/device test)
