@@ -279,7 +279,6 @@ class _LoginRegisterPageState extends State<LoginRegisterPage> {
           BiometricSettings(
             enabled: (userData['fingerprint_enabled'] as bool?) ?? false,
             mode: (userData['biometric_mode'] as String?) ?? 'always',
-            remember: (userData['biometric_remember'] as bool?) ?? false,
           ),
         );
       }

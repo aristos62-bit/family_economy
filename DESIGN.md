@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.3.21+28`** (`pubspec.yaml`) |
+| App version | **`2.3.22+29`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,17 +131,17 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.3.21+28)        ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.3.22+29)        ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
    ├── Windows   Runner.rc         FLUTTER_VERSION* (flutter_tools/cmake)   (auto)
    ├── Web       build/web/version.json                                     (auto)
    │
-   └── build_and_setup_final.bat  APP_VER=2.3.21 · BUILD_NO=28   (από pubspec, STEP 0)
-         ├── APK      FamilyBudget_v2.3.21.apk
+   └── build_and_setup_final.bat  APP_VER=2.3.22 · BUILD_NO=29   (από pubspec, STEP 0)
+         ├── APK      FamilyBudget_v2.3.22.apk
          └── ISCC /DMyAppVersion /DMyBuildNo /DMyOutputBase
-               └── FamilyBudgetSetup_v2.3.21.exe   (FileVersion 2.3.21.28)
+               └── FamilyBudgetSetup_v2.3.22.exe   (FileVersion 2.3.22.29)
 ```
 
 **Κανόνες παραγωγής (R1–R5):**
@@ -154,7 +154,7 @@ pubspec.yaml  (version: 2.3.21+28)        ← ΜΟΝΟ εδώ αλλάζει η 
 | **R4** | Κάθε παραδοτέο φέρει την έκδοση **στο όνομα** | `FamilyBudget_v2.1.2.apk`, `FamilyBudgetSetup_v2.1.2.exe` |
 | **R5** | Κάθε release = **tag** | `v2.1.0` στο commit του release |
 
-Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.3.21 (build 28)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
+Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.3.22 (build 29)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
 
 #### 1.5.3 Πίνακας απόφασης
 
@@ -756,7 +756,7 @@ avg_cost_per_liter, liters_at_last_purchase, price_per_liter, ...
 ```
 uuid, user_id, username, email, display_name, is_guest, auth_provider,
 default_currency, preferred_language, fingerprint_enabled,
-biometric_mode ('always'|'on_demand'), biometric_remember,
+biometric_mode ('always'|'on_demand'),
 onboarding_completed, last_sync_at, created_at, updated_at,
 last_modified_device_id, deleted,
 schema_version (int), schema_updated_at (Timestamp)
@@ -881,7 +881,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 - `ConnectivityService` (2s debounce) → ενημέρωση ένδειξης `OFFLINE` (`OfflineAppBarChip`)· κανένα μήνυμα συγχρονισμού (E15, E61).
 - **Onboarding (E5, `2.3.11+18`): εξαίρεση από το offline-first.** Το `OnboardingService` διαβάζει πρώτα το root doc με `Source.server` (timeout 8s) και γράφει **μόνο** αν ο server επιβεβαιώσει `onboarding_completed: false`. Offline: καμία εγγραφή, ορατό μήνυμα (overlay + SnackBar) και η είσοδος συνεχίζει· η επανάληψη γίνεται στην επόμενη εκκίνηση (`AppStart`). Το `login_page`/`AppStart` κάνουν και fast gate με `ConnectivityService.isConfirmedOffline` πριν περιμένουν τον server.
 - **User document (E64, `2.3.12+19`):** το `AuthService.ensureUserDocument` ακολουθεί cache → server (`Source.server`, timeout 8s) → create. Offline ή timeout: **καμία εγγραφή**· η είσοδος συνεχίζει με τα διαθέσιμα δεδομένα. Καταργήθηκαν το poll 15×500ms και η διπλή δημιουργία σε `login_page`/`AppStart`.
-- **Βιομετρικό gate (E65, `2.3.13+20`):** το `AppStart` παίρνει `fingerprint_enabled` / `biometric_mode` / `biometric_remember` από το doc του E64 (**0 επιπλέον reads**) αντί για δεύτερο `get()`. Αν το doc δεν είναι διαθέσιμο (offline + κενό cache), η είσοδος μπλοκάρει **fail-closed** με σαφές ελληνικό μήνυμα· δεν χρησιμοποιούνται defaults, για να μην παρακαμφθεί το βιομετρικό.
+- **Βιομετρικό gate (E65, `2.3.13+20`):** το `AppStart` παίρνει `fingerprint_enabled` / `biometric_mode` από το doc του E64 (**0 επιπλέον reads**) αντί για δεύτερο `get()`. Αν το doc δεν είναι διαθέσιμο (offline + κενό cache), η είσοδος μπλοκάρει **fail-closed** με σαφές ελληνικό μήνυμα· δεν χρησιμοποιούνται defaults, για να μην παρακαμφθεί το βιομετρικό.
 
 ### 8.4 Συμβάσεις ονοματοδοσίας
 
@@ -910,7 +910,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 | Στοιχείο | Τιμή |
 |---|---|
 | Υλοποίηση | `local_auth` + `FlutterFragmentActivity` (Android) |
-| Ρυθμίσεις ανά χρήστη | `biometric_mode`: `always` / `on_demand`, `biometric_remember` |
+| Ρυθμίσεις ανά χρήστη | `biometric_mode`: `always` / `on_demand` |
 | Πού ελέγχεται | `AppStart` (mode `always`) → πριν το κύριο UI |
 | Κλείδωμα σε resume (E109) | `SessionLockService` + `LockGate`: μόνο `enabled && mode == always`, χρήστης συνδεδεμένος, **διαθέσιμο** βιομετρικό, απουσία ≥ **5″**· `on_demand` δεν κλειδώνει ποτέ· Web/Windows χωρίς βιομετρικό δεν κλειδώνουν |
 | Ροή ξεκλειδώματος | Αυτόματο prompt μετά το πρώτο frame· ακύρωση/σφάλμα → παραμένει κλειδωμένο + «Ξεκλείδωμα»/«Αποσύνδεση»· `markAuthenticated()` μετά από επιτυχές prompt εκτός lock (Ρυθμίσεις) |

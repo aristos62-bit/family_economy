@@ -1912,7 +1912,6 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
 
   bool _enabled = false;
   String _mode = 'always'; // 'always' | 'on_demand'
-  bool _remember = false;
 
   String? _error;
 
@@ -1951,7 +1950,6 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
       setState(() {
         _enabled = s.enabled;
         _mode = s.mode;
-        _remember = s.remember;
         _loading = false;
       });
     } catch (e, st) {
@@ -2050,7 +2048,6 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
       final s = BiometricSettings(
         enabled: _enabled,
         mode: _mode,
-        remember: _remember,
       );
 
       await BiometricSettingsService.instance.saveAll(_userId, s);
@@ -2207,26 +2204,6 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
                   style: context.bodySm.copyWith(color: context.cText2),
                 ),
               ],
-            ),
-          ),
-        ),
-
-        const SizedBox(height: 8),
-
-        // Remember
-        Opacity(
-          opacity: _enabled ? 1 : 0.5,
-          child: IgnorePointer(
-            ignoring: !_enabled || _saving,
-            child: CheckboxListTile(
-              value: _remember,
-              onChanged: (v) => setState(() => _remember = v ?? false),
-              title: Text('Να το θυμάται', style: context.bodyMd),
-              subtitle: Text(
-                'Αν είναι ενεργό, θα προτιμάται βιομετρικό αντί για κωδικό όπου γίνεται.',
-                style: context.bodySm.copyWith(color: context.cText2),
-              ),
-              controlAffinity: ListTileControlAffinity.leading,
             ),
           ),
         ),

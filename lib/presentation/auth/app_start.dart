@@ -141,7 +141,6 @@ class _AppStartState extends State<AppStart> {
       final bio = BiometricSettings(
         enabled: (userData['fingerprint_enabled'] as bool?) ?? false,
         mode: (userData['biometric_mode'] as String?) ?? 'always',
-        remember: (userData['biometric_remember'] as bool?) ?? false,
       );
 
       // 3) Gate: if enabled + always -> ask biometric now

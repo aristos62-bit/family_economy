@@ -219,7 +219,6 @@ class AuthService {
       'preferred_language': 'el',
       'fingerprint_enabled': false,
       'biometric_mode': 'always', // ✅ 'always' ή 'on_demand'
-      'biometric_remember': false, // ✅ αν θες "θυμήσου/μη θυμάσαι"
       'onboarding_completed': false,
 
       // ✅ E4: Σφράγισμα έκδοσης δεδομένων — ο νέος χρήστης

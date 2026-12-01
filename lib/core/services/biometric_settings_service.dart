@@ -3,29 +3,24 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 class BiometricSettings {
   final bool enabled;
   final String mode; // 'always' | 'on_demand'
-  final bool remember;
 
   const BiometricSettings({
     required this.enabled,
     required this.mode,
-    required this.remember,
   });
 
   factory BiometricSettings.defaults() => const BiometricSettings(
     enabled: false,
     mode: 'always',
-    remember: false,
   );
 
   BiometricSettings copyWith({
     bool? enabled,
     String? mode,
-    bool? remember,
   }) =>
       BiometricSettings(
         enabled: enabled ?? this.enabled,
         mode: mode ?? this.mode,
-        remember: remember ?? this.remember,
       );
 }
 
@@ -46,7 +41,6 @@ class BiometricSettingsService {
     return BiometricSettings(
       enabled: (data['fingerprint_enabled'] as bool?) ?? false,
       mode: (data['biometric_mode'] as String?) ?? 'always',
-      remember: (data['biometric_remember'] as bool?) ?? false,
     );
   }
 
@@ -73,16 +67,6 @@ class BiometricSettingsService {
     );
   }
 
-  Future<void> setRemember(String uid, bool remember) async {
-    await _userRef(uid).set(
-      {
-        'biometric_remember': remember,
-        'updated_at': Timestamp.now(),
-      },
-      SetOptions(merge: true),
-    );
-  }
-
   Future<void> saveAll(String uid, BiometricSettings s) async {
     final safeMode = (s.mode == 'on_demand') ? 'on_demand' : 'always';
 
@@ -90,7 +74,6 @@ class BiometricSettingsService {
       {
         'fingerprint_enabled': s.enabled,
         'biometric_mode': safeMode,
-        'biometric_remember': s.remember,
         'updated_at': Timestamp.now(),
       },
       SetOptions(merge: true),
