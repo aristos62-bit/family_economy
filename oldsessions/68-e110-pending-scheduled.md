@@ -77,4 +77,4 @@ queries/rules/indexes, UI/κείμενα/a11y. Legacy docs χωρίς πεδία
 - Docs: `error_list.md` (E110), `oldsessions.md`, το παρόν κεφάλαιο
 - Νέα: —
 
-**Commit:** _(συμπληρώνεται μετά το commit)_
+**Commit:** `38384c4`
