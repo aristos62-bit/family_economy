@@ -27,6 +27,7 @@ List<MonthlyPoint> computeMonthlyTrend({
   if (categoryId != null) {
     for (final t in transactions) {
       if (t.isTransfer) continue;
+      if (t.isPendingScheduled) continue; // E110: δεν έχει εκτελεστεί
       if (t.date.year != year) continue;
       if (t.categoryId != categoryId) continue;
       if (subcategoryId != null && t.subcategoryId != subcategoryId) continue;

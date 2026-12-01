@@ -20,6 +20,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:provider/provider.dart';
 
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
+import 'package:family_economy/core/utils/account_balance.dart';
 import 'package:family_economy/core/data/user_doc_policy.dart';
 import 'package:family_economy/core/errors/user_message_exception.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
@@ -245,15 +246,20 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
         return;
       }
 
+      final today = DateTime.now();
       DateTime? firstDate;
       DateTime? lastDate;
 
       for (final doc in allDocs) {
         final data = doc.data();
+
+        // E110: εκκρεμείς/μελλοντικές δεν ανήκουν στο ιστορικό εύρος.
+        if (AccountBalanceRules.isPendingScheduled(data)) continue;
         final ts = data['date'];
         if (ts == null) continue;
         final dt = ts is Timestamp ? ts.toDate() : null;
         if (dt == null) continue;
+        if (dt.isAfter(today)) continue;
         if (firstDate == null || dt.isBefore(firstDate)) firstDate = dt;
         if (lastDate == null || dt.isAfter(lastDate)) lastDate = dt;
       }
@@ -266,7 +272,6 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
         return;
       }
 
-      final today = DateTime.now();
       final totalDays = today.difference(firstDate).inDays;
       if (totalDays <= 0) {
         setState(() {
@@ -285,6 +290,12 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
 
       for (final doc in allDocs) {
         final data = doc.data();
+
+        // E110: ο ιστορικός μέσος μετρά μόνο εκτελεσμένες, μη μελλοντικές.
+        if (AccountBalanceRules.isPendingScheduled(data)) continue;
+        final rawDate = data['date'];
+        if (rawDate is Timestamp && rawDate.toDate().isAfter(today)) continue;
+
         final categoryId = data['category_id'] as String?;
         final subcategoryId = data['subcategory_id'] as String?;
         final rawAmount = (data['amount'] as num?)?.toDouble() ?? 0.0;

@@ -10,6 +10,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:family_economy/core/utils/account_balance.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 
@@ -24,6 +25,8 @@ class TransactionModel {
   final double amount;
   final DateTime date;
   final String transactionType; // 'expense' | 'income' | 'transfer'
+  final bool isScheduled; // E110: προγραμματισμένη κίνηση
+  final bool isExecuted; // E110: έχει εφαρμοστεί στο υπόλοιπο
   final String? notes;
   final List<String> tagIds; // ✅ ΝΕΟΝ: tag UUIDs
 
@@ -37,6 +40,8 @@ class TransactionModel {
     required this.amount,
     required this.date,
     this.transactionType = 'expense',
+    this.isScheduled = false,
+    this.isExecuted = false,
     this.notes,
     this.tagIds = const [],
   });
@@ -54,6 +59,8 @@ class TransactionModel {
       amount: (data['amount'] as num).toDouble(),
       date: (data['date'] as Timestamp).toDate(),
       transactionType: (data['transaction_type'] as String?) ?? 'expense',
+      isScheduled: data['is_scheduled'] as bool? ?? false,
+      isExecuted: data['is_executed'] as bool? ?? false,
       notes: data['notes'] as String?,
       tagIds: List<String>.from(data['tags'] as List<dynamic>? ?? []),
     );
@@ -61,6 +68,15 @@ class TransactionModel {
 
   /// Check if this is a transfer
   bool get isTransfer => transferGroupId != null;
+
+  /// E110: εκκρεμής προγραμματισμένη — δεν έχει εφαρμοστεί ακόμη.
+  ///
+  /// Ίδιος κανόνας με το υπόλοιπο (`AccountBalanceRules`, E20) — χωρίς
+  /// αντίγραφο, ώστε γραφήματα και αναλύσεις να μη ξεφύγουν ποτέ.
+  bool get isPendingScheduled => AccountBalanceRules.isPending(
+        isScheduled: isScheduled,
+        isExecuted: isExecuted,
+      );
 
   /// Check if this is income (requires category lookup from provider)
   bool isIncome(String? categoryType) => !isTransfer && categoryType == 'income';
@@ -102,9 +118,18 @@ class TransactionsProvider extends ChangeNotifier {
   // GETTERS
   // ============================================================
 
-  /// Get transactions for a specific period
-  List<TransactionModel> getTransactionsForPeriod(String period) {
-    return _periodCache[period] ?? [];
+  /// Get transactions for a specific period.
+  ///
+  /// E110: by default επιστρέφονται μόνο κινήσεις που έχουν εφαρμοστεί.
+  /// Οι εκκρεμείς προγραμματισμένες (`is_scheduled && !is_executed`) δεν
+  /// μετράνε σε κανένα σύνολο· επιστρέφονται μόνο με ρητό opt-in.
+  List<TransactionModel> getTransactionsForPeriod(
+    String period, {
+    bool includePendingScheduled = false,
+  }) {
+    final cached = _periodCache[period] ?? const <TransactionModel>[];
+    if (includePendingScheduled) return cached;
+    return cached.where((t) => !t.isPendingScheduled).toList(growable: false);
   }
 
   /// Check if a period is currently loading
@@ -244,7 +269,8 @@ class TransactionsProvider extends ChangeNotifier {
     try {
       DebugConfig.print('TP 🔔 snapshot received for period=$period docs=${snapshot.docs.length}');
 
-      // ✅ NO future-filter here.
+      // ✅ Το cache κρατά ΟΛΑ τα docs (και μελλοντικά/εκκρεμή).
+      // Το φίλτρο εφαρμόζεται στην ανάγνωση (getTransactionsForPeriod, E110).
       final transactions = snapshot.docs.map((doc) => TransactionModel.fromFirestore(doc)).toList();
 
       DebugConfig.print('TP ✅ snapshot mapped count=${transactions.length}');
@@ -350,6 +376,7 @@ class TransactionsProvider extends ChangeNotifier {
       String period, {
         bool includeTransfers = false,
         bool includeFuture = true,
+        bool includePendingScheduled = false,
         DateTime? nowOverride,
         DateTime? from,
         DateTime? to,
@@ -359,7 +386,10 @@ class TransactionsProvider extends ChangeNotifier {
         String? movementType, // 'income' | 'expense'
         String? Function(String categoryId)? categoryTypeOf,
       }) {
-    final txs = getTransactionsForPeriod(period);
+    final txs = getTransactionsForPeriod(
+      period,
+      includePendingScheduled: includePendingScheduled,
+    );
     final now = nowOverride ?? DateTime.now();
 
     return txs.where((t) {

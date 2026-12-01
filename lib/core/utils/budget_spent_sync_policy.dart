@@ -66,6 +66,10 @@ class BudgetSpentSyncPolicy {
       tx.transferGroupId ?? '',
       tx.date.toIso8601String(),
       tx.transactionType,
+      // E110: όταν μια εκκρεμής εκτελεστεί, αλλάζει μόνο η κατάσταση —
+      // χωρίς αυτά τα δύο, το «Spent» θα έμενε παγωμένο μέχρι restart.
+      tx.isScheduled.toString(),
+      tx.isExecuted.toString(),
     ].join('|');
   }
 

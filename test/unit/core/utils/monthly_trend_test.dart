@@ -9,6 +9,8 @@ TransactionModel _tx({
   double amount = 100.0,
   int month = 1,
   int year = 2026,
+  bool isScheduled = false,
+  bool isExecuted = false,
 }) {
   return TransactionModel(
     id: 'tx$month',
@@ -19,6 +21,8 @@ TransactionModel _tx({
     transferGroupId: transferGroupId,
     amount: amount,
     date: DateTime(year, month, 10),
+    isScheduled: isScheduled,
+    isExecuted: isExecuted,
   );
 }
 
@@ -109,6 +113,27 @@ void main() {
       ];
       expect(_run(txs)[0].value, 300.0);
       expect(_run(txs, sub: 's1')[0].value, 100.0);
+    });
+
+    test('E110: skips pending scheduled (not executed)', () {
+      final m = _run([
+        _tx(categoryId: 'c1', amount: 500, month: 12, isScheduled: true),
+      ]);
+      expect(m[11].value, 0.0);
+    });
+
+    test('E110: counts executed scheduled and future-dated direct', () {
+      final m = _run([
+        _tx(
+          categoryId: 'c1',
+          amount: 500,
+          month: 12,
+          isScheduled: true,
+          isExecuted: true,
+        ),
+        _tx(categoryId: 'c1', amount: 100, month: 12),
+      ]);
+      expect(m[11].value, 600.0);
     });
   });
 }

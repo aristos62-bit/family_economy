@@ -461,7 +461,7 @@ lib/
 |---|---|---|
 | `AccountsProvider` | Λίστα λογαριασμών + **εξαιρέσεις από το σύνολο** (E27) | `updateAccountBalance` **ενεργή** (εγγραφή E20)· οι εξαιρέσεις ζουν εδώ (getter/setter, prefs) ώστε Λογαριασμοί & `graf_4` να δείχνουν το ίδιο σύνολο· η νεκρή `applyLocalBalanceDelta` **αφαιρέθηκε** (E22) |
 | `CategoriesProvider` | Categories + subcategories | `firstLoad` flag για UI readiness |
-| `TransactionsProvider` | Transactions ανά περίοδο | Cache + φίλτρα· `isPeriodReady` (ενεργός listener + cache + εύρος) για spent |
+| `TransactionsProvider` | Transactions ανά περίοδο | Cache + φίλτρα· `getTransactionsForPeriod` επιστρέφει **μόνο εφαρμοσμένες** κινήσεις (E110, default· opt-in `includePendingScheduled`)· `isPeriodReady` (ενεργός listener + cache + εύρος) για spent |
 | `BudgetsProvider` | Budgets + spent | **Μία** διαδρομή: `syncSpentFromCache` + fingerprint (βλ. §5.6) |
 | `NotificationsProvider` | Ειδοποιήσεις + scheduling | Timer **2 λεπτών** για catch-up recurring |
 | `TagsProvider` | Tags | Optimistic CRUD |
@@ -517,7 +517,7 @@ lib/
 
 | Στοιχείο | Ρόλος |
 |---|---|
-| `core/utils/budget_spent_sync_policy.dart` | Καθαρό Dart (0 Firebase): `buildSpentFingerprint(...)` — ταξινομημένο αποτύπωμα `id/ποσό/account/category/subcategory/transferGroup/date/type` για κινήσεις + πεδία budgets + `rangeKey`· `shouldSyncSpent(...)` → `false` όταν `datasetReady == false` |
+| `core/utils/budget_spent_sync_policy.dart` | Καθαρό Dart (0 Firebase): `buildSpentFingerprint(...)` — ταξινομημένο αποτύπωμα `id/ποσό/account/category/subcategory/transferGroup/date/type` + `is_scheduled`/`is_executed` (E110) για κινήσεις + πεδία budgets + `rangeKey`· `shouldSyncSpent(...)` → `false` όταν `datasetReady == false` |
 | `BudgetsProvider.syncSpentFromCache(...)` (`budgets_provider.dart:210`) | Ο **μόνος** δρόμος: αν το fingerprint/range άλλαξε, καλεί `calculateSpentAmountsFromCache` + `notifyListeners()`· αλλιώς δεν κάνει τίποτα. Καλείται από `budget_page.dart` |
 | `BudgetsProvider.invalidateSpentFingerprint()` (`:245`) | Μηδενίζει το αποτύπωμα (app resume) **χωρίς** να αγγίξει το cache |
 | `calculateSpentAmountsFromCache(...)` (`:253`) | In-memory, 0 queries· skip transfer (`isTransfer` ή `transaction_type == 'transfer'`) και income· `CurrencyFormatter.round` |

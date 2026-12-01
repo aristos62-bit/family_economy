@@ -6,6 +6,8 @@ TransactionModel _tx({
   String? subcategoryId,
   String? transferGroupId,
   double amount = 10.0,
+  bool isScheduled = false,
+  bool isExecuted = false,
 }) {
   return TransactionModel(
     id: 'tx1',
@@ -16,6 +18,8 @@ TransactionModel _tx({
     transferGroupId: transferGroupId,
     amount: amount,
     date: DateTime(2026, 5, 10),
+    isScheduled: isScheduled,
+    isExecuted: isExecuted,
   );
 }
 
@@ -51,6 +55,23 @@ void main() {
       final t = _tx();
       expect(t.isIncome(null), isFalse);
       expect(t.isExpense(null), isFalse);
+    });
+  });
+
+  group('TransactionModel.isPendingScheduled — E110', () {
+    test('scheduled but not executed is pending', () {
+      expect(_tx(isScheduled: true).isPendingScheduled, isTrue);
+    });
+
+    test('executed scheduled is not pending', () {
+      expect(
+        _tx(isScheduled: true, isExecuted: true).isPendingScheduled,
+        isFalse,
+      );
+    });
+
+    test('missing flags (legacy) are not pending', () {
+      expect(_tx().isPendingScheduled, isFalse);
     });
   });
 }

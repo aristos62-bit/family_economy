@@ -41,6 +41,8 @@ TransactionModel _tx({
   double amount = 25.0,
   DateTime? date,
   String transactionType = 'expense',
+  bool isScheduled = false,
+  bool isExecuted = false,
 }) {
   return TransactionModel(
     id: id,
@@ -52,6 +54,8 @@ TransactionModel _tx({
     amount: amount,
     date: date ?? DateTime(2026, 5, 10),
     transactionType: transactionType,
+    isScheduled: isScheduled,
+    isExecuted: isExecuted,
   );
 }
 
@@ -106,6 +110,13 @@ void main() {
       expect(_fingerprint([_tx()], budgets: [_budget(accountId: 'a9')]), isNot(base));
       expect(_fingerprint([_tx()], budgets: [_budget(budgetType: 'total', categoryId: null)]), isNot(base));
       expect(_fingerprint([_tx()], rangeKey: 'other'), isNot(base));
+    });
+
+    test('E110: αλλάζει όταν εκτελεστεί μια προγραμματισμένη', () {
+      final pending = _tx(isScheduled: true);
+      final executed = _tx(isScheduled: true, isExecuted: true);
+
+      expect(_fingerprint([pending]), isNot(_fingerprint([executed])));
     });
   });
 

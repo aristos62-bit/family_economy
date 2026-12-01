@@ -24,6 +24,27 @@ Map<String, dynamic> _tx({
 }
 
 void main() {
+  group('AccountBalanceRules.isPending — E110', () {
+    test('μόνο scheduled && !executed είναι εκκρεμής', () {
+      expect(
+        AccountBalanceRules.isPending(isScheduled: true, isExecuted: false),
+        isTrue,
+      );
+      expect(
+        AccountBalanceRules.isPending(isScheduled: true, isExecuted: true),
+        isFalse,
+      );
+      expect(
+        AccountBalanceRules.isPending(isScheduled: false, isExecuted: false),
+        isFalse,
+      );
+      expect(
+        AccountBalanceRules.isPending(isScheduled: false, isExecuted: true),
+        isFalse,
+      );
+    });
+  });
+
   group('AccountBalanceRules.isPendingScheduled — E20', () {
     test('κανονική κίνηση (χωρίς πεδία) δεν είναι εκκρεμής', () {
       expect(AccountBalanceRules.isPendingScheduled(_tx(amount: -10)), isFalse);

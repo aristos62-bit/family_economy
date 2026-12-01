@@ -12,9 +12,19 @@
 
 import 'package:family_economy/core/utils/currency_formatter.dart';
 
-/// Κανόνας «μετράει στο υπόλοιπο;» — ένα σημείο αλήθειας για E20.
+/// Κανόνας «μετράει στο υπόλοιπο;» — ένα σημείο αλήθειας για E20/E110.
 class AccountBalanceRules {
   AccountBalanceRules._();
+
+  /// Ο πυρήνας του κανόνα, ανεξάρτητος από το σχήμα του doc.
+  ///
+  /// Τον χρησιμοποιεί και το `TransactionModel` (E110), ώστε υπόλοιπο,
+  /// γραφήματα και αναλύσεις να μοιράζονται **μία** αλήθεια.
+  static bool isPending({
+    required bool isScheduled,
+    required bool isExecuted,
+  }) =>
+      isScheduled && !isExecuted;
 
   /// Εκκρεμής προγραμματισμένη: δεν έχει εκτελεστεί ακόμη.
   ///
@@ -23,7 +33,7 @@ class AccountBalanceRules {
   static bool isPendingScheduled(Map<String, dynamic> tx) {
     final isScheduled = tx['is_scheduled'] as bool? ?? false;
     final isExecuted = tx['is_executed'] as bool? ?? false;
-    return isScheduled && !isExecuted;
+    return isPending(isScheduled: isScheduled, isExecuted: isExecuted);
   }
 
   /// Soft-deleted κίνηση: δεν επηρεάζει υπόλοιπο.

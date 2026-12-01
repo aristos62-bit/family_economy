@@ -10,6 +10,7 @@ import 'package:provider/provider.dart';
 
 import 'package:family_economy/providers/accounts_provider.dart';
 import 'package:family_economy/providers/categories_provider.dart';
+import 'package:family_economy/core/utils/account_balance.dart';
 import 'package:family_economy/core/utils/chart_helpers.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
@@ -65,6 +66,10 @@ class _Graf6PageState extends State<Graf6Page> {
 
     for (final doc in snapshot.docs) {
       final data = doc.data();
+
+      // E110: οι εκκρεμείς προγραμματισμένες δεν έχουν εκτελεστεί —
+      // δεν εμφανίζονται ούτε στα σύνολα ούτε στη λίστα.
+      if (AccountBalanceRules.isPendingScheduled(data)) continue;
 
       // Skip future transactions
       final dateValue = data['date'];
