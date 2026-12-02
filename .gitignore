@@ -48,6 +48,10 @@ app.*.map.json
 /android/app/release
 serviceAccountKey.json
 
+# Environment files (credentials) — ποτέ στο repo
+.env
+.env.*
+
 # Build logs (build_and_setup_final.bat)
 build_logs/
 
@@ -61,5 +65,5 @@ node_modules/
 backups/
 *.backup
 
-# Device test artifacts: το tar backup των app data είναι ~100MB
-device test/backup/
+# Device test artifacts (logs/screenshots/credentials/PII) — ποτέ στο repo
+device test/

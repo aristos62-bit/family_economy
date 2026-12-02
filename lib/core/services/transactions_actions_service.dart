@@ -191,7 +191,6 @@ class TransactionsActionsService {
     String? notes,
     List<String>? tagIds,
   }) async {
-    final now = DateTime.now();
     final txUuid = _uuid.v4();
 
     final signedAmount =
@@ -224,8 +223,8 @@ class TransactionsActionsService {
       'location_lat': null,
       'location_lng': null,
       'is_split': false,
-      'created_at': Timestamp.fromDate(now),
-      'updated_at': Timestamp.fromDate(now),
+      'created_at': FieldValue.serverTimestamp(),
+      'updated_at': FieldValue.serverTimestamp(),
       'last_modified_device_id': '',
       'deleted': false,
     });
@@ -250,7 +249,6 @@ class TransactionsActionsService {
     String? notes,
     List<String>? tagIds,
   }) async {
-    final now = DateTime.now();
     final transferGroupId = _uuid.v4();
 
     // Κατηγορία "Μεταφορά" (system/hidden)
@@ -293,8 +291,8 @@ class TransactionsActionsService {
       'location_lat': null,
       'location_lng': null,
       'is_split': false,
-      'created_at': Timestamp.fromDate(now),
-      'updated_at': Timestamp.fromDate(now),
+      'created_at': FieldValue.serverTimestamp(),
+      'updated_at': FieldValue.serverTimestamp(),
       'last_modified_device_id': '',
       'deleted': false,
       'transfer_peer_uuid': targetTxUuid,
@@ -321,8 +319,8 @@ class TransactionsActionsService {
       'location_lat': null,
       'location_lng': null,
       'is_split': false,
-      'created_at': Timestamp.fromDate(now),
-      'updated_at': Timestamp.fromDate(now),
+      'created_at': FieldValue.serverTimestamp(),
+      'updated_at': FieldValue.serverTimestamp(),
       'last_modified_device_id': '',
       'deleted': false,
       'transfer_peer_uuid': sourceTxUuid,
@@ -1133,7 +1131,6 @@ class TransactionsActionsService {
 
     // E5: σταθερό id → δύο συσκευές γράφουν το ίδιο document (χωρίς διπλότυπα).
     final categoryUuid = OnboardingDefaults.transferCategoryId;
-    final now = DateTime.now();
 
     await _db
         .collection('users')
@@ -1149,8 +1146,8 @@ class TransactionsActionsService {
       'is_system': true,
       'hidden': true,
       'display_order': 999,
-      'created_at': Timestamp.fromDate(now),
-      'updated_at': Timestamp.fromDate(now),
+      'created_at': FieldValue.serverTimestamp(),
+      'updated_at': FieldValue.serverTimestamp(),
       'last_modified_device_id': '',
       'deleted': false,
     }, SetOptions(merge: true));

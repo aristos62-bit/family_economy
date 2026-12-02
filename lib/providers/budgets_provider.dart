@@ -345,6 +345,7 @@ class BudgetsProvider extends ChangeNotifier {
   /// soft-delete — all-or-nothing, χωρίς ξεχωριστό delete πριν το save.
   Future<void> saveBudgetBatch(
     List<BudgetModel> budgets, {
+    required Set<String> createUuids,
     List<String> deleteUuids = const <String>[],
   }) async {
     if (budgets.isEmpty && deleteUuids.isEmpty) {
@@ -390,7 +391,7 @@ class BudgetsProvider extends ChangeNotifier {
                   .doc(userId)
                   .collection('budgets')
                   .doc(budget.uuid),
-              budget.toMap(),
+              budget.toMap(forCreate: createUuids.contains(budget.uuid)),
               SetOptions(merge: true),
             );
           }
@@ -431,7 +432,11 @@ class BudgetsProvider extends ChangeNotifier {
               .collection('budgets')
               .doc(budget.uuid);
 
-          batch.set(budgetRef, budget.toMap(), SetOptions(merge: true));
+          batch.set(
+            budgetRef,
+            budget.toMap(forCreate: createUuids.contains(budget.uuid)),
+            SetOptions(merge: true),
+          );
 
           DebugConfig.print(
             '  ➕ Added to batch: ${budget.uuid} (${budget.budgetType})',

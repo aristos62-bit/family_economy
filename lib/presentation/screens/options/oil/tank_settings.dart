@@ -109,6 +109,7 @@ class TankSettings {
       'last_purchase_date': lastPurchaseDate?.toUtc().toIso8601String(),
       'last_usage_end_date': lastUsageEndDate?.toUtc().toIso8601String(),
       'dimensions_by_type': dimensionsMap,
+      'updated_at': FieldValue.serverTimestamp(),
     };
   }
 

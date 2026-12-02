@@ -617,10 +617,14 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
       final periodType = _mapUiToPeriodType(_periodTypeUi);
       final now = DateTime.now();
 
-      final toSave = <BudgetModel>[
-        for (final row in plan.rows)
+      final toSave = <BudgetModel>[];
+      final createUuids = <String>{};
+      for (final row in plan.rows) {
+        final uuid = row.existingUuid ?? _newBudgetDocId(userId);
+        if (row.existing == null) createUuids.add(uuid);
+        toSave.add(
           BudgetModel(
-            uuid: row.existingUuid ?? _newBudgetDocId(userId),
+            uuid: uuid,
             userId: userId,
             name: budgetName.isEmpty ? null : budgetName,
             budgetType: row.subcategoryId == null ? 'category' : 'subcategory',
@@ -640,11 +644,16 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
             lastModifiedDeviceId: row.existing?.lastModifiedDeviceId ?? '',
             deleted: false,
           ),
-      ];
+        );
+      }
 
       // EDIT MODE: τα παλιά που δεν καλύπτονται διαγράφονται στο ίδιο batch
       // (all-or-nothing — καμία μερική αποθήκευση).
-      await budgetsP.saveBudgetBatch(toSave, deleteUuids: plan.deleteUuids);
+      await budgetsP.saveBudgetBatch(
+        toSave,
+        createUuids: createUuids,
+        deleteUuids: plan.deleteUuids,
+      );
 
       if (!mounted) return;
       Navigator.pop(context, true);

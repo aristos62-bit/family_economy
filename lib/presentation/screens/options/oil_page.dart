@@ -232,7 +232,7 @@ class _OilPageState extends State<OilPage> {
           'liters_at_last_purchase': newLitersAtLast,
           if (latestDate != null)
             'last_purchase_date': latestDate.toUtc().toIso8601String(),
-          'updated_at': DateTime.now().toUtc().toIso8601String(),
+          'updated_at': FieldValue.serverTimestamp(),
         }, SetOptions(merge: true));
 
     // Ενημέρωση τοπικά χωρίς να ξαναφορτώσουμε όλες τις ρυθμίσεις

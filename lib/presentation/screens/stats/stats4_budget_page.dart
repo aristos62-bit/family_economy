@@ -729,7 +729,7 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
         updatedAt: now,
         lastModifiedDeviceId: '',
         deleted: false,
-      ).toMap());
+      ).toMap(forCreate: true));
 
       // ── 2. Budget ανά κατηγορία + υποκατηγορία ─────────────
       for (final cat in _lastResults) {
@@ -761,7 +761,7 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
           updatedAt: now,
           lastModifiedDeviceId: '',
           deleted: false,
-        ).toMap());
+        ).toMap(forCreate: true));
 
         // 2b. Subcategory-level budgets (ένα ανά υποκατηγορία)
         // ✅ Παραλείπουμε το '__none__' — δεν είναι πραγματική υποκατηγορία
@@ -794,7 +794,7 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
             updatedAt: now,
             lastModifiedDeviceId: '',
             deleted: false,
-          ).toMap());
+          ).toMap(forCreate: true));
 
           // Flush αν πλησιάζουμε το όριο
           if (opsInBatch >= 400) await flushBatch();

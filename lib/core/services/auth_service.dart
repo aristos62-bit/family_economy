@@ -204,7 +204,6 @@ class AuthService {
 
   /// E64: το πλήρες payload του νέου user document (ίδιο με πριν).
   Map<String, dynamic> _newUserDocumentPayload(User user) {
-    final now = Timestamp.now();
     return <String, dynamic>{
       'uuid': user.uid,
       'user_id': user.uid,
@@ -224,11 +223,11 @@ class AuthService {
       // ✅ E4: Σφράγισμα έκδοσης δεδομένων — ο νέος χρήστης
       // ξεκινά κατευθείαν στην τρέχουσα έκδοση (καμία migration).
       'schema_version': Schema.current,
-      'schema_updated_at': now,
+      'schema_updated_at': FieldValue.serverTimestamp(),
 
-      'last_sync_at': now,
-      'created_at': now,
-      'updated_at': now,
+      'last_sync_at': FieldValue.serverTimestamp(),
+      'created_at': FieldValue.serverTimestamp(),
+      'updated_at': FieldValue.serverTimestamp(),
 
       'last_modified_device_id': '',
       'deleted': false,

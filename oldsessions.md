@@ -22,9 +22,9 @@
 | | |
 |---|---|
 | Έκδοση | **2.3.22+29** |
-| Τελευταίο κεφάλαιο | **69** — Βιομετρικά: επιβεβαίωση στην απενεργοποίηση & overflow dialog (**✅**) |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **461/461** · rules emulator ✅ 26/26 · device tests E109 ✅ · device test P5 ✅ · device test E110 ✅ 5/5 · device test βιομετρικών ✅ prompts/επαναφορά/επιτυχής |
-| Επόμενη εκκρεμότητα | **Καμία ενεργή** · P4 & SEC-010 🔮 στην ενότητα «Μελλοντικά Features» · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Τελευταίο κεφάλαιο | **72** — AUD-006e: server-side timestamps (**✅**) |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **464/464** · rules emulator ✅ **114/114** · rules deployed ✅ `family-economy-d1b4d` · device test AUD-006d ✅ (tags/categories/subcategories/notifications/oil/transfer, 0 `PERMISSION_DENIED`) · device tests E109 ✅ · P5 ✅ · E110 ✅ 5/5 · βιομετρικά ✅ · SEC-002/AUD-004 ✅ · AUD-006e ✅ |
+| Επόμενη εκκρεμότητα | **AUD-006-R1/R3** ⏳ Low (το R1 → 006f) · υπόλοιπα 26 audit findings στην ενότητα «Security Audit 01/12/2026» του `error_list.md` · P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
@@ -99,14 +99,17 @@
 | 67 | 2026-12-01 | 58 | [P5: αφαίρεση «Να το θυμάται»](oldsessions/67-p5-remove-biometric-remember.md) | Επιλογή Β: αφαίρεση checkbox + πεδίου `remember` από `BiometricSettings`/service· `setRemember` (0 κλήσεις) και αναγνώσεις σε `app_start`/`login_page`/`auth_service` καθαρίστηκαν· παλιά docs κρατούν το πεδίο (merge, χωρίς μετανάστευση)· E109 ανέπαφο· analyze 0/0/0, **446/446**, apk ✅, device test POCO X3 3/3 ✅· νέα ενότητα **«Μελλοντικά Features»** στο `error_list.md` (P4 + SEC-010 μεταφέρθηκαν εκεί)· **v2.3.22+29** |
 | 68 | 2026-12-01 | 59 | [E110: εκκρεμείς προγραμματισμένες εκτός συνόλων](oldsessions/68-e110-pending-scheduled.md) | Ενιαίος κανόνας κατάστασης: `AccountBalanceRules.isPending` + `TransactionModel.isPendingScheduled`· `getTransactionsForPeriod` φιλτράρει **by default** (opt-in `includePendingScheduled`) → graf_1/2/3/5/7, Μέσοι Όροι, stats/stats3/tags, budgets, ημερολόγιο χωρίς αλλαγή σελίδας· χειροκίνητα graf_6, stats4 (και μελλοντικές στον ιστορικό μέσο), `monthly_trend`· fingerprint Spent με flags· legacy/άμεσες μελλοντικές ανέπαφες· 7 νέα tests → **453/453**, analyze 0/0/0· **device test POCO X3 5/5 ✅** (500/400/200 εκτός εβδομάδας & μήνα, ακύρωση)· χωρίς version bump |
 | 69 | 2026-12-01 | 59b | [Βιομετρικά: επιβεβαίωση στην απενεργοποίηση](oldsessions/69-biometric-settings-guard.md) | Κενό ασφαλείας: η απενεργοποίηση δεν ζητούσε ταυτοποίηση → `BiometricSettingsPolicy.requiresAuthentication` (disable ή `always`→`on_demand`) στο Save· ακύρωση → revert switch/mode + inline μήνυμα· `markAuthenticated` στην επιτυχία· overflow dialog: `Flexible` + `SingleChildScrollView`· 8 tests → **461/461**, analyze 0/0/0· device test POCO X3 (landscape χωρίς overflow, prompt σε disable & downgrade, revert σε ακύρωση, επιτυχής ταυτοποίηση ✅ χειροκίνητα)· χωρίς version bump |
+| 70 | 2026-12-01 | 60 | [SEC-002: credentials εκτός repo](oldsessions/70-sec002-credentials.md) | `device test/` + `.env*` στο `.gitignore`· νέο `demo_auth.ps1` (env ή `%USERPROFILE%`, κανένα secret σε repo/scripts)· 8 scripts + 2 docs καθαρά· 0 tracked credentials· χωρίς version bump |
+| 71 | 2026-12-01 | 61 | [AUD-006d: Tier B validation, deploy & device test](oldsessions/71-aud006d.md) | Validation/allow-list στις 6 live συλλογές (tags 6/4, notifications 23/8/14, oil_tank 17/11, oil_purchases 4/3, categories 13/9/10, subcategories 12/9/4)· transfer `created_at` exception· αφαίρεση wildcard `categories/{id}/{allSubcollections=**}`· compatibility audit (όλες οι εκδόσεις ίδια payloads)· **114/114** rules checks, analyze 0/0/0, **461/461**· deploy `family-economy-d1b4d`· **device test POCO X3 ✅** (tags/categories/subcategories/notifications/oil_tank+persistence/oil_purchases/transfer, 0 `PERMISSION_DENIED`)· E26-A recalculated 1.500→2.000 (stale)· χωρίς version bump |
+| 72 | 2026-12-02 | 62 | [AUD-006e: server-side timestamps](oldsessions/72-aud006e-server-timestamps.md) | Audit timestamps → `FieldValue.serverTimestamp()` σε 15 Dart αρχεία· budgets create/update split (`toMap(forCreate:)` + `createUuids`)· oil `created_at`/`updated_at` Timestamp + `TankSettings.updated_at`· domain ημερομηνίες client· rules/pubspec αναλλοίωτα· analyze 0/0/0, **464/464** (+3 tests)· χωρίς version bump |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **69** (01–69) |
-| Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **4110** |
+| Κεφάλαια στον φάκελο | **72** (01–72) |
+| Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **103 γρ.** (όριο 150) |
+| Σύνολο γραμμών κεφαλαίων | **3181** |
 
 > Στο τέλος κάθε session: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

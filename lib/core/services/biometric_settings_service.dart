@@ -48,7 +48,7 @@ class BiometricSettingsService {
     await _userRef(uid).set(
       {
         'fingerprint_enabled': enabled,
-        'updated_at': Timestamp.now(),
+        'updated_at': FieldValue.serverTimestamp(),
       },
       SetOptions(merge: true),
     );
@@ -61,7 +61,7 @@ class BiometricSettingsService {
     await _userRef(uid).set(
       {
         'biometric_mode': safeMode,
-        'updated_at': Timestamp.now(),
+        'updated_at': FieldValue.serverTimestamp(),
       },
       SetOptions(merge: true),
     );
@@ -74,7 +74,7 @@ class BiometricSettingsService {
       {
         'fingerprint_enabled': s.enabled,
         'biometric_mode': safeMode,
-        'updated_at': Timestamp.now(),
+        'updated_at': FieldValue.serverTimestamp(),
       },
       SetOptions(merge: true),
     );

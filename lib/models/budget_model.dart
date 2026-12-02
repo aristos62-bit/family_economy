@@ -115,7 +115,10 @@ class BudgetModel {
     return DateTime.now();
   }
 
-  Map<String, dynamic> toMap() {
+  /// [forCreate] = true μόνο όταν το doc δημιουργείται για πρώτη φορά:
+  /// οι κανόνες απαιτούν `created_at` στο create και το απαγορεύουν στο
+  /// update, ενώ το `SetOptions(merge: true)` δεν ξεχωρίζει create/update.
+  Map<String, dynamic> toMap({bool forCreate = false}) {
     return {
       'user_id': userId,
       'name': name,
@@ -131,8 +134,8 @@ class BudgetModel {
       'alert_threshold': alertThreshold,
       'allow_overspend': allowOverspend,
       'is_active': isActive,
-      'created_at': Timestamp.fromDate(createdAt),
-      'updated_at': Timestamp.fromDate(updatedAt),
+      if (forCreate) 'created_at': FieldValue.serverTimestamp(),
+      'updated_at': FieldValue.serverTimestamp(),
       'last_modified_device_id': lastModifiedDeviceId,
       'deleted': deleted,
     };

@@ -33,7 +33,6 @@ class ScheduledTransactionsService {
   }) async {
     try {
       final transactionUuid = _uuid.v4();
-      final now = DateTime.now();
 
       final data = {
         'user_id': userId,
@@ -62,8 +61,8 @@ class ScheduledTransactionsService {
         // ✅ Scheduled flags
         'is_scheduled': true,
         'is_executed': false,
-        'created_at': Timestamp.fromDate(now),
-        'updated_at': Timestamp.fromDate(now),
+        'created_at': FieldValue.serverTimestamp(),
+        'updated_at': FieldValue.serverTimestamp(),
         'last_modified_device_id': '',
         'deleted': false,
       };
@@ -95,7 +94,6 @@ class ScheduledTransactionsService {
   }) async {
     try {
       final transferGroupId = _uuid.v4();
-      final now = DateTime.now();
 
       // Get or create Transfer category
       final transferCategoryUuid = await _getOrCreateTransferCategory(userId);
@@ -129,8 +127,8 @@ class ScheduledTransactionsService {
         // ✅ Scheduled flags
         'is_scheduled': true,
         'is_executed': false,
-        'created_at': Timestamp.fromDate(now),
-        'updated_at': Timestamp.fromDate(now),
+        'created_at': FieldValue.serverTimestamp(),
+        'updated_at': FieldValue.serverTimestamp(),
         'last_modified_device_id': '',
         'deleted': false,
       };
@@ -162,8 +160,8 @@ class ScheduledTransactionsService {
         // ✅ Scheduled flags
         'is_scheduled': true,
         'is_executed': false,
-        'created_at': Timestamp.fromDate(now),
-        'updated_at': Timestamp.fromDate(now),
+        'created_at': FieldValue.serverTimestamp(),
+        'updated_at': FieldValue.serverTimestamp(),
         'last_modified_device_id': '',
         'deleted': false,
       };
@@ -786,7 +784,6 @@ class ScheduledTransactionsService {
 
       // E5: σταθερό id → δύο συσκευές γράφουν το ίδιο document (χωρίς διπλότυπα).
       final categoryUuid = OnboardingDefaults.transferCategoryId;
-      final now = DateTime.now();
 
       await _firestore
           .collection('users')
@@ -802,8 +799,8 @@ class ScheduledTransactionsService {
             'is_system': true,
             'hidden': true,
             'display_order': 999,
-            'created_at': Timestamp.fromDate(now),
-            'updated_at': Timestamp.fromDate(now),
+            'created_at': FieldValue.serverTimestamp(),
+            'updated_at': FieldValue.serverTimestamp(),
             'last_modified_device_id': '',
             'deleted': false,
           }, SetOptions(merge: true));

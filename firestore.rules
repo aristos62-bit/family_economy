@@ -25,18 +25,67 @@ service cloud.firestore {
         return value is string && value.size() <= max;
       }
 
+      function numInRange(value, min, max) {
+        return value is number && value >= min && value <= max;
+      }
+
       function timestampOrShortString(value) {
         return value is timestamp || strMax(value, 40);
+      }
+
+      // AUD-006d: helpers για τα προαιρετικά/nullable πεδία της Tier B.
+      function nullableStrMax(value, max) {
+        return value == null || strMax(value, max);
+      }
+
+      function nullableInt(value) {
+        return value == null || value is int;
+      }
+
+      function nullableTimestampOrShortString(value) {
+        return value == null || timestampOrShortString(value);
+      }
+
+      function validHexColor(value) {
+        return value is string && value.matches('^#[0-9a-fA-F]{6}$');
+      }
+
+      function dimListOk(value) {
+        return value is list
+          && value.size() == 3
+          && value[0] is number
+          && value[1] is number
+          && value[2] is number;
+      }
+
+      // Μόνο τα 3 γνωστά keys· κάθε παρόν key έχει λίστα 3 αριθμών.
+      function dimensionsOk(value) {
+        return value is map
+          && value.keys().hasOnly([
+            'rectangular', 'verticalCylinder', 'horizontalCylinder'
+          ])
+          && (!('rectangular' in value) || dimListOk(value['rectangular']))
+          && (!('verticalCylinder' in value) || dimListOk(value['verticalCylinder']))
+          && (!('horizontalCylinder' in value) || dimListOk(value['horizontalCylinder']));
+      }
+
+      // AUD-006d: 2 access calls· χρησιμοποιείται μόνο σε subcategory writes.
+      function categoryActive(categoryId) {
+        return exists(
+            /databases/$(database)/documents/users/$(userId)/categories/$(categoryId)
+          )
+          && get(
+            /databases/$(database)/documents/users/$(userId)/categories/$(categoryId)
+          ).data.get('deleted', false) != true;
       }
 
       function keysOk() {
         return request.resource.data.keys().size() <= 60;
       }
 
-      // Μόνο σε update: το πεδίο άλλαξε ΚΑΙ υπάρχει ακόμα στο νέο doc.
+      // Μόνο σε update: το πεδίο προστέθηκε, άλλαξε ή αφαιρέθηκε.
       function touched(name) {
-        return name in request.resource.data.diff(resource.data).affectedKeys()
-          && name in request.resource.data;
+        return name in request.resource.data.diff(resource.data).affectedKeys();
       }
 
       function userIdCreateOk() {
@@ -72,11 +121,22 @@ service cloud.firestore {
 
       // ── ROOT: create / update validation ───────────────────
       // Marker διαγραφής (SEC-005b): 2 πεδία, χωρίς allow-list.
+      // AUD-006c: το `deleted_at` πρέπει να είναι timestamp (serverTimestamp
+      // αξιολογείται ως request.time).
       function isMarkerCreate() {
         return 'deleted' in request.resource.data
           && request.resource.data.deleted == true
           && request.resource.data.keys().hasOnly(['deleted', 'deleted_at', 'updated_at'])
-          && 'deleted_at' in request.resource.data;
+          && 'deleted_at' in request.resource.data
+          && request.resource.data.deleted_at is timestamp
+          && (!('updated_at' in request.resource.data)
+              || timestampOrShortString(request.resource.data.updated_at));
+      }
+
+      // AUD-006c: root delete μόνο μετά από marker (SEC-005b).
+      function isMarkedForDeletion() {
+        return resource.data.get('deleted', false) == true
+          && resource.data.get('deleted_at', null) is timestamp;
       }
 
       function isExitFromDeleted() {
@@ -84,12 +144,23 @@ service cloud.firestore {
           && request.resource.data.get('deleted', false) != true;
       }
 
+      // AUD-006c: πλήρες allow-list του root create (21 πεδία).
       function rootCreateOk() {
         return emailAllowed()
+          && request.resource.data.keys().hasOnly([
+            'uuid', 'user_id', 'username', 'email', 'display_name',
+            'is_guest', 'auth_provider', 'default_currency',
+            'preferred_language', 'fingerprint_enabled', 'biometric_mode',
+            'biometric_remember', 'onboarding_completed', 'schema_version',
+            'schema_updated_at', 'last_sync_at', 'created_at', 'updated_at',
+            'last_modified_device_id', 'deleted', 'deleted_at'
+          ])
           && 'onboarding_completed' in request.resource.data
           && request.resource.data.onboarding_completed is bool
           && 'created_at' in request.resource.data
           && request.resource.data.created_at is timestamp
+          && (request.resource.data.get('deleted', false) != true
+              || request.resource.data.get('deleted_at', null) is timestamp)
           && (!('deleted' in request.resource.data)
               || request.resource.data.deleted is bool)
           && (!('is_guest' in request.resource.data)
@@ -102,6 +173,8 @@ service cloud.firestore {
               || timestampOrShortString(request.resource.data.updated_at))
           && (!('last_sync_at' in request.resource.data)
               || timestampOrShortString(request.resource.data.last_sync_at))
+          && (!('deleted_at' in request.resource.data)
+              || request.resource.data.deleted_at is timestamp)
           && (!('default_currency' in request.resource.data)
               || strMax(request.resource.data.default_currency, 8))
           && (!('preferred_language' in request.resource.data)
@@ -120,27 +193,42 @@ service cloud.firestore {
               || strMax(request.resource.data.uuid, 128))
           && (!('auth_provider' in request.resource.data)
               || strMax(request.resource.data.auth_provider, 40))
+          && (!('schema_version' in request.resource.data)
+              || request.resource.data.schema_version is int)
+          && (!('schema_updated_at' in request.resource.data)
+              || request.resource.data.schema_updated_at is timestamp)
           && (!('user_id' in request.resource.data)
               || (request.resource.data.user_id is string
                   && request.resource.data.user_id == userId));
       }
 
+      // AUD-006c: μόνο τα 15 μεταβλητά πεδία επιτρέπονται σε update.
+      // Immutable (κόβονται εδώ): uuid, user_id, email, is_guest,
+      // auth_provider, created_at.
       function rootUpdateOk() {
         return (!isExitFromDeleted() || emailAllowed())
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'onboarding_completed', 'display_name', 'username',
+            'preferred_language', 'default_currency', 'fingerprint_enabled',
+            'biometric_mode', 'biometric_remember', 'updated_at',
+            'last_sync_at', 'schema_version', 'schema_updated_at',
+            'deleted', 'deleted_at', 'last_modified_device_id'
+          ])
+          && (request.resource.data.get('deleted', false) != true
+              || request.resource.data.get('deleted_at', null) is timestamp)
           && (!touched('deleted') || request.resource.data.deleted is bool)
           && (!touched('onboarding_completed')
               || request.resource.data.onboarding_completed is bool)
-          && (!touched('is_guest') || request.resource.data.is_guest is bool)
           && (!touched('fingerprint_enabled')
               || request.resource.data.fingerprint_enabled is bool)
           && (!touched('biometric_remember')
               || request.resource.data.biometric_remember is bool)
-          && (!touched('created_at')
-              || request.resource.data.created_at is timestamp)
           && (!touched('updated_at')
               || timestampOrShortString(request.resource.data.updated_at))
           && (!touched('last_sync_at')
               || timestampOrShortString(request.resource.data.last_sync_at))
+          && (!touched('deleted_at')
+              || request.resource.data.deleted_at is timestamp)
           && (!touched('default_currency')
               || strMax(request.resource.data.default_currency, 8))
           && (!touched('preferred_language')
@@ -149,24 +237,20 @@ service cloud.firestore {
               || strMax(request.resource.data.display_name, 120))
           && (!touched('username')
               || strMax(request.resource.data.username, 120))
-          && (!touched('email')
-              || strMax(request.resource.data.email, 254))
           && (!touched('biometric_mode')
               || request.resource.data.biometric_mode in ['always', 'on_demand'])
           && (!touched('last_modified_device_id')
               || strMax(request.resource.data.last_modified_device_id, 128))
-          && (!touched('uuid')
-              || strMax(request.resource.data.uuid, 128))
-          && (!touched('auth_provider')
-              || strMax(request.resource.data.auth_provider, 40))
-          && (!touched('user_id')
-              || (request.resource.data.user_id is string
-                  && request.resource.data.user_id == userId));
+          && (!touched('schema_version')
+              || request.resource.data.schema_version is int)
+          && (!touched('schema_updated_at')
+              || request.resource.data.schema_updated_at is timestamp);
       }
 
-      allow read, delete: if isOwner();
+      allow read: if isOwner();
       allow create: if isOwner() && (isMarkerCreate() || rootCreateOk());
       allow update: if isOwner() && rootUpdateOk();
+      allow delete: if isOwner() && isMarkedForDeletion();
 
       // ── TIER A: validated collections ──────────────────────
       // ✅ BUDGETS
@@ -174,7 +258,7 @@ service cloud.firestore {
         allow read, delete: if isOwner();
         allow create: if isOwner() && subCreateOk()
           && 'amount' in request.resource.data
-          && request.resource.data.amount is number
+          && numInRange(request.resource.data.amount, 0, 1000000000)
           && 'deleted' in request.resource.data
           && request.resource.data.deleted is bool
           && 'start_date' in request.resource.data
@@ -189,7 +273,8 @@ service cloud.firestore {
           && request.resource.data.user_id is string
           && request.resource.data.user_id == userId;
         allow update: if isOwner() && subUpdateOk()
-          && (!touched('amount') || request.resource.data.amount is number)
+          && (!touched('amount')
+              || numInRange(request.resource.data.amount, 0, 1000000000))
           && (!touched('deleted') || request.resource.data.deleted is bool)
           && (!touched('start_date')
               || strMax(request.resource.data.start_date, 10))
@@ -206,9 +291,9 @@ service cloud.firestore {
         allow read, delete: if isOwner();
         allow create: if isOwner() && subCreateOk()
           && 'initial_balance' in request.resource.data
-          && request.resource.data.initial_balance is number
+          && numInRange(request.resource.data.initial_balance, -1000000000, 1000000000)
           && 'current_balance' in request.resource.data
-          && request.resource.data.current_balance is number
+          && numInRange(request.resource.data.current_balance, -1000000000, 1000000000)
           && 'is_active' in request.resource.data
           && request.resource.data.is_active is bool
           && 'display_order' in request.resource.data
@@ -227,9 +312,9 @@ service cloud.firestore {
           && request.resource.data.updated_at is timestamp;
         allow update: if isOwner() && subUpdateOk()
           && (!touched('initial_balance')
-              || request.resource.data.initial_balance is number)
+              || numInRange(request.resource.data.initial_balance, -1000000000, 1000000000))
           && (!touched('current_balance')
-              || request.resource.data.current_balance is number)
+              || numInRange(request.resource.data.current_balance, -1000000000, 1000000000))
           && (!touched('is_active')
               || request.resource.data.is_active is bool)
           && (!touched('display_order')
@@ -265,11 +350,24 @@ service cloud.firestore {
 
         function isFullCreate() {
           return 'amount' in request.resource.data
-            && request.resource.data.amount is number
+            && numInRange(request.resource.data.amount, -1000000000, 1000000000)
+            && request.resource.data.amount != 0
             && 'deleted' in request.resource.data
             && request.resource.data.deleted is bool
             && 'updated_at' in request.resource.data
             && request.resource.data.updated_at is timestamp
+            && 'transaction_type' in request.resource.data
+            && request.resource.data.transaction_type in ['income', 'expense', 'transfer']
+            && 'account_id' in request.resource.data
+            && request.resource.data.account_id is string
+            && request.resource.data.account_id.size() > 0
+            && request.resource.data.account_id.size() <= 128
+            && (!('is_scheduled' in request.resource.data)
+                || request.resource.data.is_scheduled is bool)
+            && (!('is_executed' in request.resource.data)
+                || request.resource.data.is_executed is bool)
+            && (!('scheduled_for_date' in request.resource.data)
+                || request.resource.data.scheduled_for_date is timestamp)
             && (!('notes' in request.resource.data)
                 || request.resource.data.notes == null
                 || strMax(request.resource.data.notes, 500))
@@ -281,7 +379,24 @@ service cloud.firestore {
         allow create: if isOwner() && subCreateOk()
           && (isTombstoneCreate() || isFullCreate());
         allow update: if isOwner() && subUpdateOk()
-          && (!touched('amount') || request.resource.data.amount is number)
+          && (!touched('amount')
+              || (numInRange(request.resource.data.amount, -1000000000, 1000000000)
+                  && request.resource.data.amount != 0))
+          && (!touched('transaction_type')
+              || request.resource.data.transaction_type in ['income', 'expense', 'transfer'])
+          && (!touched('account_id')
+              || (request.resource.data.account_id is string
+                  && request.resource.data.account_id.size() > 0
+                  && request.resource.data.account_id.size() <= 128)
+              || (request.resource.data.account_id == null
+                  && (!('account_id' in resource.data)
+                      || resource.data.account_id == null)))
+          && (!touched('is_scheduled')
+              || request.resource.data.is_scheduled is bool)
+          && (!touched('is_executed')
+              || request.resource.data.is_executed is bool)
+          && (!touched('scheduled_for_date')
+              || request.resource.data.scheduled_for_date is timestamp)
           && (!touched('deleted') || request.resource.data.deleted is bool)
           && (!touched('updated_at')
               || request.resource.data.updated_at is timestamp)
@@ -289,22 +404,165 @@ service cloud.firestore {
               || request.resource.data.notes == null
               || strMax(request.resource.data.notes, 500))
           && (!touched('annulled_by_account_deleted')
-              || strMax(request.resource.data.annulled_by_account_deleted, 128));
+              || strMax(request.resource.data.get('annulled_by_account_deleted', ''), 128));
       }
 
       // ── TIER B: universal guards ───────────────────────────
       // ✅ TAGS
       match /tags/{tagId} {
+        function tagCreateOk() {
+          return request.resource.data.keys().hasOnly([
+            'user_id', 'name', 'color', 'created_at', 'updated_at', 'deleted'
+          ])
+            && request.resource.data.keys().hasAll([
+              'user_id', 'name', 'color', 'created_at', 'updated_at', 'deleted'
+            ])
+            && request.resource.data.user_id == userId
+            && strMax(request.resource.data.name, 200)
+            && validHexColor(request.resource.data.color)
+            && request.resource.data.created_at is timestamp
+            && request.resource.data.updated_at is timestamp
+            && request.resource.data.deleted is bool;
+        }
+
+        function tagUpdateOk() {
+          return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name', 'color', 'updated_at', 'deleted'
+          ])
+            && (!touched('name') || strMax(request.resource.data.name, 200))
+            && (!touched('color') || validHexColor(request.resource.data.color))
+            && (!touched('updated_at')
+                || request.resource.data.updated_at is timestamp)
+            && (!touched('deleted') || request.resource.data.deleted is bool);
+        }
+
         allow read, delete: if isOwner();
-        allow create: if isOwner() && subCreateOk();
-        allow update: if isOwner() && subUpdateOk();
+        allow create: if isOwner() && subCreateOk() && tagCreateOk();
+        allow update: if isOwner() && subUpdateOk() && tagUpdateOk();
       }
 
       // ✅ NOTIFICATIONS
       match /notifications/{notificationId} {
+        function notificationCreateOk() {
+          return request.resource.data.keys().hasOnly([
+            'user_id', 'device_id', 'type', 'title', 'message', 'scheduled_for',
+            'related_id', 'related_type', 'delivered_at', 'read_at',
+            'dismissed_at', 'created_at', 'updated_at',
+            'last_modified_device_id', 'deleted', 'is_recurring', 'frequency',
+            'frequency_interval', 'skip_weekends', 'series_id',
+            'occurrence_index', 'recurring_end_at', 'max_occurrences'
+          ])
+            && request.resource.data.keys().hasAll([
+              'user_id', 'type', 'title', 'message', 'scheduled_for',
+              'created_at', 'updated_at', 'deleted'
+            ])
+            && request.resource.data.user_id == userId
+            && strMax(request.resource.data.type, 40)
+            && strMax(request.resource.data.title, 200)
+            && strMax(request.resource.data.message, 2000)
+            && request.resource.data.scheduled_for is timestamp
+            && request.resource.data.created_at is timestamp
+            && request.resource.data.updated_at is timestamp
+            && request.resource.data.deleted is bool
+            && (!('device_id' in request.resource.data)
+                || nullableStrMax(request.resource.data.device_id, 128))
+            && (!('related_id' in request.resource.data)
+                || nullableStrMax(request.resource.data.related_id, 128))
+            && (!('related_type' in request.resource.data)
+                || nullableStrMax(request.resource.data.related_type, 40))
+            && (!('last_modified_device_id' in request.resource.data)
+                || nullableStrMax(
+                  request.resource.data.last_modified_device_id, 128))
+            && (!('series_id' in request.resource.data)
+                || nullableStrMax(request.resource.data.series_id, 128))
+            && (!('delivered_at' in request.resource.data)
+                || request.resource.data.delivered_at == null
+                || request.resource.data.delivered_at is timestamp)
+            && (!('read_at' in request.resource.data)
+                || request.resource.data.read_at == null
+                || request.resource.data.read_at is timestamp)
+            && (!('dismissed_at' in request.resource.data)
+                || request.resource.data.dismissed_at == null
+                || request.resource.data.dismissed_at is timestamp)
+            && (!('recurring_end_at' in request.resource.data)
+                || request.resource.data.recurring_end_at == null
+                || request.resource.data.recurring_end_at is timestamp)
+            && (!('is_recurring' in request.resource.data)
+                || request.resource.data.is_recurring is bool)
+            && (!('skip_weekends' in request.resource.data)
+                || request.resource.data.skip_weekends is bool)
+            && (!('frequency' in request.resource.data)
+                || request.resource.data.frequency == null
+                || request.resource.data.frequency
+                   in ['daily', 'weekly', 'monthly'])
+            && (!('frequency_interval' in request.resource.data)
+                || request.resource.data.frequency_interval == null
+                || (request.resource.data.frequency_interval is int
+                    && numInRange(
+                      request.resource.data.frequency_interval, 1, 365)))
+            && (!('occurrence_index' in request.resource.data)
+                || request.resource.data.occurrence_index == null
+                || (request.resource.data.occurrence_index is int
+                    && numInRange(
+                      request.resource.data.occurrence_index, 0, 1000000000)))
+            && (!('max_occurrences' in request.resource.data)
+                || request.resource.data.max_occurrences == null
+                || (request.resource.data.max_occurrences is int
+                    && numInRange(
+                      request.resource.data.max_occurrences, 1, 1000000000)));
+        }
+
+        function notificationUpdateOk() {
+          return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'title', 'message', 'scheduled_for', 'is_recurring', 'frequency',
+            'frequency_interval', 'skip_weekends', 'recurring_end_at',
+            'max_occurrences', 'deleted', 'delivered_at', 'dismissed_at',
+            'read_at', 'updated_at'
+          ])
+            && (!touched('title')
+                || strMax(request.resource.data.title, 200))
+            && (!touched('message')
+                || strMax(request.resource.data.message, 2000))
+            && (!touched('scheduled_for')
+                || request.resource.data.scheduled_for is timestamp)
+            && (!touched('is_recurring')
+                || request.resource.data.is_recurring is bool)
+            && (!touched('frequency')
+                || request.resource.data.frequency == null
+                || request.resource.data.frequency
+                   in ['daily', 'weekly', 'monthly'])
+            && (!touched('frequency_interval')
+                || request.resource.data.frequency_interval == null
+                || (request.resource.data.frequency_interval is int
+                    && numInRange(
+                      request.resource.data.frequency_interval, 1, 365)))
+            && (!touched('skip_weekends')
+                || request.resource.data.skip_weekends is bool)
+            && (!touched('recurring_end_at')
+                || request.resource.data.recurring_end_at == null
+                || request.resource.data.recurring_end_at is timestamp)
+            && (!touched('max_occurrences')
+                || request.resource.data.max_occurrences == null
+                || (request.resource.data.max_occurrences is int
+                    && numInRange(
+                      request.resource.data.max_occurrences, 1, 1000000000)))
+            && (!touched('deleted') || request.resource.data.deleted is bool)
+            && (!touched('delivered_at')
+                || request.resource.data.delivered_at == null
+                || request.resource.data.delivered_at is timestamp)
+            && (!touched('dismissed_at')
+                || request.resource.data.dismissed_at == null
+                || request.resource.data.dismissed_at is timestamp)
+            && (!touched('read_at')
+                || request.resource.data.read_at == null
+                || request.resource.data.read_at is timestamp)
+            && (!touched('updated_at')
+                || request.resource.data.updated_at is timestamp);
+        }
+
         allow read, delete: if isOwner();
-        allow create: if isOwner() && subCreateOk();
-        allow update: if isOwner() && subUpdateOk();
+        allow create: if isOwner() && subCreateOk() && notificationCreateOk();
+        allow update: if isOwner() && subUpdateOk() && notificationUpdateOk();
       }
 
       // ✅ TRANSACTION SPLITS
@@ -337,29 +595,268 @@ service cloud.firestore {
 
       // ✅ SETTINGS
       // E107/SEC-006b: guard γονέα και στο update (όχι μόνο στο create).
+      // AUD-006d: strict μόνο για το oil_tank· τα άλλα settings docs μένουν generic.
       match /settings/{settingId} {
+        function oilTankCreateOk() {
+          return request.resource.data.keys().hasOnly([
+            'tank_type', 'dim1_cm', 'dim2_cm', 'dim3_cm', 'length_cm',
+            'width_cm', 'height_cm', 'current_height_cm', 'last_order_liters',
+            'price_per_liter', 'show_future_as_height', 'avg_cost_per_liter',
+            'liters_at_last_purchase', 'last_purchase_date',
+            'last_usage_end_date', 'dimensions_by_type', 'updated_at'
+          ])
+            && request.resource.data.keys().hasAll([
+              'tank_type', 'dim1_cm', 'dim2_cm', 'dim3_cm', 'length_cm',
+              'width_cm', 'height_cm', 'current_height_cm', 'last_order_liters',
+              'price_per_liter', 'show_future_as_height'
+            ])
+            && request.resource.data.tank_type in [
+              'rectangular', 'verticalCylinder', 'horizontalCylinder'
+            ]
+            && numInRange(request.resource.data.dim1_cm, 0, 1000000000)
+            && numInRange(request.resource.data.dim2_cm, 0, 1000000000)
+            && numInRange(request.resource.data.dim3_cm, 0, 1000000000)
+            && numInRange(request.resource.data.length_cm, 0, 1000000000)
+            && numInRange(request.resource.data.width_cm, 0, 1000000000)
+            && numInRange(request.resource.data.height_cm, 0, 1000000000)
+            && numInRange(request.resource.data.current_height_cm, 0, 1000000000)
+            && numInRange(request.resource.data.last_order_liters, 0, 1000000000)
+            && numInRange(request.resource.data.price_per_liter, 0, 1000000000)
+            && request.resource.data.show_future_as_height is bool
+            && (!('avg_cost_per_liter' in request.resource.data)
+                || numInRange(
+                  request.resource.data.avg_cost_per_liter, 0, 1000000000))
+            && (!('liters_at_last_purchase' in request.resource.data)
+                || numInRange(
+                  request.resource.data.liters_at_last_purchase, 0, 1000000000))
+            && (!('last_purchase_date' in request.resource.data)
+                || nullableTimestampOrShortString(
+                  request.resource.data.last_purchase_date))
+            && (!('last_usage_end_date' in request.resource.data)
+                || nullableTimestampOrShortString(
+                  request.resource.data.last_usage_end_date))
+            && (!('dimensions_by_type' in request.resource.data)
+                || dimensionsOk(request.resource.data.dimensions_by_type))
+            && (!('updated_at' in request.resource.data)
+                || nullableTimestampOrShortString(
+                  request.resource.data.updated_at));
+        }
+
+        function oilTankUpdateOk() {
+          return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'tank_type', 'dim1_cm', 'dim2_cm', 'dim3_cm', 'length_cm',
+            'width_cm', 'height_cm', 'current_height_cm', 'last_order_liters',
+            'price_per_liter', 'show_future_as_height', 'avg_cost_per_liter',
+            'liters_at_last_purchase', 'last_purchase_date',
+            'last_usage_end_date', 'dimensions_by_type', 'updated_at'
+          ])
+            && (!touched('tank_type')
+                || request.resource.data.tank_type in [
+                  'rectangular', 'verticalCylinder', 'horizontalCylinder'
+                ])
+            && (!touched('dim1_cm')
+                || numInRange(request.resource.data.dim1_cm, 0, 1000000000))
+            && (!touched('dim2_cm')
+                || numInRange(request.resource.data.dim2_cm, 0, 1000000000))
+            && (!touched('dim3_cm')
+                || numInRange(request.resource.data.dim3_cm, 0, 1000000000))
+            && (!touched('length_cm')
+                || numInRange(request.resource.data.length_cm, 0, 1000000000))
+            && (!touched('width_cm')
+                || numInRange(request.resource.data.width_cm, 0, 1000000000))
+            && (!touched('height_cm')
+                || numInRange(request.resource.data.height_cm, 0, 1000000000))
+            && (!touched('current_height_cm')
+                || numInRange(
+                  request.resource.data.current_height_cm, 0, 1000000000))
+            && (!touched('last_order_liters')
+                || numInRange(
+                  request.resource.data.last_order_liters, 0, 1000000000))
+            && (!touched('price_per_liter')
+                || numInRange(
+                  request.resource.data.price_per_liter, 0, 1000000000))
+            && (!touched('show_future_as_height')
+                || request.resource.data.show_future_as_height is bool)
+            && (!touched('avg_cost_per_liter')
+                || numInRange(
+                  request.resource.data.avg_cost_per_liter, 0, 1000000000))
+            && (!touched('liters_at_last_purchase')
+                || numInRange(
+                  request.resource.data.liters_at_last_purchase, 0, 1000000000))
+            && (!touched('last_purchase_date')
+                || nullableTimestampOrShortString(
+                  request.resource.data.last_purchase_date))
+            && (!touched('last_usage_end_date')
+                || nullableTimestampOrShortString(
+                  request.resource.data.last_usage_end_date))
+            && (!touched('dimensions_by_type')
+                || dimensionsOk(request.resource.data.dimensions_by_type))
+            && (!touched('updated_at')
+                || nullableTimestampOrShortString(
+                  request.resource.data.updated_at));
+        }
+
         allow read, delete: if isOwner();
-        allow create: if isOwner() && subCreateOk();
-        allow update: if isOwner() && subUpdateOk() && parentActive();
+        allow create: if isOwner() && subCreateOk()
+          && (settingId != 'oil_tank' || oilTankCreateOk());
+        allow update: if isOwner() && subUpdateOk() && parentActive()
+          && (settingId != 'oil_tank' || oilTankUpdateOk());
       }
 
       // ✅ OIL PURCHASES
       match /oil_purchases/{purchaseId} {
+        function purchaseCreateOk() {
+          return request.resource.data.keys().hasOnly([
+            'purchase_date', 'price_per_liter', 'liters', 'created_at'
+          ])
+            && request.resource.data.keys().hasAll([
+              'purchase_date', 'price_per_liter', 'liters', 'created_at'
+            ])
+            && timestampOrShortString(request.resource.data.purchase_date)
+            && numInRange(request.resource.data.price_per_liter, 0, 100000)
+            && request.resource.data.price_per_liter > 0
+            && numInRange(request.resource.data.liters, 0, 1000000)
+            && request.resource.data.liters > 0
+            && timestampOrShortString(request.resource.data.created_at);
+        }
+
+        function purchaseUpdateOk() {
+          return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'purchase_date', 'price_per_liter', 'liters'
+          ])
+            && (!touched('purchase_date')
+                || timestampOrShortString(request.resource.data.purchase_date))
+            && (!touched('price_per_liter')
+                || (numInRange(
+                      request.resource.data.price_per_liter, 0, 100000)
+                    && request.resource.data.price_per_liter > 0))
+            && (!touched('liters')
+                || (numInRange(request.resource.data.liters, 0, 1000000)
+                    && request.resource.data.liters > 0));
+        }
+
         allow read, delete: if isOwner();
-        allow create: if isOwner() && subCreateOk();
-        allow update: if isOwner() && subUpdateOk();
+        allow create: if isOwner() && subCreateOk() && purchaseCreateOk();
+        allow update: if isOwner() && subUpdateOk() && purchaseUpdateOk();
       }
 
-      // ✅ CATEGORIES & SUBCATEGORIES
+      // ✅ CATEGORIES
       match /categories/{categoryId} {
-        allow read, delete: if isOwner();
-        allow create: if isOwner() && subCreateOk();
-        allow update: if isOwner() && subUpdateOk();
+        function categoryCreateOk() {
+          return request.resource.data.keys().hasOnly([
+            'uuid', 'user_id', 'name', 'type', 'icon_index', 'color',
+            'is_system', 'hidden', 'display_order', 'created_at',
+            'updated_at', 'deleted', 'last_modified_device_id'
+          ])
+            && request.resource.data.keys().hasAll([
+              'user_id', 'name', 'type', 'is_system', 'hidden',
+              'display_order', 'created_at', 'updated_at', 'deleted'
+            ])
+            && request.resource.data.user_id == userId
+            && strMax(request.resource.data.name, 200)
+            && request.resource.data.type in ['income', 'expense', 'transfer']
+            && request.resource.data.is_system is bool
+            && request.resource.data.hidden is bool
+            && request.resource.data.display_order is int
+            && request.resource.data.created_at is timestamp
+            && request.resource.data.updated_at is timestamp
+            && request.resource.data.deleted is bool
+            && (!('uuid' in request.resource.data)
+                || request.resource.data.uuid == categoryId)
+            && (!('icon_index' in request.resource.data)
+                || nullableInt(request.resource.data.icon_index))
+            && (!('color' in request.resource.data)
+                || request.resource.data.color == null
+                || validHexColor(request.resource.data.color))
+            && (!('last_modified_device_id' in request.resource.data)
+                || nullableStrMax(
+                  request.resource.data.last_modified_device_id, 128));
+        }
 
-        match /{allSubcollections=**} {
+        function categoryUpdateOk() {
+          return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'name', 'icon_index', 'color', 'is_system', 'hidden',
+            'display_order', 'updated_at', 'deleted', 'created_at',
+            'last_modified_device_id'
+          ])
+            && (!touched('name')
+                || strMax(request.resource.data.name, 200))
+            && (!touched('icon_index')
+                || nullableInt(request.resource.data.icon_index))
+            && (!touched('color')
+                || request.resource.data.color == null
+                || validHexColor(request.resource.data.color))
+            && (!touched('is_system')
+                || request.resource.data.is_system is bool)
+            && (!touched('hidden')
+                || request.resource.data.hidden is bool)
+            && (!touched('display_order')
+                || request.resource.data.display_order is int)
+            && (!touched('updated_at')
+                || request.resource.data.updated_at is timestamp)
+            && (!touched('deleted')
+                || request.resource.data.deleted is bool)
+            && (!touched('created_at')
+                || (resource.data.get('type', '') == 'transfer'
+                    && request.resource.data.created_at is timestamp))
+            && (!touched('last_modified_device_id')
+                || nullableStrMax(
+                  request.resource.data.last_modified_device_id, 128));
+        }
+
+        allow read, delete: if isOwner();
+        allow create: if isOwner() && subCreateOk() && categoryCreateOk();
+        allow update: if isOwner() && subUpdateOk() && categoryUpdateOk();
+
+        // ✅ SUBCATEGORIES (explicit match — όχι wildcard)
+        match /subcategories/{subcategoryId} {
+          function subcategoryCreateOk() {
+            return request.resource.data.keys().hasOnly([
+              'uuid', 'user_id', 'category_id', 'name', 'icon_index',
+              'color', 'is_system', 'hidden', 'display_order',
+              'created_at', 'updated_at', 'deleted'
+            ])
+              && request.resource.data.keys().hasAll([
+                'user_id', 'category_id', 'name', 'is_system', 'hidden',
+                'display_order', 'created_at', 'updated_at', 'deleted'
+              ])
+              && request.resource.data.user_id == userId
+              && request.resource.data.category_id == categoryId
+              && strMax(request.resource.data.name, 200)
+              && request.resource.data.is_system is bool
+              && request.resource.data.hidden is bool
+              && request.resource.data.display_order is int
+              && request.resource.data.created_at is timestamp
+              && request.resource.data.updated_at is timestamp
+              && request.resource.data.deleted is bool
+              && (!('uuid' in request.resource.data)
+                  || request.resource.data.uuid == subcategoryId)
+              && (!('icon_index' in request.resource.data)
+                  || nullableInt(request.resource.data.icon_index))
+              && (!('color' in request.resource.data)
+                  || request.resource.data.color == null
+                  || validHexColor(request.resource.data.color));
+          }
+
+          function subcategoryUpdateOk() {
+            return request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+              'name', 'icon_index', 'updated_at', 'deleted'
+            ])
+              && (!touched('name')
+                  || strMax(request.resource.data.name, 200))
+              && (!touched('icon_index')
+                  || nullableInt(request.resource.data.icon_index))
+              && (!touched('updated_at')
+                  || request.resource.data.updated_at is timestamp)
+              && (!touched('deleted')
+                  || request.resource.data.deleted is bool);
+          }
+
           allow read, delete: if isOwner();
-          allow create: if isOwner() && subCreateOk();
-          allow update: if isOwner() && subUpdateOk();
+          allow create: if isOwner() && subCreateOk()
+            && categoryActive(categoryId) && subcategoryCreateOk();
+          allow update: if isOwner() && subUpdateOk()
+            && categoryActive(categoryId) && subcategoryUpdateOk();
         }
       }
     }

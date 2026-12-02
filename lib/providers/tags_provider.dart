@@ -57,8 +57,8 @@ class TagModel {
     'user_id': userId,
     'name': name,
     'color': color,
-    'created_at': Timestamp.fromDate(createdAt),
-    'updated_at': Timestamp.fromDate(updatedAt),
+    'created_at': FieldValue.serverTimestamp(),
+    'updated_at': FieldValue.serverTimestamp(),
     'deleted': deleted,
   };
 
@@ -332,7 +332,7 @@ class TagsProvider extends ChangeNotifier {
             .update({
           'name': updated.name,
           'color': updated.color,
-          'updated_at': Timestamp.fromDate(updated.updatedAt),
+          'updated_at': FieldValue.serverTimestamp(),
         });
         DebugConfig.print('✅ TagsProvider: tag updated $uuid');
       } catch (e) {
@@ -370,7 +370,7 @@ class TagsProvider extends ChangeNotifier {
             .doc(uuid)
             .update({
           'deleted': true,
-          'updated_at': Timestamp.now(),
+          'updated_at': FieldValue.serverTimestamp(),
         });
         DebugConfig.print('✅ TagsProvider: tag soft-deleted $uuid');
       } catch (e) {

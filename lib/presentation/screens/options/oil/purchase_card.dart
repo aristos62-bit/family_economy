@@ -120,7 +120,7 @@ class _PurchaseCardState extends State<PurchaseCard> {
             'purchase_date': purchaseDateStr,
             'price_per_liter': price,
             'liters': liters,
-            'created_at': DateTime.now().toUtc().toIso8601String(),
+            'created_at': FieldValue.serverTimestamp(),
           });
 
       // Update tank settings

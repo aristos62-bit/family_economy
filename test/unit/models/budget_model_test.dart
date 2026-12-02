@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:family_economy/models/budget_model.dart';
 import 'package:family_economy/providers/transactions_provider.dart';
@@ -104,6 +105,32 @@ void main() {
       final b = _budget(budgetType: 'total');
       expect(b.matchesTransaction(_tx(date: DateTime(2026, 4, 30))), isFalse);
       expect(b.matchesTransaction(_tx(date: DateTime(2026, 6, 1))), isFalse);
+    });
+  });
+
+  group('BudgetModel.toMap — audit timestamps', () {
+    test('create includes created_at and updated_at as FieldValue', () {
+      final map = _budget(budgetType: 'category', categoryId: 'c1')
+          .toMap(forCreate: true);
+
+      expect(map['created_at'], isA<FieldValue>());
+      expect(map['updated_at'], isA<FieldValue>());
+      expect(map['created_at'], isNot(isA<Timestamp>()));
+      expect(map['updated_at'], isNot(isA<Timestamp>()));
+    });
+
+    test('update omits created_at and always stamps updated_at', () {
+      final map = _budget(budgetType: 'category', categoryId: 'c1').toMap();
+
+      expect(map.containsKey('created_at'), isFalse);
+      expect(map['updated_at'], isA<FieldValue>());
+    });
+
+    test('start_date/end_date stay YYYY-MM-DD strings', () {
+      final map = _budget(budgetType: 'total').toMap(forCreate: true);
+
+      expect(map['start_date'], '2026-05-01');
+      expect(map['end_date'], '2026-05-31');
     });
   });
 }

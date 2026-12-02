@@ -854,7 +854,6 @@ class _AccountsPageState extends State<AccountsPage>
   }) async {
     try {
       final accountUuid = _uuid.v4();
-      final now = DateTime.now();
 
       await FirebaseFirestore.instance
           .collection('users')
@@ -872,8 +871,8 @@ class _AccountsPageState extends State<AccountsPage>
             'color': null,
             'is_active': true,
             'display_order': 0,
-            'created_at': Timestamp.fromDate(now),
-            'updated_at': Timestamp.fromDate(now),
+            'created_at': FieldValue.serverTimestamp(),
+            'updated_at': FieldValue.serverTimestamp(),
             'deleted': false,
           });
 

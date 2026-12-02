@@ -7,7 +7,7 @@
 Ολοκλήρωση των device tests 15–20 της φάσης SEC-007/008 σε POCO X3
 (`9593c01e`, `com.example.family_economy`, debug build `2.3.20+27`).
 Τα tests 15–20 εκτελέστηκαν από τον assistant μέσω `adb`· ο χρήστης
-δημιούργησε τον λογαριασμό δοκιμής `test@yahoo.com` / `123456` (test 15).
+δημιούργησε τον λογαριασμό δοκιμής `test@yahoo.com` / `********` (test 15).
 
 ### Αποτελέσματα
 

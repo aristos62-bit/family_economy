@@ -129,8 +129,8 @@ class NotificationModel {
       'delivered_at': deliveredAt != null ? Timestamp.fromDate(deliveredAt!) : null,
       'read_at': readAt != null ? Timestamp.fromDate(readAt!) : null,
       'dismissed_at': dismissedAt != null ? Timestamp.fromDate(dismissedAt!) : null,
-      'created_at': Timestamp.fromDate(createdAt),
-      'updated_at': Timestamp.fromDate(updatedAt),
+      'created_at': FieldValue.serverTimestamp(),
+      'updated_at': FieldValue.serverTimestamp(),
       'last_modified_device_id': lastModifiedDeviceId,
       'deleted': deleted,
 

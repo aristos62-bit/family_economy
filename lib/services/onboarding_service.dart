@@ -84,7 +84,7 @@ class OnboardingService {
 
       await _firestore.collection('users').doc(userId).update({
         'onboarding_completed': true,
-        'updated_at': Timestamp.now(),
+        'updated_at': FieldValue.serverTimestamp(),
       });
 
       DebugConfig.print('✅ Onboarding completed successfully!');
@@ -152,8 +152,6 @@ class OnboardingService {
       return;
     }
 
-    final now = DateTime.now();
-
     // E5: σταθερό id → δύο συσκευές γράφουν το ίδιο document.
     await _firestore
         .collection('users')
@@ -171,8 +169,8 @@ class OnboardingService {
       'color': '#2196F3',
       'is_active': true,
       'display_order': 1,
-      'created_at': Timestamp.fromDate(now),
-      'updated_at': Timestamp.fromDate(now),
+      'created_at': FieldValue.serverTimestamp(),
+      'updated_at': FieldValue.serverTimestamp(),
       'deleted': false,
     }, SetOptions(merge: true));
 
@@ -213,7 +211,6 @@ class OnboardingService {
       String userId, {
         OnboardingProgressCallback? onProgress,
       }) async {
-    final now = DateTime.now();
     final existingState = await _existingCategoryState(userId);
     final usedCategoryIds = {
       for (final snapshot in existingState.values) snapshot.categoryId,
@@ -266,8 +263,8 @@ class OnboardingService {
           'is_system': false,
           'hidden': false,
           'display_order': incomeIdx + 1,
-          'created_at': Timestamp.fromDate(now),
-          'updated_at': Timestamp.fromDate(now),
+          'created_at': FieldValue.serverTimestamp(),
+          'updated_at': FieldValue.serverTimestamp(),
           'deleted': false,
         });
       } else {
@@ -307,8 +304,8 @@ class OnboardingService {
           'is_system': false,
           'hidden': false,
           'display_order': subIdx + 1,
-          'created_at': Timestamp.fromDate(now),
-          'updated_at': Timestamp.fromDate(now),
+          'created_at': FieldValue.serverTimestamp(),
+          'updated_at': FieldValue.serverTimestamp(),
           'deleted': false,
         });
 
@@ -362,8 +359,8 @@ class OnboardingService {
           'is_system': false,
           'hidden': false,
           'display_order': expIdx + 1,
-          'created_at': Timestamp.fromDate(now),
-          'updated_at': Timestamp.fromDate(now),
+          'created_at': FieldValue.serverTimestamp(),
+          'updated_at': FieldValue.serverTimestamp(),
           'deleted': false,
         });
       } else {
@@ -403,8 +400,8 @@ class OnboardingService {
           'is_system': false,
           'hidden': false,
           'display_order': subIdx + 1,
-          'created_at': Timestamp.fromDate(now),
-          'updated_at': Timestamp.fromDate(now),
+          'created_at': FieldValue.serverTimestamp(),
+          'updated_at': FieldValue.serverTimestamp(),
           'deleted': false,
         });
 
