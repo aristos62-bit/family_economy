@@ -41,6 +41,18 @@ enum UserDocOutcome {
   createDenied,
 }
 
+/// AUD-006-R1: γιατί αρνήθηκε ο server τη δημιουργία του user document.
+enum CreateDeniedKind {
+  /// Το doc δημιουργήθηκε στο μεταξύ από άλλη συσκευή (race).
+  race,
+
+  /// Γνήσια άρνηση: ο server αρνήθηκε και το doc δεν υπάρχει.
+  denied,
+
+  /// Η επανάγνωση μετά την άρνηση απέτυχε — fail closed.
+  unverified,
+}
+
 /// SEC-007: είδος αποτυχίας εγγραφής — καθορίζει το μήνυμα προς τον χρήστη.
 enum WriteErrorKind {
   /// Δεν υπάρχει δίκτυο — η εγγραφή μένει στην τοπική ουρά.
@@ -91,6 +103,13 @@ class UserDocPolicy {
   /// το `AccountDeletionPolicy`.
   static bool isDeletionPending(Map<String, dynamic>? data) =>
       data?['deleted'] == true;
+
+  /// AUD-006-R1: ταξινομεί το `permission-denied` μετά την επανάγνωση.
+  /// `rereadExists == null` σημαίνει ότι η επανάγνωση απέτυχε.
+  static CreateDeniedKind classifyCreateDenied({required bool? rereadExists}) {
+    if (rereadExists == null) return CreateDeniedKind.unverified;
+    return rereadExists ? CreateDeniedKind.race : CreateDeniedKind.denied;
+  }
 
   /// Απόφαση μετά την ανάγνωση του τοπικού cache.
   static UserDocAction afterCache({

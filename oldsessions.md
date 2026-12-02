@@ -22,9 +22,9 @@
 | | |
 |---|---|
 | Έκδοση | **2.3.22+29** |
-| Τελευταίο κεφάλαιο | **74** — Έλεγχος συνέπειας τεκμηρίωσης (**✅**) |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **464/464** · rules emulator ✅ **114/114** · rules deployed ✅ `family-economy-d1b4d` · device test AUD-006d ✅ (tags/categories/subcategories/notifications/oil/transfer, 0 `PERMISSION_DENIED`) · device tests E109 ✅ · P5 ✅ · E110 ✅ 5/5 · βιομετρικά ✅ · SEC-002/AUD-004 ✅ · AUD-006e ✅ · P2 ✅ |
-| Επόμενη εκκρεμότητα | **AUD-006-R1/R3** ⏳ Low (το R1 → 006f) · υπόλοιπα 25 audit findings στην ενότητα «Security Audit 01/12/2026» του `error_list.md` · P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Τελευταίο κεφάλαιο | **75** — AUD-006-R1/006f: race πρώτης σύνδεσης (**✅**) |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **468/468** · rules emulator ✅ **114/114** · rules deployed ✅ `family-economy-d1b4d` · device test AUD-006f ✅ (POCO X3 + Pixel 9: race 2 συσκευών, offline cache) · device test AUD-006d ✅ (tags/categories/subcategories/notifications/oil/transfer, 0 `PERMISSION_DENIED`) · device tests E109 ✅ · P5 ✅ · E110 ✅ 5/5 · βιομετρικά ✅ · SEC-002/AUD-004 ✅ · AUD-006e ✅ · P2 ✅ |
+| Επόμενη εκκρεμότητα | **AUD-006-R3/R4** ⏳ Low (το R1 ✅ 006f) · υπόλοιπα 25 audit findings στην ενότητα «Security Audit 01/12/2026» του `error_list.md` · P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
@@ -104,14 +104,15 @@
 | 72 | 2026-12-02 | 62 | [AUD-006e: server-side timestamps](oldsessions/72-aud006e-server-timestamps.md) | Audit timestamps → `FieldValue.serverTimestamp()` σε 15 Dart αρχεία· budgets create/update split (`toMap(forCreate:)` + `createUuids`)· oil `created_at`/`updated_at` Timestamp + `TankSettings.updated_at`· domain ημερομηνίες client· rules/pubspec αναλλοίωτα· analyze 0/0/0, **464/464** (+3 tests)· χωρίς version bump |
 | 73 | 2026-12-02 | 63 | [P2: oil dimensions στην αγορά καυσίμου](oldsessions/73-p2-oil-dimensions-fix.md) | Το `purchase_card` ξαναέχτιζε το `TankSettings` χωρίς `dimensionsByType` → κάθε αγορά έσβηνε τις διαστάσεις των άλλων τύπων· 1 γραμμή (`widget.settings.dimensionsByType`)· analyze 0/0/0, **464/464**· χωρίς version bump· P2 ✅ FIXED |
 | 74 | 2026-12-02 | 64 | [Έλεγχος συνέπειας τεκμηρίωσης](oldsessions/74-docs-consistency-audit.md) | Docs-only: ευθυγράμμιση 4 docs με κώδικα/rules/tests· 124 Dart αρχεία, 73→74 κεφάλαια, 3181→4451 γραμμές· §7.1 explicit categories/subcategories, §8.9/L12 μία διαδρομή spent, §3.2 +9 αρχεία, line refs `main.dart`/`app_start.dart`, docs/rules explicit subcategories· καμία αλλαγή κώδικα |
+| 75 | 2026-12-02 | 65 | [AUD-006-R1/006f: race πρώτης σύνδεσης](oldsessions/75-aud006f-race-reread.md) | `permission-denied` στο create → επανάγνωση `Source.server` 8s· `CreateDeniedKind` (race/denied/unverified) + κοινό mapping helper· race → `exists`/`deletionPending`, αλλιώς `createDenied` (fail closed)· analyze 0/0/0, **468/468** (+4)· device test POCO X3 + Pixel 9: ταυτόχρονη πρώτη σύνδεση 2 συσκευών ✅ (14/95 χωρίς διπλά), offline cache ✅· νέο **AUD-006-R4** (onboarding race, Low)· χωρίς version bump |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **74** (01–74) |
+| Κεφάλαια στον φάκελο | **75** (01–75) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **4451** |
+| Σύνολο γραμμών κεφαλαίων | **4530** |
 
 > Στο τέλος κάθε session: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

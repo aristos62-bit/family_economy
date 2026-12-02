@@ -93,13 +93,7 @@ class AuthService {
         DebugConfig.print(
           '→ user doc: cache hit (${stopwatch.elapsedMilliseconds}ms)',
         );
-        return UserDocumentResult(
-          outcome: UserDocPolicy.isDeletionPending(data)
-              ? UserDocOutcome.deletionPending
-              : UserDocOutcome.exists,
-          exists: true,
-          data: data,
-        );
+        return _resultFromExistingData(data);
       }
     } catch (e) {
       DebugConfig.print('→ user doc: cache miss ($e)');
@@ -131,13 +125,7 @@ class AuthService {
         DebugConfig.print(
           '→ user doc: server hit (${stopwatch.elapsedMilliseconds}ms)',
         );
-        return UserDocumentResult(
-          outcome: UserDocPolicy.isDeletionPending(data)
-              ? UserDocOutcome.deletionPending
-              : UserDocOutcome.exists,
-          exists: true,
-          data: data,
-        );
+        return _resultFromExistingData(data);
       }
 
       // 3) Ο server επιβεβαίωσε ότι λείπει — μόνο τώρα επιτρέπεται εγγραφή.
@@ -147,9 +135,23 @@ class AuthService {
       } on FirebaseException catch (e) {
         // SEC-008: άρνηση κανόνων (allow-list) → ξεχωριστό outcome.
         if (UserDocPolicy.isPermissionDeniedCode(e.code)) {
+          // AUD-006-R1: σε race δύο πρώτων συνδέσεων το doc μπορεί να
+          // δημιουργήθηκε στο μεταξύ από την άλλη συσκευή. Ξαναδιάβασε
+          // πριν το θεωρήσεις γνήσια άρνηση.
+          final reread = await _rereadAfterCreateDenied(docRef);
+          final kind = UserDocPolicy.classifyCreateDenied(
+            rereadExists: reread?.exists,
+          );
+          if (kind == CreateDeniedKind.race) {
+            DebugConfig.print(
+              '→ user doc: create denied → race resolved '
+              '(${stopwatch.elapsedMilliseconds}ms)',
+            );
+            return _resultFromExistingData(reread!.data());
+          }
           DebugConfig.print(
-            '→ user doc: create denied (${e.code}, '
-            '${stopwatch.elapsedMilliseconds}ms)',
+            '→ user doc: create denied '
+            '(${e.code}, ${kind.name}, ${stopwatch.elapsedMilliseconds}ms)',
           );
           return UserDocumentResult(
             outcome: UserDocOutcome.createDenied,
@@ -199,6 +201,32 @@ class AuthService {
         outcome: UserDocOutcome.skippedError,
         exists: false,
       );
+    }
+  }
+
+  /// E64/SEC-005: κοινό mapping δεδομένων doc → αποτέλεσμα.
+  UserDocumentResult _resultFromExistingData(Map<String, dynamic>? data) {
+    return UserDocumentResult(
+      outcome: UserDocPolicy.isDeletionPending(data)
+          ? UserDocOutcome.deletionPending
+          : UserDocOutcome.exists,
+      exists: true,
+      data: data,
+    );
+  }
+
+  /// AUD-006-R1: επανάγνωση μετά από permission-denied στη δημιουργία.
+  /// Επιστρέφει `null` όταν η ανάγνωση αποτύχει (offline/timeout/σφάλμα).
+  Future<DocumentSnapshot<Map<String, dynamic>>?> _rereadAfterCreateDenied(
+    DocumentReference<Map<String, dynamic>> docRef,
+  ) async {
+    try {
+      return await docRef
+          .get(const GetOptions(source: Source.server))
+          .timeout(UserDocPolicy.serverTimeout);
+    } catch (e) {
+      DebugConfig.print('→ user doc: reread after denied failed ($e)');
+      return null;
     }
   }
 

@@ -211,4 +211,31 @@ void main() {
       );
     });
   });
+
+  group('CreateDeniedKind — AUD-006-R1', () {
+    test('αποτυχία επανάγνωσης (null) → unverified', () {
+      expect(
+        UserDocPolicy.classifyCreateDenied(rereadExists: null),
+        CreateDeniedKind.unverified,
+      );
+    });
+
+    test('το doc δημιουργήθηκε από άλλη συσκευή (true) → race', () {
+      expect(
+        UserDocPolicy.classifyCreateDenied(rereadExists: true),
+        CreateDeniedKind.race,
+      );
+    });
+
+    test('γνήσια άρνηση, το doc λείπει (false) → denied', () {
+      expect(
+        UserDocPolicy.classifyCreateDenied(rereadExists: false),
+        CreateDeniedKind.denied,
+      );
+    });
+
+    test('ακριβώς 3 τιμές', () {
+      expect(CreateDeniedKind.values, hasLength(3));
+    });
+  });
 }

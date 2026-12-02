@@ -7,7 +7,7 @@
 
 ## Σειρά εκκρεμοτήτων (τι κάνουμε μετά)
 
-> **Ενεργή σειρά (02/12/2026):** τα ευρήματα του εξωτερικού security audit — βλ. **«Security Audit 01/12/2026»** παρακάτω. Επόμενο στη σειρά: **AUD-014** (SEC-014) — πρώτο ανοιχτό Medium· τα **AUD-006-R1/R3** (Low) μένουν εκτός σειράς audit (το R1 → 006f).
+> **Ενεργή σειρά (02/12/2026):** τα ευρήματα του εξωτερικού security audit — βλ. **«Security Audit 01/12/2026»** παρακάτω. Επόμενο στη σειρά: **AUD-014** (SEC-014) — πρώτο ανοιχτό Medium· τα **AUD-006-R3/R4** (Low) μένουν εκτός σειράς audit.
 
 > **Αποσύρθηκε (01/12/2026):** **SEC-008** (allow-list εγγραφής) — η αναμονή του ως εκκρεμότητα δεν κρίθηκε αποδεκτή· βγήκε από τη σειρά ενεργειών. Το **SEC-007** (validation πεδίων) ολοκληρώθηκε 29/11/2026.
 
@@ -15,7 +15,7 @@
 
 > **Πηγή:** `family_economy_audits/SECURITY_AUDIT.md` (V1, 01/12/2026, read-only).
 > **Σύνολο:** 33 ευρήματα — 0 Critical · 3 High · 8 Medium · 14 Low · 8 Info.
-> **Κατάσταση:** **27 ανοιχτά** (25 από τα 33 του audit + **AUD-006-R1/R3**) · **1 future** (AUD-010/SEC-010) · **6 διορθωμένα** από τα 33 (+AUD-006-R2) · **1 αποδεκτός** κίνδυνος.
+> **Κατάσταση:** **27 ανοιχτά** (25 από τα 33 του audit + **AUD-006-R3/R4**) · **1 future** (AUD-010/SEC-010) · **6 διορθωμένα** από τα 33 (+AUD-006-R2) · **1 αποδεκτός** κίνδυνος.
 > **IDs:** `AUD-###` = 1:1 με το `SEC-###` του audit· δεν συγκρούονται με τα υπάρχοντα `SEC-005…SEC-010`/`E###`.
 > **Σειρά:** κατά σοβαρότητα (High → Medium → Low → Info), ένα βήμα τη φορά.
 
@@ -27,9 +27,10 @@
 | AUD-004 | SEC-004 | `.gitignore` χωρίς `.env`/`.env.*` | ⚪ Info | ✅ FIXED | 2026-12-01 |
 | AUD-005 | SEC-005 | Διαγραφή λογαριασμού αφήνει δεδομένα στο Firestore | 🟠 High | ✅ FIXED (E86) | 2026-11-27 |
 | AUD-006 | SEC-006 | Firestore rules χωρίς validation πεδίων/ορίων (residual) | 🟡 Medium | ✅ FIXED (006a–006e) | 2026-12-02 |
-| AUD-006-R1 | — | Πρώτη σύνδεση 2 συσκευών ταυτόχρονα: η 2η γράφει διαφορετικό `created_at` → `createDenied` + αποσύνδεση με λάθος μήνυμα | 🔵 Low | ⏳ OPEN | 2026-12-01 |
+| AUD-006-R1 | — | Πρώτη σύνδεση 2 συσκευών ταυτόχρονα: η 2η γράφει διαφορετικό `created_at` → `createDenied` + αποσύνδεση με λάθος μήνυμα | 🔵 Low | ✅ FIXED (006f) | 2026-12-02 |
 | AUD-006-R2 | — | Test scripts γράφουν root marker χωρίς `updateMask` / κάνουν σκέτο root delete → `PERMISSION_DENIED` μετά το 006c | 🔵 Low | ✅ FIXED | 2026-12-01 |
 | AUD-006-R3 | — | `Delete-DocumentTree` δεν σβήνει υποσυλλογές: `:listCollectionIds` = 403 με user token (IAM-gated) → ορφανά δεδομένα σε test users | 🔵 Low | ⏳ OPEN | 2026-12-01 |
+| AUD-006-R4 | — | Ταυτόχρονο onboarding 2 συσκευών: το 2ο `set()` σε ήδη δημιουργημένο deterministic category/subcategory γίνεται update με `created_at` → `PERMISSION_DENIED` (δεν μπλοκάρει την είσοδο) | 🔵 Low | ⏳ OPEN | 2026-12-02 |
 | AUD-007 | SEC-007 | Ανοιχτή εγγραφή χρηστών χωρίς App Check/allow-list | 🟠 High | 🚫 ACCEPTED (29/11) | 2026-12-01 |
 | AUD-008 | SEC-008 | Βιομετρικό μόνο στην εκκίνηση, όχι στην επιστροφή | 🟡 Medium | ✅ FIXED (E109) | 2026-11-30 |
 | AUD-009 | SEC-009 | `on_demand` δεν κλειδώνει ποτέ (ούτε χειροκίνητα) | 🔵 Low | ⏳ OPEN | 2026-12-01 |
@@ -60,9 +61,10 @@
 
 > **AUD-002 ✅ FIXED (01/12/2026):** demo credentials βγήκαν από 8 scripts + 2 docs· `device test/` και `.env*` στο `.gitignore`· rotation κωδικού (χειροκίνητο). Λεπτομέρειες: `oldsessions/70-sec002-credentials.md`.
 > **AUD-004 ✅ FIXED (01/12/2026):** `.env`/`.env.*` στο `.gitignore` (ίδια αλλαγή με το AUD-002).
-> **AUD-006-R1 ⏳ OPEN (01/12/2026):** νέο εύρημα από τον επανέλεγχο του 006c — δεν είναι στο audit report. Με το `created_at` immutable, η 2η από δύο ταυτόχρονες πρώτες συνδέσεις παίρνει `permission-denied` → `createDenied` → `signOut` + «Η δημιουργία λογαριασμού δεν επιτρέπεται». Σήμερα η ίδια περίπτωση σβήνει σιωπηλά πεδία της 1ης συσκευής· η διόρθωση απαιτεί Dart (επανανάγνωση σε `permission-denied`) και προγραμματίζεται με το 006f.
+> **AUD-006-R1 ✅ FIXED (02/12/2026, 006f):** το `ensureUserDocument` σε `permission-denied` κατά τη δημιουργία ξαναδιαβάζει το doc από τον server (8s). Αν υπάρχει → `exists`/`deletionPending` με τα δεδομένα της επανάγνωσης· αν λείπει ή η επανάγνωση αποτύχει → `createDenied` (fail closed). Νέο pure `CreateDeniedKind`/`classifyCreateDenied` + 4 tests· καμία αλλαγή σε `firestore.rules`/UI. Λεπτομέρειες: `oldsessions/75-aud006f-race-reread.md`.
 > **AUD-006-R2 ✅ FIXED (01/12/2026):** βρέθηκε στο device test μετά το deploy του 006c. Το `cleanup_firebase.ps1` έγραφε τον marker με `PATCH` **χωρίς `updateMask`** → πλήρης αντικατάσταση doc → `affectedKeys().hasOnly(15)` απορρίπτει → `PERMISSION_DENIED` και το root delete αποτύγχανε σιωπηλά. Το `sec005b_verify.ps1` (`Remove-Sec005bUser`) έκανε σκέτο root `DELETE` χωρίς marker. Διόρθωση: `updateMask.fieldPaths=deleted&deleted_at` και marker πριν το delete· επιβεβαιώθηκε σε production με 2 disposable χρήστες (marker OK → root 404 → auth deleted). **Η εφαρμογή δεν επηρεάστηκε** (`SetOptions(merge: true)` = updateMask).
 > **AUD-006-R3 ⏳ OPEN (01/12/2026):** προϋπάρχον, βρέθηκε στην επαλήθευση του R2. Το `:listCollectionIds` είναι IAM-gated (με admin token επιστρέφει `accounts, budgets, categories, notifications, settings, tags, transactions`· με user token `403`), άρα το `Delete-DocumentTree` σβήνει μόνο το root doc και αφήνει τις υποσυλλογές. Μετά το `parentActive()` αυτές είναι προσβάσιμες μόνο από admin. Πιθανή διόρθωση: `firebase firestore:delete --recursive` ή admin token στο cleanup script.
+> **AUD-006-R4 ⏳ OPEN (02/12/2026):** βρέθηκε στο device test του 006f με δύο συσκευές. Και οι δύο τρέχουν onboarding ταυτόχρονα· η 2η διαβάζει κενό state, γράφει τα ίδια deterministic categories/subcategories με `set()` (χωρίς merge) και όταν το doc υπάρχει πλέον, το write γίνεται update με `created_at` → `PERMISSION_DENIED` (`categories/cat-expense-3`, `subcategories/sub-12`). Η είσοδος συνεχίζει και τα δεδομένα είναι πλήρη (14/95, χωρίς διπλά)· το σφάλμα μένει μόνο στο logcat. Πιθανή διόρθωση: `created_at` μόνο σε create ή merge/update χωρίς immutable πεδία. Δεν διορθώθηκε στο 006f (εκτός scope).
 > **AUD-006d ✅ DEPLOYED + DEVICE TEST (01/12/2026):** Tier B validation/allow-list στις 6 live συλλογές (tags, notifications, settings/oil_tank, oil_purchases, categories, subcategories) + transfer exception στο `created_at` + `dimensions_by_type` + αφαίρεση wildcard `categories/{id}/{allSubcollections=**}`. Compatibility audit: όλες οι εκδόσεις app από το initial commit γράφουν ίδια payloads → deploy χωρίς migration. Emulator **114/114**· deployed στο `family-economy-d1b4d`· device test POCO X3 ✅ (create/update/delete σε tags, categories, subcategories, notifications, oil_tank persistence, oil_purchases, transfer) με **0 `PERMISSION_DENIED`**. Rollback: `backups/2026-12-01-aud006d/` + deploy. Λεπτομέρειες: `oldsessions/71-aud006d.md`.
 > **AUD-006e ✅ FIXED (02/12/2026, χωρίς version bump):** τα audit timestamps γράφονται πλέον με `FieldValue.serverTimestamp()` σε root/onboarding/biometric/accounts/transactions/scheduled/tags/notifications/categories/subcategories· τα budgets στέλνουν `created_at` μόνο σε νέα docs (`toMap(forCreate:)` + `createUuids`) και το oil χρησιμοποιεί `Timestamp` για `created_at`/`updated_at` (το `TankSettings.toMap` απέκτησε `updated_at`). Οι domain ημερομηνίες (`date`, `purchase_date`, `scheduled_for_date`, `archived_at`, markers υπενθυμίσεων) μένουν client. **Καμία αλλαγή σε `firestore.rules`/`pubspec.yaml`.** `flutter analyze` 0/0/0, `flutter test` **464/464** (3 νέα assertions στο `budget_model_test.dart`). Λεπτομέρειες: `oldsessions/72-aud006e-server-timestamps.md`.
 
