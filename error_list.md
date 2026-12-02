@@ -15,7 +15,7 @@
 
 > **Πηγή:** `family_economy_audits/SECURITY_AUDIT.md` (V1, 01/12/2026, read-only).
 > **Σύνολο:** 33 ευρήματα — 0 Critical · 3 High · 8 Medium · 14 Low · 8 Info.
-> **Κατάσταση:** **21 ανοιχτά** (20 από τα 33 του audit + **AUD-006-R4**) · **1 future** (AUD-010/SEC-010) · **10 διορθωμένα + 1 mitigated** από τα 33 (+AUD-006-R1/R2/R3) · **1 αποδεκτός** κίνδυνος.
+> **Κατάσταση:** **19 ανοιχτά** (18 από τα 33 του audit + **AUD-006-R4**) · **1 future** (AUD-010/SEC-010) · **10 διορθωμένα + 1 mitigated + 2 info** από τα 33 (+AUD-006-R1/R2/R3) · **1 αποδεκτός** κίνδυνος.
 > **IDs:** `AUD-###` = 1:1 με το `SEC-###` του audit· δεν συγκρούονται με τα υπάρχοντα `SEC-005…SEC-010`/`E###`.
 > **Σειρά:** κατά σοβαρότητα (High → Medium → Low → Info), ένα βήμα τη φορά.
 
@@ -36,7 +36,7 @@
 | AUD-009 | SEC-009 | `on_demand` δεν κλειδώνει ποτέ (ούτε χειροκίνητα) | 🔵 Low | ⏳ OPEN | 2026-12-01 |
 | AUD-010 | SEC-010 | Καμία επαλήθευση email στην εγγραφή | 🔵 Low | 🔮 FUTURE (SEC-010) | 2026-12-01 |
 | AUD-011 | SEC-011 | Διακριτά σφάλματα login/επαναφοράς → email enumeration | 🔵 Low | ✅ MITIGATED | 2026-12-02 |
-| AUD-012 | SEC-012 | Ελάχιστο μήκος κωδικού 6 χωρίς έλεγχο ισχύος | 🔵 Low | ⏳ OPEN | 2026-12-01 |
+| AUD-012 | SEC-012 | Ελάχιστο μήκος κωδικού 6 χωρίς έλεγχο ισχύος | 🔵 Low | ℹ️ INFO | 2026-12-02 |
 | AUD-013 | SEC-013 | Καμία αντίδραση σε αλλαγή auth state μετά την εκκίνηση | ⚪ Info | ⏳ OPEN | 2026-12-01 |
 | AUD-014 | SEC-014 | Firestore cache με όλα τα οικονομικά χωρίς κρυπτογράφηση | 🟡 Medium | ⏳ OPEN | 2026-12-01 |
 | AUD-015 | SEC-015 | Android backup ενεργό χωρίς εξαιρέσεις | 🟡 Medium | ✅ FIXED | 2026-12-02 |
@@ -44,7 +44,7 @@
 | AUD-017 | SEC-017 | Καμία προστασία screenshot/task switcher | 🔵 Low | ⏳ OPEN | 2026-12-01 |
 | AUD-018 | SEC-018 | `debugPrint` εκτός `DebugConfig` με ποσά/IDs/userId | 🔵 Low | ✅ FIXED | 2026-12-02 |
 | AUD-019 | SEC-019 | Ειδοποιήσεις με ποσά χωρίς πολιτική οθόνης κλειδώματος | 🔵 Low | ✅ FIXED | 2026-12-02 |
-| AUD-020 | SEC-020 | Εξαγωγές PDF/Excel μη κρυπτογραφημένες χωρίς προειδοποίηση | ⚪ Info | ⏳ OPEN | 2026-12-01 |
+| AUD-020 | SEC-020 | Εξαγωγές PDF/Excel μη κρυπτογραφημένες χωρίς προειδοποίηση | ⚪ Info | ℹ️ INFO | 2026-12-02 |
 | AUD-021 | SEC-021 | Ψευδής «Η κίνηση αποθηκεύτηκε» πριν την επιβεβαίωση | 🟡 Medium | ⏳ OPEN | 2026-12-01 |
 | AUD-022 | SEC-022 | Μη ατομική εκτέλεση προγραμματισμένων κινήσεων | 🟡 Medium | ⏳ OPEN | 2026-12-01 |
 | AUD-023 | SEC-023 | Έλεγχος υπολοίπου μόνο από τοπική cache | 🔵 Low | ⏳ OPEN | 2026-12-01 |
@@ -62,6 +62,7 @@
 > **AUD-002 ✅ FIXED (01/12/2026):** demo credentials βγήκαν από 8 scripts + 2 docs· `device test/` και `.env*` στο `.gitignore`· rotation κωδικού (χειροκίνητο). Λεπτομέρειες: `oldsessions/70-sec002-credentials.md`.
 > **AUD-004 ✅ FIXED (01/12/2026):** `.env`/`.env.*` στο `.gitignore` (ίδια αλλαγή με το AUD-002).
 > **AUD-011 ✅ MITIGATED (02/12/2026):** το Firebase project έχει `emailPrivacyConfig.enableImprovedEmailPrivacy: true`. Επαλήθευση: login με τυχαίο ανύπαρκτο email → `INVALID_LOGIN_CREDENTIALS` (όχι `EMAIL_NOT_FOUND`)· password reset για ανύπαρκτο email → `200 OK`· η εφαρμογή εμφανίζει «Λάθος email ή κωδικός». Άρα δεν γίνεται enumeration από login/επαναφορά. **Προϋπόθεση:** το setting πρέπει να μείνει ενεργό· τα branches `user-not-found`/`wrong-password` μένουν ως dead code (defense-in-depth, όχι ενεργό κενό). Το signup (`email-already-in-use`) είναι ξεχωριστό vector εκτός scope του AUD-011.
+> **AUD-012 / AUD-020 ℹ️ INFO (02/12/2026):** απόφαση χρήστη — δεν θα διορθωθούν· παραμένουν καταγεγραμμένα ως πληροφοριακά. Το AUD-012 **δεν** έχει δεύτερη εγγραφή στα «Μελλοντικά Features»· το E93 (trim κωδικού, FIXED) είναι διαφορετικό θέμα. Έλεγχος διπλών: καμία δεύτερη εγγραφή για AUD-012/AUD-020· οι συγκρούσεις ID P3/P4 αφορούν άλλα θέματα (βλ. `oldsessions/78-aud012-020-info.md`).
 > **AUD-006-R1 ✅ FIXED (02/12/2026, 006f):** το `ensureUserDocument` σε `permission-denied` κατά τη δημιουργία ξαναδιαβάζει το doc από τον server (8s). Αν υπάρχει → `exists`/`deletionPending` με τα δεδομένα της επανάγνωσης· αν λείπει ή η επανάγνωση αποτύχει → `createDenied` (fail closed). Νέο pure `CreateDeniedKind`/`classifyCreateDenied` + 4 tests· καμία αλλαγή σε `firestore.rules`/UI. Λεπτομέρειες: `oldsessions/75-aud006f-race-reread.md`.
 > **AUD-006-R2 ✅ FIXED (01/12/2026):** βρέθηκε στο device test μετά το deploy του 006c. Το `cleanup_firebase.ps1` έγραφε τον marker με `PATCH` **χωρίς `updateMask`** → πλήρης αντικατάσταση doc → `affectedKeys().hasOnly(15)` απορρίπτει → `PERMISSION_DENIED` και το root delete αποτύγχανε σιωπηλά. Το `sec005b_verify.ps1` (`Remove-Sec005bUser`) έκανε σκέτο root `DELETE` χωρίς marker. Διόρθωση: `updateMask.fieldPaths=deleted&deleted_at` και marker πριν το delete· επιβεβαιώθηκε σε production με 2 disposable χρήστες (marker OK → root 404 → auth deleted). **Η εφαρμογή δεν επηρεάστηκε** (`SetOptions(merge: true)` = updateMask).
 > **AUD-006-R3 ✅ FIXED (02/12/2026):** το `:listCollectionIds` είναι IAM-gated (με user token `403`), άρα το `Delete-DocumentTree` άφηνε τις υποσυλλογές. Το `cleanup_firebase.ps1` χρησιμοποιεί πλέον `firebase firestore:delete --recursive --force` (admin credentials) για όλο το `users/{uid}` tree. Επαλήθευση σε disposable χρήστη: root 404, `categories`/`accounts`/`transactions`/`settings` με 0 docs, Auth account 0. Το script είναι gitignored· καμία αλλαγή στην εφαρμογή.
