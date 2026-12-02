@@ -1458,7 +1458,6 @@ class _UserDetailsDialogState extends State<_UserDetailsDialog> {
     }
 
     final createdAt = asDate(_userData?['created_at']);
-    final lastSync = asDate(_userData?['last_sync_at']);
 
     return Container(
       padding: const EdgeInsets.all(16.0),
@@ -1495,11 +1494,6 @@ class _UserDetailsDialogState extends State<_UserDetailsDialog> {
             _buildInfoRow(
               'Δημιουργία',
               '${createdAt.day}/${createdAt.month}/${createdAt.year}',
-            ),
-          if (lastSync != null)
-            _buildInfoRow(
-              'Τελευταίος συγχρονισμός',
-              '${lastSync.day}/${lastSync.month}/${lastSync.year}',
             ),
           _buildInfoRow(
             'Δεδομένα',

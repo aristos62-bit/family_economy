@@ -284,7 +284,7 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
 
       final uuids = allGroupBudgets.map((e) => e.uuid).toList();
 
-      debugPrint(
+      DebugConfig.print(
         '[DELETE] Διαγραφή ${uuids.length} budgets (category + subcategory)',
       );
 
@@ -531,15 +531,15 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
       }).toList();
 
       // DEBUG - ΑΦΑΙΡΕΣΕ ΜΕΤΑ
-      debugPrint('[MOVE] groupBudgets (visible): ${groupBudgets.length}');
+      DebugConfig.print('[MOVE] groupBudgets (visible): ${groupBudgets.length}');
       for (final b in groupBudgets) {
-        debugPrint(
+        DebugConfig.print(
           '  [visible] uuid=${b.budgetUuid} cat=${b.categoryName} sub=${b.subcategoryId} amount=${b.amount}',
         );
       }
-      debugPrint('[MOVE] allGroupBudgets (queried): ${allGroupBudgets.length}');
+      DebugConfig.print('[MOVE] allGroupBudgets (queried): ${allGroupBudgets.length}');
       for (final b in allGroupBudgets) {
-        debugPrint(
+        DebugConfig.print(
           '  [all] uuid=${b.uuid} type=${b.budgetType} cat=${b.categoryId} sub=${b.subcategoryId} amount=${b.amount}',
         );
       }

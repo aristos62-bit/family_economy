@@ -110,12 +110,12 @@ class _ViewOptionPageState extends State<ViewOptionPage> {
       if (session != null) {
         _userId = session.userId;
         _preferencesLoaded = true;
-        debugPrint('📊 VIEW_OPTION: Got userId = $_userId');
+        DebugConfig.print('📊 VIEW_OPTION: Got userId = $_userId');
 
         // Asynchronous load
         _loadPreferences();
       } else {
-        debugPrint('⚠️ VIEW_OPTION: SessionScope not available yet');
+        DebugConfig.print('⚠️ VIEW_OPTION: SessionScope not available yet');
       }
     }
   }

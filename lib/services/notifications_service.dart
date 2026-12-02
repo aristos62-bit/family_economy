@@ -201,6 +201,7 @@ class NotificationsService {
         channelDescription: 'Υπενθυμίσεις που δημιουργήσατε',
         importance: Importance.high,
         priority: Priority.high,
+        visibility: NotificationVisibility.private,
         enableVibration: true,
         playSound: true,
       );
@@ -351,6 +352,7 @@ class NotificationsService {
         channelDescription: 'Υπενθυμίσεις που δημιουργήσατε',
         importance: Importance.high,
         priority: Priority.high,
+        visibility: NotificationVisibility.private,
       );
 
       const iOSDetails = DarwinNotificationDetails(

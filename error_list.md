@@ -7,7 +7,7 @@
 
 ## Σειρά εκκρεμοτήτων (τι κάνουμε μετά)
 
-> **Ενεργή σειρά (02/12/2026):** τα ευρήματα του εξωτερικού security audit — βλ. **«Security Audit 01/12/2026»** παρακάτω. Επόμενο στη σειρά: **AUD-014** (SEC-014) — πρώτο ανοιχτό Medium· τα **AUD-006-R3/R4** (Low) μένουν εκτός σειράς audit.
+> **Ενεργή σειρά (02/12/2026):** τα ευρήματα του εξωτερικού security audit — βλ. **«Security Audit 01/12/2026»** παρακάτω. Επόμενο στη σειρά: **AUD-014** (SEC-014) — πρώτο ανοιχτό Medium· το **AUD-006-R4** (Low) μένει εκτός σειράς audit.
 
 > **Αποσύρθηκε (01/12/2026):** **SEC-008** (allow-list εγγραφής) — η αναμονή του ως εκκρεμότητα δεν κρίθηκε αποδεκτή· βγήκε από τη σειρά ενεργειών. Το **SEC-007** (validation πεδίων) ολοκληρώθηκε 29/11/2026.
 
@@ -15,7 +15,7 @@
 
 > **Πηγή:** `family_economy_audits/SECURITY_AUDIT.md` (V1, 01/12/2026, read-only).
 > **Σύνολο:** 33 ευρήματα — 0 Critical · 3 High · 8 Medium · 14 Low · 8 Info.
-> **Κατάσταση:** **27 ανοιχτά** (25 από τα 33 του audit + **AUD-006-R3/R4**) · **1 future** (AUD-010/SEC-010) · **6 διορθωμένα** από τα 33 (+AUD-006-R2) · **1 αποδεκτός** κίνδυνος.
+> **Κατάσταση:** **22 ανοιχτά** (21 από τα 33 του audit + **AUD-006-R4**) · **1 future** (AUD-010/SEC-010) · **10 διορθωμένα** από τα 33 (+AUD-006-R1/R2/R3) · **1 αποδεκτός** κίνδυνος.
 > **IDs:** `AUD-###` = 1:1 με το `SEC-###` του audit· δεν συγκρούονται με τα υπάρχοντα `SEC-005…SEC-010`/`E###`.
 > **Σειρά:** κατά σοβαρότητα (High → Medium → Low → Info), ένα βήμα τη φορά.
 
@@ -29,7 +29,7 @@
 | AUD-006 | SEC-006 | Firestore rules χωρίς validation πεδίων/ορίων (residual) | 🟡 Medium | ✅ FIXED (006a–006e) | 2026-12-02 |
 | AUD-006-R1 | — | Πρώτη σύνδεση 2 συσκευών ταυτόχρονα: η 2η γράφει διαφορετικό `created_at` → `createDenied` + αποσύνδεση με λάθος μήνυμα | 🔵 Low | ✅ FIXED (006f) | 2026-12-02 |
 | AUD-006-R2 | — | Test scripts γράφουν root marker χωρίς `updateMask` / κάνουν σκέτο root delete → `PERMISSION_DENIED` μετά το 006c | 🔵 Low | ✅ FIXED | 2026-12-01 |
-| AUD-006-R3 | — | `Delete-DocumentTree` δεν σβήνει υποσυλλογές: `:listCollectionIds` = 403 με user token (IAM-gated) → ορφανά δεδομένα σε test users | 🔵 Low | ⏳ OPEN | 2026-12-01 |
+| AUD-006-R3 | — | `Delete-DocumentTree` δεν σβήνει υποσυλλογές: `:listCollectionIds` = 403 με user token (IAM-gated) → ορφανά δεδομένα σε test users | 🔵 Low | ✅ FIXED | 2026-12-02 |
 | AUD-006-R4 | — | Ταυτόχρονο onboarding 2 συσκευών: το 2ο `set()` σε ήδη δημιουργημένο deterministic category/subcategory γίνεται update με `created_at` → `PERMISSION_DENIED` (δεν μπλοκάρει την είσοδο) | 🔵 Low | ⏳ OPEN | 2026-12-02 |
 | AUD-007 | SEC-007 | Ανοιχτή εγγραφή χρηστών χωρίς App Check/allow-list | 🟠 High | 🚫 ACCEPTED (29/11) | 2026-12-01 |
 | AUD-008 | SEC-008 | Βιομετρικό μόνο στην εκκίνηση, όχι στην επιστροφή | 🟡 Medium | ✅ FIXED (E109) | 2026-11-30 |
@@ -39,11 +39,11 @@
 | AUD-012 | SEC-012 | Ελάχιστο μήκος κωδικού 6 χωρίς έλεγχο ισχύος | 🔵 Low | ⏳ OPEN | 2026-12-01 |
 | AUD-013 | SEC-013 | Καμία αντίδραση σε αλλαγή auth state μετά την εκκίνηση | ⚪ Info | ⏳ OPEN | 2026-12-01 |
 | AUD-014 | SEC-014 | Firestore cache με όλα τα οικονομικά χωρίς κρυπτογράφηση | 🟡 Medium | ⏳ OPEN | 2026-12-01 |
-| AUD-015 | SEC-015 | Android backup ενεργό χωρίς εξαιρέσεις | 🟡 Medium | ⏳ OPEN | 2026-12-01 |
+| AUD-015 | SEC-015 | Android backup ενεργό χωρίς εξαιρέσεις | 🟡 Medium | ✅ FIXED | 2026-12-02 |
 | AUD-016 | SEC-016 | Καμία εκκαθάριση cache/prefs σε αποσύνδεση ή διαγραφή | 🟡 Medium | ⏳ OPEN | 2026-12-01 |
 | AUD-017 | SEC-017 | Καμία προστασία screenshot/task switcher | 🔵 Low | ⏳ OPEN | 2026-12-01 |
-| AUD-018 | SEC-018 | `debugPrint` εκτός `DebugConfig` με ποσά/IDs/userId | 🔵 Low | ⏳ OPEN | 2026-12-01 |
-| AUD-019 | SEC-019 | Ειδοποιήσεις με ποσά χωρίς πολιτική οθόνης κλειδώματος | 🔵 Low | ⏳ OPEN | 2026-12-01 |
+| AUD-018 | SEC-018 | `debugPrint` εκτός `DebugConfig` με ποσά/IDs/userId | 🔵 Low | ✅ FIXED | 2026-12-02 |
+| AUD-019 | SEC-019 | Ειδοποιήσεις με ποσά χωρίς πολιτική οθόνης κλειδώματος | 🔵 Low | ✅ FIXED | 2026-12-02 |
 | AUD-020 | SEC-020 | Εξαγωγές PDF/Excel μη κρυπτογραφημένες χωρίς προειδοποίηση | ⚪ Info | ⏳ OPEN | 2026-12-01 |
 | AUD-021 | SEC-021 | Ψευδής «Η κίνηση αποθηκεύτηκε» πριν την επιβεβαίωση | 🟡 Medium | ⏳ OPEN | 2026-12-01 |
 | AUD-022 | SEC-022 | Μη ατομική εκτέλεση προγραμματισμένων κινήσεων | 🟡 Medium | ⏳ OPEN | 2026-12-01 |
@@ -53,7 +53,7 @@
 | AUD-026 | SEC-026 | Χωρίς minify/shrink/obfuscation στο release | 🔵 Low | ⏳ OPEN | 2026-12-01 |
 | AUD-027 | SEC-027 | Placeholder `applicationId` `com.example.*` | ⚪ Info | ⏳ OPEN | 2026-12-01 |
 | AUD-028 | SEC-028 | Ανυπόγραφος Windows installer/EXE | 🔵 Low | ⏳ OPEN | 2026-12-01 |
-| AUD-029 | SEC-029 | Bundled VC_redist χωρίς έλεγχο ακεραιότητας, εκτός `.gitignore` | 🔵 Low | ⏳ OPEN | 2026-12-01 |
+| AUD-029 | SEC-029 | Bundled VC_redist χωρίς έλεγχο ακεραιότητας, εκτός `.gitignore` | 🔵 Low | ✅ FIXED | 2026-12-02 |
 | AUD-030 | SEC-030 | Καμία πολιτική απορρήτου/ενημέρωση συγκατάθεσης | ⚪ Info | ⏳ OPEN | 2026-12-01 |
 | AUD-031 | SEC-031 | Αλλαγή νομίσματος χωρίς μετατροπή/προειδοποίηση | 🔵 Low | ⏳ OPEN | 2026-12-01 |
 | AUD-032 | SEC-032 | Admin script με service account πλήρους πρόσβασης | ⚪ Info | ⏳ OPEN | 2026-12-01 |
@@ -63,8 +63,13 @@
 > **AUD-004 ✅ FIXED (01/12/2026):** `.env`/`.env.*` στο `.gitignore` (ίδια αλλαγή με το AUD-002).
 > **AUD-006-R1 ✅ FIXED (02/12/2026, 006f):** το `ensureUserDocument` σε `permission-denied` κατά τη δημιουργία ξαναδιαβάζει το doc από τον server (8s). Αν υπάρχει → `exists`/`deletionPending` με τα δεδομένα της επανάγνωσης· αν λείπει ή η επανάγνωση αποτύχει → `createDenied` (fail closed). Νέο pure `CreateDeniedKind`/`classifyCreateDenied` + 4 tests· καμία αλλαγή σε `firestore.rules`/UI. Λεπτομέρειες: `oldsessions/75-aud006f-race-reread.md`.
 > **AUD-006-R2 ✅ FIXED (01/12/2026):** βρέθηκε στο device test μετά το deploy του 006c. Το `cleanup_firebase.ps1` έγραφε τον marker με `PATCH` **χωρίς `updateMask`** → πλήρης αντικατάσταση doc → `affectedKeys().hasOnly(15)` απορρίπτει → `PERMISSION_DENIED` και το root delete αποτύγχανε σιωπηλά. Το `sec005b_verify.ps1` (`Remove-Sec005bUser`) έκανε σκέτο root `DELETE` χωρίς marker. Διόρθωση: `updateMask.fieldPaths=deleted&deleted_at` και marker πριν το delete· επιβεβαιώθηκε σε production με 2 disposable χρήστες (marker OK → root 404 → auth deleted). **Η εφαρμογή δεν επηρεάστηκε** (`SetOptions(merge: true)` = updateMask).
-> **AUD-006-R3 ⏳ OPEN (01/12/2026):** προϋπάρχον, βρέθηκε στην επαλήθευση του R2. Το `:listCollectionIds` είναι IAM-gated (με admin token επιστρέφει `accounts, budgets, categories, notifications, settings, tags, transactions`· με user token `403`), άρα το `Delete-DocumentTree` σβήνει μόνο το root doc και αφήνει τις υποσυλλογές. Μετά το `parentActive()` αυτές είναι προσβάσιμες μόνο από admin. Πιθανή διόρθωση: `firebase firestore:delete --recursive` ή admin token στο cleanup script.
+> **AUD-006-R3 ✅ FIXED (02/12/2026):** το `:listCollectionIds` είναι IAM-gated (με user token `403`), άρα το `Delete-DocumentTree` άφηνε τις υποσυλλογές. Το `cleanup_firebase.ps1` χρησιμοποιεί πλέον `firebase firestore:delete --recursive --force` (admin credentials) για όλο το `users/{uid}` tree. Επαλήθευση σε disposable χρήστη: root 404, `categories`/`accounts`/`transactions`/`settings` με 0 docs, Auth account 0. Το script είναι gitignored· καμία αλλαγή στην εφαρμογή.
 > **AUD-006-R4 ⏳ OPEN (02/12/2026):** βρέθηκε στο device test του 006f με δύο συσκευές. Και οι δύο τρέχουν onboarding ταυτόχρονα· η 2η διαβάζει κενό state, γράφει τα ίδια deterministic categories/subcategories με `set()` (χωρίς merge) και όταν το doc υπάρχει πλέον, το write γίνεται update με `created_at` → `PERMISSION_DENIED` (`categories/cat-expense-3`, `subcategories/sub-12`). Η είσοδος συνεχίζει και τα δεδομένα είναι πλήρη (14/95, χωρίς διπλά)· το σφάλμα μένει μόνο στο logcat. Πιθανή διόρθωση: `created_at` μόνο σε create ή merge/update χωρίς immutable πεδία. Δεν διορθώθηκε στο 006f (εκτός scope).
+> **AUD-015 ✅ FIXED (02/12/2026):** `android:allowBackup="false"` + `android:dataExtractionRules="@xml/data_extraction_rules"`· νέο `android/app/src/main/res/xml/data_extraction_rules.xml` που εξαιρεί όλα τα domains από cloud backup και device-to-device transfer (API 31+). Επιβεβαιώθηκε στο παραγόμενο APK με `aapt2` (`allowBackup=false`, rules resource δεσμευμένο).
+> **AUD-018 ✅ FIXED (02/12/2026):** 10 `debugPrint` → `DebugConfig.print` (`view_option_page.dart` 2, `budgets_provider.dart` 3, `budget_page.dart` 5)· μένουν μόνο τα 2 εσωτερικά του `DebugConfig`. Με `_debug = false` σταματούν τα logs με ποσά/IDs/userId.
+> **AUD-019 ✅ FIXED (02/12/2026):** `visibility: NotificationVisibility.private` και στις 2 `AndroidNotificationDetails` (`notifications_service.dart`) → τα ποσά κρύβονται στην οθόνη κλειδώματος.
+> **AUD-029 ✅ FIXED (02/12/2026):** νέο STEP 4.5 στο `build_and_setup_final.bat` ελέγχει SHA-256 του `Dependencies/VC_redist.x64.exe` πριν τον installer και σταματά το build σε mismatch. Το binary μένει tracked επειδή το απαιτεί ο installer· hash επιβεβαιωμένο τοπικά.
+> **P3 ✅ FIXED (02/12/2026):** αφαιρέθηκε η γραμμή «Τελευταίος συγχρονισμός» από τις «Πληροφορίες Λογαριασμού» (`options_page.dart`) μαζί με τη μεταβλητή `lastSync`· το `last_sync_at` δεν ενημερωνόταν ποτέ. Επιβεβαιώθηκε σε device test POCO X3.
 > **AUD-006d ✅ DEPLOYED + DEVICE TEST (01/12/2026):** Tier B validation/allow-list στις 6 live συλλογές (tags, notifications, settings/oil_tank, oil_purchases, categories, subcategories) + transfer exception στο `created_at` + `dimensions_by_type` + αφαίρεση wildcard `categories/{id}/{allSubcollections=**}`. Compatibility audit: όλες οι εκδόσεις app από το initial commit γράφουν ίδια payloads → deploy χωρίς migration. Emulator **114/114**· deployed στο `family-economy-d1b4d`· device test POCO X3 ✅ (create/update/delete σε tags, categories, subcategories, notifications, oil_tank persistence, oil_purchases, transfer) με **0 `PERMISSION_DENIED`**. Rollback: `backups/2026-12-01-aud006d/` + deploy. Λεπτομέρειες: `oldsessions/71-aud006d.md`.
 > **AUD-006e ✅ FIXED (02/12/2026, χωρίς version bump):** τα audit timestamps γράφονται πλέον με `FieldValue.serverTimestamp()` σε root/onboarding/biometric/accounts/transactions/scheduled/tags/notifications/categories/subcategories· τα budgets στέλνουν `created_at` μόνο σε νέα docs (`toMap(forCreate:)` + `createUuids`) και το oil χρησιμοποιεί `Timestamp` για `created_at`/`updated_at` (το `TankSettings.toMap` απέκτησε `updated_at`). Οι domain ημερομηνίες (`date`, `purchase_date`, `scheduled_for_date`, `archived_at`, markers υπενθυμίσεων) μένουν client. **Καμία αλλαγή σε `firestore.rules`/`pubspec.yaml`.** `flutter analyze` 0/0/0, `flutter test` **464/464** (3 νέα assertions στο `budget_model_test.dart`). Λεπτομέρειες: `oldsessions/72-aud006e-server-timestamps.md`.
 
@@ -72,7 +77,7 @@
 
 | Ημερομηνία | Περιοχή | Εύρημα | Επίπτωση | Πρόταση διόρθωσης | Προτεραιότητα | Κατάσταση |
 |---|---|---|---|---|---|---|
-| 2026-12-02 | Root user doc | Το «Τελευταίος συγχρονισμός» (`options_page.dart:1461`) δείχνει την ημερομηνία δημιουργίας· το `last_sync_at` γράφεται μόνο στο `auth_service.dart:229` και δεν ενημερώνεται ποτέ | Παραπλανητική πληροφορία στον χρήστη | Ενημέρωση `last_sync_at` σε κάθε επιτυχημένο sync ή αλλαγή ετικέτας | P3 | ⏳ OPEN |
+| 2026-12-02 | Root user doc | Το «Τελευταίος συγχρονισμός» (`options_page.dart:1461`) δείχνει την ημερομηνία δημιουργίας· το `last_sync_at` γράφεται μόνο στο `auth_service.dart:229` και δεν ενημερώνεται ποτέ | Παραπλανητική πληροφορία στον χρήστη | Ενημέρωση `last_sync_at` σε κάθε επιτυχημένο sync ή αλλαγή ετικέτας | P3 | ✅ FIXED 2026-12-02 |
 | 2026-12-02 | Oil — αγορά καυσίμου | Το `purchase_card.dart:127` ξαναχτίζει το `TankSettings` χωρίς `dimensionsByType` (default `{}`) και το `save()` με merge γράφει κενό `dimensions_by_type` | Κάθε αγορά καυσίμου σβήνει τις αποθηκευμένες διαστάσεις των άλλων τύπων δεξαμενής (σιωπηλή απώλεια δεδομένων· βρέθηκε στο device test του 006e) | `dimensionsByType: widget.settings.dimensionsByType` στον constructor του `updatedSettings` | P2 | ✅ FIXED 2026-12-02 |
 | 2026-12-02 | Docs — rules mirror | Το `docs/rules/firestore.rules.md:42` ανέφερε ακόμη `categories/{categoryId}/{allSubcollections=**}` ενώ οι κανόνες έχουν explicit `subcategories/{subcategoryId}` (κεφ. 71) | Παλιά τεκμηρίωση κανόνων ασφαλείας | Αντικατάσταση με explicit διαδρομές | P4 | ✅ FIXED 2026-12-02 |
 

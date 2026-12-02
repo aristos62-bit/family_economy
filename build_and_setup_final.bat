@@ -166,6 +166,21 @@ if exist "!FB_VH!" (
     echo  [WARN] version.h not found - could not verify Firebase C++ SDK
 )
 
+:: ---------------- STEP 4.5: VC_redist integrity (AUD-029) ----------------
+echo.
+echo --------------------------------------------------------
+echo  STEP 4.5/5  VC_redist integrity check
+echo --------------------------------------------------------
+set "VCREDIST=%PROJECT_DIR%Dependencies\VC_redist.x64.exe"
+set "VCREDIST_SHA256=8995548dfffcde7c49987029c764355612ba6850ee09a7b6f0fddc85bdc5c280"
+if not exist "!VCREDIST!" (
+    echo  [ERROR] Missing VC_redist: !VCREDIST!
+    goto failed
+)
+powershell -NoProfile -Command "$p='!VCREDIST!'; $h=(Get-FileHash -Algorithm SHA256 -LiteralPath $p).Hash.ToLower(); if ($h -ne '!VCREDIST_SHA256!') { Write-Host ('[ERROR] VC_redist SHA256 mismatch: ' + $h); exit 1 }"
+if errorlevel 1 goto failed
+echo  [OK] VC_redist SHA256 verified
+
 :: ---------------- STEP 5: Windows installer ----------------
 echo.
 echo --------------------------------------------------------

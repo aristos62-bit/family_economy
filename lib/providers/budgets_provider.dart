@@ -187,16 +187,16 @@ class BudgetsProvider extends ChangeNotifier {
 
         if (!hasParent) {
           orphanedUuids.add(sub.uuid);
-          debugPrint('[BudgetsProvider] Ορφανό subcategory budget: ${sub.uuid} cat=${sub.categoryId}');
+          DebugConfig.print('[BudgetsProvider] Ορφανό subcategory budget: ${sub.uuid} cat=${sub.categoryId}');
         }
       }
 
       if (orphanedUuids.isNotEmpty) {
-        debugPrint('[BudgetsProvider] Καθαρισμός ${orphanedUuids.length} ορφανών subcategory budgets');
+        DebugConfig.print('[BudgetsProvider] Καθαρισμός ${orphanedUuids.length} ορφανών subcategory budgets');
         await deleteBudgetBatch(orphanedUuids);
       }
     } catch (e) {
-      debugPrint('[BudgetsProvider] Σφάλμα cleanup ορφανών: $e');
+      DebugConfig.print('[BudgetsProvider] Σφάλμα cleanup ορφανών: $e');
     }
   }
 
