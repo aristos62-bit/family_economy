@@ -22,9 +22,9 @@
 | | |
 |---|---|
 | Έκδοση | **2.3.22+29** |
-| Τελευταίο κεφάλαιο | **76** — Πακέτο Α: 6 quick wins security (**✅**) |
+| Τελευταίο κεφάλαιο | **77** — AUD-011: επανέλεγχος (**✅ mitigated**) |
 | Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **468/468** · rules emulator ✅ **114/114** · rules deployed ✅ `family-economy-d1b4d` · apk debug ✅ · device test batch A ✅ (POCO X3: P3, login, 0 crashes) · device test AUD-006f ✅ (POCO X3 + Pixel 9) · device test AUD-006d ✅ · device tests E109 ✅ · P5 ✅ · E110 ✅ · βιομετρικά ✅ · SEC-002/AUD-004 ✅ · AUD-006e ✅ · P2 ✅ |
-| Επόμενη εκκρεμότητα | **AUD-014** (SEC-014) ⏳ Medium — πρώτο στη σειρά audit · υπόλοιπα 21 audit findings + **AUD-006-R4** (Low) στο `error_list.md` · P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Επόμενη εκκρεμότητα | **AUD-014** (SEC-014) ⏳ Medium — πρώτο στη σειρά audit · υπόλοιπα 20 audit findings + **AUD-006-R4** (Low) στο `error_list.md` · P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
@@ -106,14 +106,15 @@
 | 74 | 2026-12-02 | 64 | [Έλεγχος συνέπειας τεκμηρίωσης](oldsessions/74-docs-consistency-audit.md) | Docs-only: ευθυγράμμιση 4 docs με κώδικα/rules/tests· 124 Dart αρχεία, 73→74 κεφάλαια, 3181→4451 γραμμές· §7.1 explicit categories/subcategories, §8.9/L12 μία διαδρομή spent, §3.2 +9 αρχεία, line refs `main.dart`/`app_start.dart`, docs/rules explicit subcategories· καμία αλλαγή κώδικα |
 | 75 | 2026-12-02 | 65 | [AUD-006-R1/006f: race πρώτης σύνδεσης](oldsessions/75-aud006f-race-reread.md) | `permission-denied` στο create → επανάγνωση `Source.server` 8s· `CreateDeniedKind` (race/denied/unverified) + κοινό mapping helper· race → `exists`/`deletionPending`, αλλιώς `createDenied` (fail closed)· analyze 0/0/0, **468/468** (+4)· device test POCO X3 + Pixel 9: ταυτόχρονη πρώτη σύνδεση 2 συσκευών ✅ (14/95 χωρίς διπλά), offline cache ✅· νέο **AUD-006-R4** (onboarding race, Low)· χωρίς version bump |
 | 76 | 2026-12-02 | 66 | [Πακέτο Α: 6 quick wins security](oldsessions/76-batch-a-quick-wins.md) | AUD-018 (10 `debugPrint` → `DebugConfig.print`), AUD-019 (`NotificationVisibility.private`), AUD-015 (`allowBackup=false` + data extraction rules), P3 (αφαίρεση «Τελευταίος συγχρονισμός»), AUD-006-R3 (recursive delete με Firebase CLI), AUD-029 (SHA-256 VC_redist πριν τον installer)· analyze 0/0/0, **468/468**, apk debug ✅, manifest ✅· device test POCO X3 ✅ (P3, login, 0 crashes)· cleanup χρήστη D ✅ (root 404, 0 docs, 0 auth)· χωρίς version bump |
+| 77 | 2026-12-02 | 66 | [AUD-011: επανέλεγχος — mitigated](oldsessions/77-aud011-mitigated.md) | Ο χρήστης πήρε «Λάθος email ή κωδικός» με λάθος email· επανέλεγχος: `INVALID_LOGIN_CREDENTIALS` για άγνωστο email, reset `200 OK`, `enableImprovedEmailPrivacy: true`· το AUD-011 δεν αναπαράγεται σε login/επαναφορά → ✅ **MITIGATED** (όχι FIXED, είναι ρύθμιση Firebase)· dead code `user-not-found`/`wrong-password` ως defense-in-depth· signup vector εκτός scope· καμία αλλαγή κώδικα |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **76** (01–76) |
+| Κεφάλαια στον φάκελο | **77** (01–77) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **4595** |
+| Σύνολο γραμμών κεφαλαίων | **4631** |
 
 > Στο τέλος κάθε session: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 
