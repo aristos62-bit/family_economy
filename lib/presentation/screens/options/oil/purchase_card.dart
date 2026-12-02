@@ -137,6 +137,7 @@ class _PurchaseCardState extends State<PurchaseCard> {
         litersAtLastPurchase: cappedTotal,
         lastPurchaseDate: _selectedDate,
         lastUsageEndDate: widget.settings.lastUsageEndDate,
+        dimensionsByType: widget.settings.dimensionsByType,
       );
 
       await updatedSettings.save(userId);
