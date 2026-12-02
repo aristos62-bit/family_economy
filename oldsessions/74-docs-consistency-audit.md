@@ -31,6 +31,7 @@
   - §8.9: **μία** διαδρομή spent (E101).
   - §11: L4 μερική validation· αφαίρεση L12 (3 διαδρομές spent).
   - §5.12/§6.2: `dimensions_by_type` στο `settings/oil_tank`.
+- `docs/rules/firestore.rules.md`: explicit `subcategories/{subcategoryId}` αντί recursive wildcard (μετά από έγκριση χρήστη).
 
 ## Επιβεβαιώσεις χωρίς αλλαγή
 
@@ -41,7 +42,7 @@
 
 ## Εκκρεμότητα
 
-- `docs/rules/firestore.rules.md:42` αναφέρει ακόμη `{allSubcollections=**}` — εκτός των τεσσάρων docs· χρειάζεται έγκριση για διόρθωση.
+- Καμία.
 
 ## Έλεγχοι
 

@@ -39,7 +39,7 @@ function isSignedIn() {
 | `users/{uid}/tags/{tagId}` | ίδιο |
 | `users/{uid}/accounts/{accountId}` | ίδιο |
 | `users/{uid}/categories/{categoryId}` | ίδιο |
-| `users/{uid}/categories/{categoryId}/{allSubcollections=**}` | ίδιο (recursive wildcard → subcategories) |
+| `users/{uid}/categories/{categoryId}/subcategories/{subcategoryId}` | ίδιο (explicit match) |
 | `users/{uid}/transactions/{transactionId}` | ίδιο |
 | `users/{uid}/budgets/{budgetId}` | ίδιο |
 | `users/{uid}/notifications/{notificationId}` | ίδιο |

@@ -72,7 +72,7 @@
 |---|---|---|---|---|---|---|
 | 2026-12-02 | Root user doc | Το «Τελευταίος συγχρονισμός» (`options_page.dart:1461`) δείχνει την ημερομηνία δημιουργίας· το `last_sync_at` γράφεται μόνο στο `auth_service.dart:229` και δεν ενημερώνεται ποτέ | Παραπλανητική πληροφορία στον χρήστη | Ενημέρωση `last_sync_at` σε κάθε επιτυχημένο sync ή αλλαγή ετικέτας | P3 | ⏳ OPEN |
 | 2026-12-02 | Oil — αγορά καυσίμου | Το `purchase_card.dart:127` ξαναχτίζει το `TankSettings` χωρίς `dimensionsByType` (default `{}`) και το `save()` με merge γράφει κενό `dimensions_by_type` | Κάθε αγορά καυσίμου σβήνει τις αποθηκευμένες διαστάσεις των άλλων τύπων δεξαμενής (σιωπηλή απώλεια δεδομένων· βρέθηκε στο device test του 006e) | `dimensionsByType: widget.settings.dimensionsByType` στον constructor του `updatedSettings` | P2 | ✅ FIXED 2026-12-02 |
-| 2026-12-02 | Docs — rules mirror | Το `docs/rules/firestore.rules.md:42` αναφέρει ακόμη `categories/{categoryId}/{allSubcollections=**}` ενώ οι κανόνες έχουν explicit `subcategories/{subcategoryId}` (κεφ. 71) | Παλιά τεκμηρίωση κανόνων ασφαλείας | Αντικατάσταση με explicit διαδρομές | P4 | ⏳ OPEN |
+| 2026-12-02 | Docs — rules mirror | Το `docs/rules/firestore.rules.md:42` ανέφερε ακόμη `categories/{categoryId}/{allSubcollections=**}` ενώ οι κανόνες έχουν explicit `subcategories/{subcategoryId}` (κεφ. 71) | Παλιά τεκμηρίωση κανόνων ασφαλείας | Αντικατάσταση με explicit διαδρομές | P4 | ✅ FIXED 2026-12-02 |
 
 ## Μελλοντικά Features
 
