@@ -41,7 +41,7 @@ https://github.com/aristos62-bit/family_economy
 | Firestore schema & indexes | `DESIGN.md` §6 |
 | Κανόνες ασφάλειας & όρια | `DESIGN.md` §7 |
 | Patterns & συμβάσεις | `DESIGN.md` §8 |
-| Tests, quality gates & device tests | `oldsessions/` (κεφάλαια) + `error_list.md` |
+| Tests, quality gates & device tests | `oldsessions/` (κεφάλαια) |
 | Tooling & repo hygiene | `DESIGN.md` §10 |
 | Γνωστοί τεχνικοί περιορισμοί | `DESIGN.md` §11 |
 | Χάρτης τεκμηρίωσης | `DESIGN.md` §12 |
