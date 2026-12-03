@@ -57,7 +57,7 @@ Firestore, χωρίς να χαθεί το offline-first σε Android/Windows.
 
 ## Device test
 
-Device test: POCO X3 ⏳ (build 2.3.23+30)
+Device test: POCO X3 ✅ (build 2.3.23+30)
 
 ## Ανοιχτά
 
