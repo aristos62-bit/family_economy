@@ -277,6 +277,7 @@ lib/
       connectivity_service.dart                # Online/offline, 2s debounce
       database_cleanup_service.dart            # Καθαρισμός παλιών / soft-deleted (chunked, E34)
       deletion_guard_service.dart              # SEC-006a: server-confirmed listener στο root doc → lock/αποσύνδεση
+      session_cleanup_service.dart             # AUD-016: deferred cache wipe + per-uid prefs σε logout/deletion (best-effort)
       session_lock_service.dart                # E109: κλείδωμα σε resume με AppLockPolicy
       account_deletion_service.dart            # Πλήρης διαγραφή δεδομένων λογαριασμού: marker → cascade → root → Auth (SEC-005/SEC-005b)
       account_restore_service.dart             # I/O επαναφοράς διαγραμμένου λογαριασμού (E19/E14/E29-E31)
@@ -295,6 +296,7 @@ lib/
       account_totals.dart                      # Ένα σημείο αλήθειας για το συνολικό υπόλοιπο (E26, εξαιρέσεις E27)
       database_cleanup_policy.dart             # Κανόνας καθαρισμού: ηλικία, soft-deleted, chunks, μηνύματα (E34, καθαρό Dart)
       deletion_guard_policy.dart               # SEC-006a: server-confirmed snapshot → lock/ignore (καθαρό Dart)
+      session_cleanup_policy.dart              # AUD-016: pending record, startup action, per-uid keys, no downgrade (καθαρό Dart)
       account_deletion_policy.dart             # Κανόνας πλήρους διαγραφής: σειρά 12 συλλογών, chunks, μηνύματα (SEC-005, καθαρό Dart)
       app_info.dart                            # έκδοση από package_info_plus (footer Επιλογών)
       app_lock_policy.dart                     # E109: κανόνας κλειδώματος σε resume, grace 5s (καθαρό Dart)
@@ -388,12 +390,13 @@ lib/
 | 4 | `NotificationsService().initialize(requestPermissions: false)` με **όριο 6s**· best-effort· η άδεια ζητείται μετά το πρώτο frame (`SplashScreen`) | 82–92 |
 | 5 | `ConnectivityService()` — δημιουργείται **μία φορά** (`??=`), μέσα στη guarded ροή· σφάλμα διαδίδεται | 94–95 |
 | 6 | `_bootstrap(...)` → `Firebase.initializeApp(options)` (`isRetry` → skip αν `Firebase.apps` δεν είναι κενό) | 125–142 |
-| 7 | `FirebaseAuth.authStateChanges().first` με **timeout 2s** → persisted user | 148–157 |
-| 8 | `Settings` από `FirestoreCachePolicy`: persistence ανά πλατφόρμα (Web off, Android/Windows on), cache 100 MB — **best-effort** (L18) | 203–223 |
-| 9 | Web: one-time `clearPersistence` παλιάς IndexedDB (`firestore_legacy_web_cache_cleared_v1`, timeout 5s) — **best-effort** | 128–165 · 225–227 |
-| 10 | `FirebaseFirestore.setLoggingEnabled(DebugConfig.isDebug)` | 229–230 |
-| 11 | `runApp(MultiProvider(ThemeProvider, ConnectivityService) → MyApp)` (το `MyApp` είναι πλέον `StatelessWidget` — E15) | 251–263 |
-| 12 | Σε αποτυχία (connectivity/Firebase) → `ErrorApp`· το «Δοκιμή ξανά» καλεί ξανά το `_startApplication` (ίδια instances, κανένα διπλό listener) | 35–40 · 103–114 |
+| 7 | `FirebaseAuth.authStateChanges().first` με **timeout 2s** → persisted user· `authConfirmed=true` μόνο με πρώτο event (AUD-016) | 190–206 |
+| 8 | `Settings` από `FirestoreCachePolicy`: persistence ανά πλατφόρμα (Web off, Android/Windows on), cache 100 MB — **best-effort** (L18) | 208–228 |
+| 9 | AUD-016: `SessionCleanupService.runStartupCleanup(authConfirmed)` — εκκρεμές logout/deletion· cache wipe με timeout 5s (Web no-op)· per-uid prefs μόνο σε deletion· best-effort | 230–235 |
+| 10 | Web: one-time `clearPersistence` παλιάς IndexedDB (`firestore_legacy_web_cache_cleared_v1`, timeout 5s) — **best-effort** | 128–165 · 236–238 |
+| 11 | `FirebaseFirestore.setLoggingEnabled(DebugConfig.isDebug)` | 240–241 |
+| 12 | `runApp(MultiProvider(ThemeProvider, ConnectivityService) → MyApp)` (το `MyApp` είναι πλέον `StatelessWidget` — E15) | 262–264 |
+| 13 | Σε αποτυχία (connectivity/Firebase) → `ErrorApp`· το «Δοκιμή ξανά» καλεί ξανά το `_startApplication` (ίδια instances, κανένα διπλό listener) | 35–40 · 103–114 |
 
 ### 4.2 `SplashScreen`
 
@@ -555,6 +558,9 @@ lib/
 | `{grafN}_period_{uid}` | Επιλεγμένη περίοδος ανά γράφημα |
 | `crypto_watched_ids` | Παρακολούθηση crypto (unit converter) |
 | `firestore_legacy_web_cache_cleared_v1` | One-time cleanup παλιάς Web cache (AUD-014· μόνο Web) |
+| `session_cleanup_pending_v1` | AUD-016: μία JSON εγγραφή (`v`, `mode`=logout/deletion, `uid`) για την εκκαθάριση της επόμενης ψυχρής εκκίνησης |
+
+> **AUD-016:** τα per-uid κλειδιά (`chart_order_{uid}`, `chart_visibility_{uid}`, `{grafN}_period_{uid}`, `excluded_accounts_{uid}`) διαγράφονται **μόνο** στη διαγραφή λογαριασμού· στην αποσύνδεση διατηρούνται (απόφαση 1Β). Τα `theme_mode`, `crypto_watched_ids` και `firestore_legacy_web_cache_cleared_v1` δεν διαγράφονται ποτέ (2Β). Νέα per-uid κλειδιά πρέπει να προστίθενται στο `SessionCleanupPolicy`.
 
 > **Από `2.3.17+24` (E87/E88):** η ανάγνωση των `chart_order_{uid}`, `chart_visibility_{uid}` και `{grafN}_period_{uid}` γίνεται **μόνο** μέσω `ChartLayoutPrefs` (`presentation/screens/charts/chart_layout_prefs.dart`): ζευγάρωμα `(id, visible)` πριν από κάθε μετακίνηση, αφαίρεση άγνωστων/διπλών ids, migration `graf_7` πριν από `graf_6`, περίοδοι μέσω `PeriodPrefs`. Όριο **500 ms** στην εκκίνηση και **2 s** στον editor/refresh· μοναδικός writer παραμένει το `ViewOptionPage`.
 
@@ -865,6 +871,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 - Μετά τη διαγραφή, ο server αρνείται **νέα** docs σε υποσυλλογές (SEC-006b) και **updates** στο `settings` (E107)· τα υπόλοιπα υπάρχοντα μπορούν να διαβαστούν/ενημερωθούν/διαγραφούν μόνο όσο το root doc υπάρχει (μετά το root delete το Firestore επιστρέφει not-found).
 - Το `exchange_rates` είναι **δημόσια αναγνώσιμο** και μη εγγράψιμο από clients.
 - Το τοπικό cache του Firestore: Android/Windows persistent με όριο **100 MB**· Web **memory-only**. Android: FBE + app sandbox + `allowBackup=false`· Windows: at-rest μόνο με BitLocker/Device Encryption. Το `clearPersistence()` δεν είναι secure erase (AUD-014).
+- **AUD-016:** σε αποσύνδεση/διαγραφή γράφεται `session_cleanup_pending_v1`· το cache καθαρίζεται στην **επόμενη ψυχρή εκκίνηση**, πριν από την πρώτη ανάγνωση Firestore (το `clearPersistence()` δεν επιτρέπεται όσο το instance τρέχει). Στη διαγραφή διαγράφονται και τα per-uid prefs· στην αποσύνδεση διατηρούνται (1Β). Αν το auth state δεν επιβεβαιωθεί σε 2s, η εκκαθάριση αναβάλλεται.
 - Δεν υπάρχει διαδρομή διαχειριστή μέσα στην εφαρμογή (όλα μέσω client SDK).
 
 ## 8. Patterns & συμβάσεις
@@ -1054,7 +1061,7 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 | L36 | `ConnectivityService`: το `dispose()` (ακύρωση debounce timer + stream subscription, `connectivity_service.dart:111-116`) **δεν καλείται** πουθενά — ο provider χρησιμοποιεί `.value` (`main.dart:252–262`) και το `MyApp` είναι πλέον `StatelessWidget` (χωρίς `dispose`). Σκόπιμο singleton που ζει όσο η διεργασία· επίπτωση μόνο σε hot-restart, καμία στη λειτουργία | §4.1, §5.9 |
 | L37 | **Recents (E109):** το στιγμιότυπο της εφαρμογής στη λίστα «Πρόσφατων» του Android δείχνει το περιεχόμενο της τελευταίας οθόνης· δεν υπάρχει `FLAG_SECURE` (native αλλαγή, εκτός scope E109 — P4) | §8.7 |
 | L38 | **Offline + κενό cache (E109):** αν στο login το `ensureUserDocument` δεν επιστρέψει `data`, δεν γίνεται `SessionLockService.attach` → κανένα κλείδωμα σε resume μέχρι την επόμενη εκκίνηση (ίδια φιλοσοφία με E65· καταγράφεται, δεν μπλοκάρει την είσοδο) | §4.3, §8.7 |
-| L39 | **Windows at-rest (AUD-014):** το Firestore cache είναι unencrypted at rest· προστασία μόνο με BitLocker/Device Encryption | §7.3 |
+| L39 | **Windows at-rest (AUD-014, AUD-016):** το Firestore cache είναι unencrypted at rest· προστασία μόνο με BitLocker/Device Encryption. Το cache καθαρίζεται στην επόμενη ψυχρή εκκίνηση (deferred) και το `clearPersistence()` δεν είναι secure erase | §7.3 |
 
 ---
 

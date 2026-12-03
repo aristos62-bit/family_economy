@@ -12,6 +12,7 @@ import 'package:family_economy/core/theme/app_theme.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/firestore_cache_policy.dart';
+import 'package:family_economy/core/services/session_cleanup_service.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 
 // ✅ Offline support imports
@@ -188,14 +189,18 @@ Future<void> _bootstrap({
 
   // ✅ Αναμονή για φόρτωση auth state (για Windows/Desktop)
   // Στα Windows, το Firebase Auth χρειάζεται λίγο χρόνο να φορτώσει
-  // το persisted user state από το local storage
+  // το persisted user state από το local storage.
+  // AUD-016: μόνο με επιβεβαιωμένο πρώτο event επιτρέπεται cleanup.
+  var authConfirmed = false;
   try {
     await FirebaseAuth.instance.authStateChanges().first.timeout(
       const Duration(seconds: 2),
-      onTimeout: () => null,
     );
+    authConfirmed = true;
     DebugConfig.print('↑ Firebase Auth state initialized');
     DebugConfig.startup("Firebase Auth state ready");
+  } on TimeoutException {
+    DebugConfig.print('⚠️ Auth state initialization: timeout');
   } catch (e) {
     DebugConfig.print('⚠️ Auth state initialization: $e');
   }
@@ -221,6 +226,12 @@ Future<void> _bootstrap({
   } catch (e) {
     DebugConfig.print('⚠️ Firestore settings: $e');
   }
+
+  // AUD-016: εκκαθάριση τοπικών δεδομένων προηγούμενης συνεδρίας.
+  // Τρέχει μετά τα settings και πριν την πρώτη ανάγνωση Firestore.
+  await SessionCleanupService.instance.runStartupCleanup(
+    authConfirmed: authConfirmed,
+  );
 
   // AUD-014: one-time cleanup της παλιάς Web cache, μετά τα settings και
   // πριν την πρώτη ανάγνωση Firestore (app_start.dart).

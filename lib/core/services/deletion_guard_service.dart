@@ -14,9 +14,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import 'package:family_economy/core/utils/account_deletion_policy.dart';
+import 'package:family_economy/core/services/session_cleanup_service.dart';
 import 'package:family_economy/core/services/session_lock_service.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/deletion_guard_policy.dart';
+import 'package:family_economy/core/utils/session_cleanup_policy.dart';
 import 'package:family_economy/services/notifications_service.dart';
 
 /// SEC-006a: ο guard της δεύτερης συσκευής.
@@ -129,11 +131,18 @@ class DeletionGuardService {
 
   Future<void> _lock() async {
     if (_suspended || _locking) return;
-    if (FirebaseAuth.instance.currentUser == null) return;
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
 
     _locking = true;
+    final uid = user.uid;
+    final cleanup = SessionCleanupService.instance;
     DebugConfig.print('🔒 deletion guard: server confirmed deletion');
     _pendingMessage = AccountDeletionPolicy.remoteDeletionMessage;
+
+    // AUD-016: ο server επιβεβαίωσε διαγραφή — mode deletion, ώστε να
+    // καθαριστούν και οι per-uid προτιμήσεις.
+    await cleanup.markPending(SessionCleanupMode.deletion, uid);
 
     // Πρώτα κόβουμε τον listener, ώστε να μην ξανατρέξει το lock.
     await _cancelListener();
@@ -152,7 +161,14 @@ class DeletionGuardService {
     try {
       await FirebaseAuth.instance.signOut();
     } catch (e) {
-      DebugConfig.print('⚠️ deletion guard signOut failed: $e');
+      if (FirebaseAuth.instance.currentUser != null) {
+        await cleanup.cancelPending();
+        DebugConfig.print('⚠️ deletion guard signOut failed: $e');
+      }
+    }
+
+    if (FirebaseAuth.instance.currentUser == null) {
+      await _finishLockCleanup(cleanup, uid);
     }
 
     try {
@@ -160,5 +176,14 @@ class DeletionGuardService {
     } catch (e) {
       DebugConfig.print('⚠️ deletion guard navigation failed: $e');
     }
+  }
+
+  Future<void> _finishLockCleanup(
+    SessionCleanupService cleanup,
+    String uid,
+  ) async {
+    await cleanup.markPending(SessionCleanupMode.deletion, uid);
+    await cleanup.completeImmediateCleanup();
+    await cleanup.deleteUserPrefs(uid);
   }
 }

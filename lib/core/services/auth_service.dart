@@ -6,8 +6,10 @@ import 'package:family_economy/core/data/schema.dart';
 import 'package:family_economy/core/data/user_doc_policy.dart';
 import 'package:family_economy/core/errors/user_message_exception.dart';
 import 'package:family_economy/core/services/deletion_guard_service.dart';
+import 'package:family_economy/core/services/session_cleanup_service.dart';
 import 'package:family_economy/core/services/session_lock_service.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/session_cleanup_policy.dart';
 
 /// E64: αποτέλεσμα της εξασφάλισης του user document.
 class UserDocumentResult {
@@ -178,10 +180,7 @@ class AuthService {
         exists: false,
       );
     } on FirebaseException catch (e) {
-      final failure = UserDocPolicy.afterFailure(
-        timedOut: false,
-        code: e.code,
-      );
+      final failure = UserDocPolicy.afterFailure(timedOut: false, code: e.code);
       DebugConfig.print(
         '→ user doc: skip (${e.code}, '
         '${stopwatch.elapsedMilliseconds}ms)',
@@ -271,12 +270,42 @@ class AuthService {
     }
   }
 
-  /// Αποσύνδεση — σταματά πρώτα τον guard (SEC-006a), ώστε να μη μείνει
-  /// «ενεργός» listener μετά το signOut.
+  /// Αποσύνδεση — σημειώνει την εκκρεμή εκκαθάριση (AUD-016), σταματά τον
+  /// guard (SEC-006a) και το session lock, και καθαρίζει ειδοποιήσεις.
+  ///
+  /// Αν δεν υπάρχει χρήστης, δεν γίνεται τίποτα: καλείται και μετά τη
+  /// διαγραφή (`options_page.dart`) και δεν πρέπει να υποβαθμίσει το
+  /// εκκρεμές deletion pending.
   Future<void> signOut() async {
+    final user = _auth.currentUser;
+    if (user == null) return;
+
+    final uid = user.uid;
+    final cleanup = SessionCleanupService.instance;
+    await cleanup.markPending(SessionCleanupMode.logout, uid);
+
     await DeletionGuardService.instance.detach();
     SessionLockService.instance.detach();
-    await _auth.signOut();
+
+    try {
+      await _auth.signOut();
+    } catch (e) {
+      if (_auth.currentUser == null) {
+        await _finishSignOut(cleanup, uid);
+        return;
+      }
+      await cleanup.cancelPending();
+      rethrow;
+    }
+
+    await _finishSignOut(cleanup, uid);
+  }
+
+  Future<void> _finishSignOut(SessionCleanupService cleanup, String uid) async {
+    // Επανάληψη του mark: αν η πρώτη γραφή απέτυχε, το pending πρέπει να
+    // υπάρχει πριν κλείσει η διεργασία.
+    await cleanup.markPending(SessionCleanupMode.logout, uid);
+    await cleanup.completeImmediateCleanup();
   }
 
   /// SEC-005: επαλήθευση ταυτότητας πριν από ευαίσθητη ενέργεια.
@@ -286,9 +315,7 @@ class AuthService {
   Future<void> reauthenticateWithPassword(String password) async {
     final user = _auth.currentUser;
     if (user == null) {
-      throw const UserMessageException(
-        'Η συνεδρία έληξε. Συνδεθείτε ξανά.',
-      );
+      throw const UserMessageException('Η συνεδρία έληξε. Συνδεθείτε ξανά.');
     }
 
     final email = user.email;
@@ -310,19 +337,53 @@ class AuthService {
   }
 
   /// SEC-005: οριστική διαγραφή του Auth λογαριασμού.
+  ///
+  /// AUD-016: το uid κρατείται πριν το `delete()`· σε επιτυχία καθαρίζονται
+  /// αμέσως οι per-uid προτιμήσεις και οι ειδοποιήσεις, ενώ το cache
+  /// καθαρίζεται στην επόμενη ψυχρή εκκίνηση.
   Future<void> deleteCurrentUser() async {
     final user = _auth.currentUser;
     if (user == null) {
-      throw const UserMessageException(
-        'Η συνεδρία έληξε. Συνδεθείτε ξανά.',
-      );
+      throw const UserMessageException('Η συνεδρία έληξε. Συνδεθείτε ξανά.');
     }
+
+    final uid = user.uid;
+    final cleanup = SessionCleanupService.instance;
+    await cleanup.markPending(SessionCleanupMode.deletion, uid);
 
     try {
       await user.delete();
     } on FirebaseAuthException catch (e) {
+      if (_deletionAlreadyApplied(uid)) {
+        await _finishDeletion(cleanup, uid);
+        return;
+      }
+      await cleanup.cancelPending();
       throw AuthFlowException(mapFirebaseError(e), code: e.code);
+    } catch (e) {
+      if (_deletionAlreadyApplied(uid)) {
+        await _finishDeletion(cleanup, uid);
+        return;
+      }
+      await cleanup.cancelPending();
+      rethrow;
     }
+
+    await _finishDeletion(cleanup, uid);
+  }
+
+  bool _deletionAlreadyApplied(String uid) {
+    final current = _auth.currentUser;
+    return current == null || current.uid != uid;
+  }
+
+  Future<void> _finishDeletion(
+    SessionCleanupService cleanup,
+    String uid,
+  ) async {
+    await cleanup.markPending(SessionCleanupMode.deletion, uid);
+    await cleanup.completeImmediateCleanup();
+    await cleanup.deleteUserPrefs(uid);
   }
 
   /// Επιστρέφει τον τρέχοντα χρήστη
