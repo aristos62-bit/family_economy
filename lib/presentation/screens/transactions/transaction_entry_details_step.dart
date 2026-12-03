@@ -19,6 +19,8 @@ import 'package:family_economy/providers/categories_provider.dart';
 import 'package:family_economy/core/session/session_scope.dart';
 import 'package:family_economy/core/widgets/custom_text_field.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/message_policy.dart';
+import 'package:family_economy/core/utils/write_outcome.dart';
 import 'package:family_economy/services/scheduled_transactions_service.dart';
 import 'package:family_economy/core/services/transactions_actions_service.dart';
 import 'package:family_economy/providers/accounts_provider.dart';
@@ -308,7 +310,7 @@ class _IncomeExpenseDetails extends StatelessWidget {
         const SizedBox(height: 16),
         const _TagsSection(),
         const SizedBox(height: 24),
-        _SaveButton(onSaveStart: () {}, onSaveComplete: () {}),
+        const _SaveButton(),
         const SizedBox(height: 24),
       ],
     );
@@ -338,7 +340,7 @@ class _TransferDetails extends StatelessWidget {
         const SizedBox(height: 16),
         const _TagsSection(),
         const SizedBox(height: 24),
-        _SaveButton(onSaveStart: () {}, onSaveComplete: () {}),
+        const _SaveButton(),
         const SizedBox(height: 24),
       ],
     );
@@ -610,11 +612,15 @@ class _NotesFieldState extends State<_NotesField> {
 // SAVE BUTTON
 // ============================================================
 
-class _SaveButton extends StatelessWidget {
-  final VoidCallback onSaveStart;
-  final VoidCallback onSaveComplete;
+class _SaveButton extends StatefulWidget {
+  const _SaveButton();
 
-  const _SaveButton({required this.onSaveStart, required this.onSaveComplete});
+  @override
+  State<_SaveButton> createState() => _SaveButtonState();
+}
+
+class _SaveButtonState extends State<_SaveButton> {
+  bool _isSaving = false;
 
   @override
   Widget build(BuildContext context) {
@@ -626,233 +632,232 @@ class _SaveButton extends StatelessWidget {
         button: true,
         label: 'Αποθήκευση κίνησης',
         child: ElevatedButton(
-          onPressed: () async {
-            FocusScope.of(context).unfocus();
-            // ============================================================
-            // VALIDATION
-            // ============================================================
-            if (state.amount == null || state.amount! <= 0) {
-              AppMessenger.error(context, 'Παρακαλώ συμπληρώστε το ποσό');
-              return;
-            }
-
-            // ✅ Validation για required επιλογές
-            if (state.isTransfer && state.selectedTargetAccountUuid == null) {
-              AppMessenger.error(
-                context,
-                'Παρακαλώ επιλέξτε λογαριασμό προορισμού',
-              );
-              return;
-            }
-
-            if (!state.isTransfer && state.selectedCategoryUuid == null) {
-              AppMessenger.error(context, 'Παρακαλώ επιλέξτε κατηγορία');
-              return;
-            }
-            // ============================================================
-            // ✅ BALANCE CHECK (NO NEGATIVE BALANCE ALLOWED)
-            // Για μελλοντική ημερομηνία ο έλεγχος γίνεται κατά την εκτέλεση
-            // (ή αμέσως, αν ο χρήστης επιλέξει «Άμεση» στο dialog)
-            // ============================================================
-            final nowForCheck = DateTime.now();
-            final isFutureDate =
-                DateTime(
-                  state.selectedDate.year,
-                  state.selectedDate.month,
-                  state.selectedDate.day,
-                ).isAfter(
-                  DateTime(
-                    nowForCheck.year,
-                    nowForCheck.month,
-                    nowForCheck.day,
-                  ),
-                );
-            final accProvider = context.read<AccountsProvider>();
-            final sourceAcc = accProvider.getAccountByUuid(
-              state.selectedAccountUuid!,
-            );
-
-            if (sourceAcc != null && !isFutureDate) {
-              final currentBalance = sourceAcc.currentBalance;
-              final amountToCheck = state.amount!.abs();
-
-              if ((state.isExpense || state.isTransfer) &&
-                  !CurrencyFormatter.covers(currentBalance, amountToCheck)) {
-                AppMessenger.error(context, 'Το υπόλοιπο δεν επαρκεί');
-                return;
-              }
-            }
-
-            // ✅ SNAPSHOT values BEFORE dialog
-            final isTransferSnap = state.isTransfer;
-            final isIncomeSnap = state.isIncome;
-            final userIdSnap = context.session.userId;
-            final currencySnap = context.session.defaultCurrency;
-            final accountUuidSnap = state.selectedAccountUuid!;
-            final targetAccountUuidSnap = state.selectedTargetAccountUuid;
-            final categoryUuidSnap = state.selectedCategoryUuid;
-            final subcategoryUuidSnap = state.selectedSubcategoryUuid;
-            final amountSnap = state.amount!;
-            final dateSnap = state.selectedDate;
-            final notesSnap = state.notes;
-            final tagIdsSnap = List<String>.from(state.selectedTagIds);
-
-            // ============================================================
-            // GET DATA
-            // ============================================================
-            final now = DateTime.now();
-            final today = DateTime(now.year, now.month, now.day);
-            final selectedDay = DateTime(
-              state.selectedDate.year,
-              state.selectedDate.month,
-              state.selectedDate.day,
-            );
-
-            // ✅ Future date handling - ΔΙΟΡΘΩΜΕΝΟΣ
-            if (selectedDay.isAfter(today)) {
-              DebugConfig.print(
-                '📅 Future date detected - showing schedule dialog',
-              );
-
-              final scheduleChoice = await _showScheduleTransactionDialog(
-                context,
-                state.selectedDate,
-                state.isIncome
-                    ? 'income'
-                    : state.isExpense
-                    ? 'expense'
-                    : 'transfer',
-                amountSnap,
-              );
-
-              DebugConfig.print('👉 Schedule choice: $scheduleChoice');
-
-              // ✅ ΔΙΟΡΘΩΣΗ: User cancelled
-              if (scheduleChoice == null) {
-                DebugConfig.print('❌ User cancelled - resetting immediately');
-                if (!context.mounted) return;
-
-                state.resetAll();
-                AccessibilityService.announcePolite('Η εισαγωγή ακυρώθηκε');
-                return;
-              }
-
-              // ✅ ΔΙΟΡΘΩΣΗ: Scheduled transaction
-              // ✅ ΔΙΟΡΘΩΣΗ: Scheduled transaction
-              if (scheduleChoice == ScheduleChoice.scheduled) {
-                DebugConfig.print('📅 Scheduling (UI first)...');
-
-                // 1) UI first: reset άμεσα
-                state.resetAll();
-
-                // 2) Snack άμεσα
-                if (context.mounted) {
-                  AppMessenger.success(
-                    context,
-                    'Η κίνηση προγραμματίστηκε για '
-                    '${dateSnap.day}/${dateSnap.month}/${dateSnap.year}',
-                  );
-                }
-
-                // 3) Save στο background (δεν μπλοκάρει το return)
-                () async {
-                  try {
-                    await _saveScheduledTransaction(
-                      context: context,
-                      userId: userIdSnap,
-                      isTransfer: isTransferSnap,
-                      isIncome: isIncomeSnap,
-                      accountUuid: accountUuidSnap,
-                      targetAccountUuid: targetAccountUuidSnap,
-                      categoryUuid: categoryUuidSnap,
-                      subcategoryUuid: subcategoryUuidSnap,
-                      amount: amountSnap,
-                      date: dateSnap,
-                      notes: notesSnap,
-                      currency: currencySnap,
-                    ).timeout(
-                      const Duration(seconds: 3),
-                      onTimeout: () {
-                        DebugConfig.print(
-                          '⏱️ Save timeout - offline mode detected',
-                        );
-                      },
-                    );
-                    DebugConfig.print('✅ Scheduled save queued/completed');
-                  } catch (e) {
-                    DebugConfig.print('⌛ Scheduled save queued (offline): $e');
+          onPressed: _isSaving
+              ? null
+              : () async {
+                  if (_isSaving) return;
+                  FocusScope.of(context).unfocus();
+                  // ============================================================
+                  // VALIDATION
+                  // ============================================================
+                  if (state.amount == null || state.amount! <= 0) {
+                    AppMessenger.error(context, 'Παρακαλώ συμπληρώστε το ποσό');
+                    return;
                   }
-                }();
 
-                return;
-              }
+                  // ✅ Validation για required επιλογές
+                  if (state.isTransfer &&
+                      state.selectedTargetAccountUuid == null) {
+                    AppMessenger.error(
+                      context,
+                      'Παρακαλώ επιλέξτε λογαριασμό προορισμού',
+                    );
+                    return;
+                  }
 
-              // scheduleChoice == ScheduleChoice.immediate
-              DebugConfig.print(
-                '⚡ Continuing with immediate save (future date)',
-              );
+                  if (!state.isTransfer && state.selectedCategoryUuid == null) {
+                    AppMessenger.error(context, 'Παρακαλώ επιλέξτε κατηγορία');
+                    return;
+                  }
+                  // ============================================================
+                  // ✅ BALANCE CHECK (NO NEGATIVE BALANCE ALLOWED)
+                  // Για μελλοντική ημερομηνία ο έλεγχος γίνεται κατά την εκτέλεση
+                  // (ή αμέσως, αν ο χρήστης επιλέξει «Άμεση» στο dialog)
+                  // ============================================================
+                  final nowForCheck = DateTime.now();
+                  final isFutureDate =
+                      DateTime(
+                        state.selectedDate.year,
+                        state.selectedDate.month,
+                        state.selectedDate.day,
+                      ).isAfter(
+                        DateTime(
+                          nowForCheck.year,
+                          nowForCheck.month,
+                          nowForCheck.day,
+                        ),
+                      );
+                  final accProvider = context.read<AccountsProvider>();
+                  final sourceAcc = accProvider.getAccountByUuid(
+                    state.selectedAccountUuid!,
+                  );
 
-              // ✅ BALANCE CHECK για «Άμεση» εκτέλεση (τώρα, με το τρέχον υπόλοιπο)
-              if (!context.mounted) return;
-              final accProviderImm = context.read<AccountsProvider>();
-              final sourceAccImm = accProviderImm.getAccountByUuid(
-                accountUuidSnap,
-              );
+                  if (sourceAcc != null && !isFutureDate) {
+                    final currentBalance = sourceAcc.currentBalance;
+                    final amountToCheck = state.amount!.abs();
 
-              if (sourceAccImm != null &&
-                  (isTransferSnap || (!isIncomeSnap && !isTransferSnap)) &&
-                  !CurrencyFormatter.covers(
-                    sourceAccImm.currentBalance,
-                    amountSnap.abs(),
-                  )) {
-                AppMessenger.error(context, 'Το υπόλοιπο δεν επαρκεί');
-                return;
-              }
-            }
+                    if ((state.isExpense || state.isTransfer) &&
+                        !CurrencyFormatter.covers(
+                          currentBalance,
+                          amountToCheck,
+                        )) {
+                      AppMessenger.error(context, 'Το υπόλοιπο δεν επαρκεί');
+                      return;
+                    }
+                  }
 
-            // ============================================================
-            // ✅ UI FIRST (ONLINE / OFFLINE)
-            // ============================================================
-            DebugConfig.print('💾 Saving immediate transaction...');
-            if (!context.mounted) return;
-            AppMessenger.success(context, 'Η κίνηση αποθηκεύτηκε');
+                  // ✅ SNAPSHOT values BEFORE dialog
+                  final isTransferSnap = state.isTransfer;
+                  final isIncomeSnap = state.isIncome;
+                  final userIdSnap = context.session.userId;
+                  final currencySnap = context.session.defaultCurrency;
+                  final accountUuidSnap = state.selectedAccountUuid!;
+                  final targetAccountUuidSnap = state.selectedTargetAccountUuid;
+                  final categoryUuidSnap = state.selectedCategoryUuid;
+                  final subcategoryUuidSnap = state.selectedSubcategoryUuid;
+                  final amountSnap = state.amount!;
+                  final dateSnap = state.selectedDate;
+                  final notesSnap = state.notes;
+                  final tagIdsSnap = List<String>.from(state.selectedTagIds);
 
-            // ✅ RESET UI ΑΜΕΣΩΣ
-            DebugConfig.print('🔄 Resetting state after immediate save');
-            state.resetAll();
+                  // ============================================================
+                  // GET DATA
+                  // ============================================================
+                  final now = DateTime.now();
+                  final today = DateTime(now.year, now.month, now.day);
+                  final selectedDay = DateTime(
+                    state.selectedDate.year,
+                    state.selectedDate.month,
+                    state.selectedDate.day,
+                  );
 
-            // ============================================================
-            // ✅ BACKGROUND SAVE (ΔΕΝ ΜΠΛΟΚΑΡΕΙ)
-            // ✅ One source of truth: TransactionsActionsService
-            // ============================================================
-            () async {
-              try {
-                final type = isTransferSnap
-                    ? 'transfer'
-                    : (isIncomeSnap ? 'income' : 'expense');
+                  setState(() => _isSaving = true);
+                  try {
+                    // ✅ Future date handling - ΔΙΟΡΘΩΜΕΝΟΣ
+                    if (selectedDay.isAfter(today)) {
+                      DebugConfig.print(
+                        '📅 Future date detected - showing schedule dialog',
+                      );
 
-                await TransactionsActionsService().create(
-                  userId: userIdSnap,
-                  transactionType: type,
-                  date: dateSnap,
-                  amountAbs: amountSnap.abs(),
-                  currency: currencySnap,
-                  accountUuid: accountUuidSnap,
-                  targetAccountUuid: targetAccountUuidSnap,
-                  categoryUuid: categoryUuidSnap,
-                  subcategoryUuid: subcategoryUuidSnap,
-                  notes: notesSnap,
-                  tagIds: tagIdsSnap,
-                );
+                      final scheduleChoice =
+                          await _showScheduleTransactionDialog(
+                            context,
+                            state.selectedDate,
+                            state.isIncome
+                                ? 'income'
+                                : state.isExpense
+                                ? 'expense'
+                                : 'transfer',
+                            amountSnap,
+                          );
 
-                DebugConfig.print(
-                  '✅ Transaction saved in background (actions service)',
-                );
-              } catch (e) {
-                DebugConfig.print('⌛ Background save queued (offline): $e');
-              }
-            }();
-          },
+                      DebugConfig.print('👉 Schedule choice: $scheduleChoice');
+
+                      // ✅ ΔΙΟΡΘΩΣΗ: User cancelled
+                      if (scheduleChoice == null) {
+                        DebugConfig.print(
+                          '❌ User cancelled - resetting immediately',
+                        );
+                        if (!context.mounted) return;
+
+                        state.resetAll();
+                        AccessibilityService.announcePolite(
+                          'Η εισαγωγή ακυρώθηκε',
+                        );
+                        return;
+                      }
+
+                      // ✅ ΔΙΟΡΘΩΣΗ: Scheduled transaction
+                      if (scheduleChoice == ScheduleChoice.scheduled) {
+                        if (!context.mounted) return;
+                        DebugConfig.print('📅 Scheduling...');
+
+                        final outcome = await awaitWriteOutcome(
+                          _saveScheduledTransaction(
+                            context: context,
+                            userId: userIdSnap,
+                            isTransfer: isTransferSnap,
+                            isIncome: isIncomeSnap,
+                            accountUuid: accountUuidSnap,
+                            targetAccountUuid: targetAccountUuidSnap,
+                            categoryUuid: categoryUuidSnap,
+                            subcategoryUuid: subcategoryUuidSnap,
+                            amount: amountSnap,
+                            date: dateSnap,
+                            notes: notesSnap,
+                            currency: currencySnap,
+                          ),
+                        );
+
+                        if (!mounted) return;
+                        _showOutcomeMessage(
+                          outcome,
+                          successText:
+                              'Η κίνηση προγραμματίστηκε για '
+                              '${dateSnap.day}/${dateSnap.month}/${dateSnap.year}',
+                        );
+                        if (outcome == WriteOutcome.confirmed ||
+                            outcome == WriteOutcome.queued) {
+                          state.resetAll();
+                        }
+                        return;
+                      }
+
+                      // scheduleChoice == ScheduleChoice.immediate
+                      DebugConfig.print(
+                        '⚡ Continuing with immediate save (future date)',
+                      );
+
+                      // ✅ BALANCE CHECK για «Άμεση» εκτέλεση (τώρα, με το τρέχον υπόλοιπο)
+                      if (!context.mounted) return;
+                      final accProviderImm = context.read<AccountsProvider>();
+                      final sourceAccImm = accProviderImm.getAccountByUuid(
+                        accountUuidSnap,
+                      );
+
+                      if (sourceAccImm != null &&
+                          (isTransferSnap ||
+                              (!isIncomeSnap && !isTransferSnap)) &&
+                          !CurrencyFormatter.covers(
+                            sourceAccImm.currentBalance,
+                            amountSnap.abs(),
+                          )) {
+                        AppMessenger.error(context, 'Το υπόλοιπο δεν επαρκεί');
+                        return;
+                      }
+                    }
+
+                    // ============================================================
+                    // ✅ AWAIT OUTCOME (AUD-021)
+                    // ============================================================
+                    DebugConfig.print('💾 Saving immediate transaction...');
+                    if (!context.mounted) return;
+
+                    final type = isTransferSnap
+                        ? 'transfer'
+                        : (isIncomeSnap ? 'income' : 'expense');
+
+                    final outcome = await awaitWriteOutcome(
+                      TransactionsActionsService().create(
+                        userId: userIdSnap,
+                        transactionType: type,
+                        date: dateSnap,
+                        amountAbs: amountSnap.abs(),
+                        currency: currencySnap,
+                        accountUuid: accountUuidSnap,
+                        targetAccountUuid: targetAccountUuidSnap,
+                        categoryUuid: categoryUuidSnap,
+                        subcategoryUuid: subcategoryUuidSnap,
+                        notes: notesSnap,
+                        tagIds: tagIdsSnap,
+                      ),
+                    );
+
+                    if (!mounted) return;
+                    _showOutcomeMessage(
+                      outcome,
+                      successText: 'Η κίνηση αποθηκεύτηκε',
+                    );
+                    if (outcome == WriteOutcome.confirmed ||
+                        outcome == WriteOutcome.queued) {
+                      state.resetAll();
+                    }
+                  } finally {
+                    if (mounted) {
+                      setState(() => _isSaving = false);
+                    }
+                  }
+                },
 
           style: ElevatedButton.styleFrom(
             padding: const EdgeInsets.symmetric(vertical: 16),
@@ -860,13 +865,57 @@ class _SaveButton extends StatelessWidget {
               borderRadius: BorderRadius.circular(12),
             ),
           ),
-          child: const Text(
-            'Αποθήκευση',
-            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-          ),
+          child: _isSaving
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ExcludeSemantics(
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Theme.of(context).colorScheme.onPrimary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Text(
+                      'Αποθήκευση...',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                )
+              : const Text(
+                  'Αποθήκευση',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                ),
         ),
       ),
     );
+  }
+
+  void _showOutcomeMessage(
+    WriteOutcome outcome, {
+    required String successText,
+  }) {
+    switch (outcome) {
+      case WriteOutcome.confirmed:
+        AppMessenger.success(context, successText);
+        break;
+      case WriteOutcome.queued:
+        AppMessenger.info(context, MessagePolicy.writeQueued);
+        break;
+      case WriteOutcome.denied:
+        AppMessenger.error(context, MessagePolicy.writeDenied);
+        break;
+      case WriteOutcome.failed:
+        AppMessenger.error(context, MessagePolicy.actionError('αποθήκευσης'));
+        break;
+    }
   }
 }
 

@@ -11,6 +11,8 @@ import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/message_policy.dart';
+import 'package:family_economy/core/utils/write_outcome.dart';
 import 'package:family_economy/core/session/session_scope.dart';
 import 'package:provider/provider.dart';
 import 'package:family_economy/providers/categories_provider.dart';
@@ -59,6 +61,12 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
     final messenger = _scaffoldMessengerKey.currentState;
     if (messenger == null) return;
     AppMessenger.error(context, message, messenger: messenger);
+  }
+
+  void _showInfoSnack(String message) {
+    final messenger = _scaffoldMessengerKey.currentState;
+    if (messenger == null) return;
+    AppMessenger.info(context, message, messenger: messenger);
   }
 
   // ============================================================
@@ -350,33 +358,41 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
       }).toList();
     });
 
-    // ✅ δείξε μήνυμα άμεσα (και offline)
-    _showSuccessSnack('Η κίνηση διαγράφηκε');
+    // ✅ Μία έκβαση — η επιτυχία μετά την επιβεβαίωση (AUD-021)
+    final isScheduled = tx['is_scheduled'] as bool? ?? false;
+    final isExecuted = tx['is_executed'] as bool? ?? false;
+    final isPendingScheduled = isScheduled && !isExecuted;
 
-    // ✅ background delete
-    try {
-      final isScheduled = tx['is_scheduled'] as bool? ?? false;
-      final isExecuted = tx['is_executed'] as bool? ?? false;
-      final isPendingScheduled = isScheduled && !isExecuted;
-
-      await TransactionsActionsService().delete(
+    final outcome = await awaitWriteOutcome(
+      TransactionsActionsService().delete(
         userId: userId,
         tx: tx,
         skipBalanceUpdate: isPendingScheduled,
-      );
+      ),
+    );
 
-      if (!mounted) return;
-      _loadTransactions(); // τελική “συμφωνία” με cache/server
-    } catch (error) {
-      if (!mounted) return;
+    if (!mounted) return;
 
-      // ❌ rollback UI αν αποτύχει
-      setState(() {
-        _transactions = backup;
-      });
-      if (!context.mounted) return;
-      _showErrorSnack('Σφάλμα Διαγραφής');
-      DebugConfig.print('Delete transaction error: $error');
+    switch (outcome) {
+      case WriteOutcome.confirmed:
+        _showSuccessSnack('Η κίνηση διαγράφηκε');
+        _loadTransactions(); // τελική “συμφωνία” με cache/server
+        break;
+      case WriteOutcome.queued:
+        _showInfoSnack(MessagePolicy.writeQueued);
+        break;
+      case WriteOutcome.denied:
+        setState(() {
+          _transactions = backup;
+        });
+        _showErrorSnack(MessagePolicy.writeDenied);
+        break;
+      case WriteOutcome.failed:
+        setState(() {
+          _transactions = backup;
+        });
+        _showErrorSnack(MessagePolicy.actionError('διαγραφής'));
+        break;
     }
   }
 
@@ -980,38 +996,52 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
                                           });
                                         }
 
-                                        _showSuccessSnack(
-                                          'Η μεταβολή αποθηκεύτηκε',
+                                        final outcome = await awaitWriteOutcome(
+                                          TransactionsActionsService().edit(
+                                            userId: userId,
+                                            tx: tx,
+                                            newAmountAbs: result.amountAbs,
+                                            newDate: result.date,
+                                            newCategoryId: result.categoryId,
+                                            newSubcategoryId:
+                                                result.subcategoryId,
+                                            newAccountId: result.accountId,
+                                            newNotes: result.notes,
+                                          ),
                                         );
 
-                                        try {
-                                          await TransactionsActionsService()
-                                              .edit(
-                                                userId: userId,
-                                                tx: tx,
-                                                newAmountAbs: result.amountAbs,
-                                                newDate: result.date,
-                                                newCategoryId:
-                                                    result.categoryId,
-                                                newSubcategoryId:
-                                                    result.subcategoryId,
-                                                newAccountId: result.accountId,
-                                                newNotes: result.notes,
-                                              );
+                                        if (!mounted) return;
 
-                                          if (!context.mounted) return;
-                                          _loadTransactions();
-                                        } catch (e) {
-                                          if (!context.mounted) return;
-                                          setState(() {
-                                            _transactions = backup;
-                                          });
-                                          _showErrorSnack(
-                                            'Η αποθήκευση απέτυχε',
-                                          );
-                                          DebugConfig.print(
-                                            'Save transaction edit error: $e',
-                                          );
+                                        switch (outcome) {
+                                          case WriteOutcome.confirmed:
+                                            _showSuccessSnack(
+                                              'Η μεταβολή αποθηκεύτηκε',
+                                            );
+                                            _loadTransactions();
+                                            break;
+                                          case WriteOutcome.queued:
+                                            _showInfoSnack(
+                                              MessagePolicy.writeQueued,
+                                            );
+                                            break;
+                                          case WriteOutcome.denied:
+                                            setState(() {
+                                              _transactions = backup;
+                                            });
+                                            _showErrorSnack(
+                                              MessagePolicy.writeDenied,
+                                            );
+                                            break;
+                                          case WriteOutcome.failed:
+                                            setState(() {
+                                              _transactions = backup;
+                                            });
+                                            _showErrorSnack(
+                                              MessagePolicy.actionError(
+                                                'αποθήκευσης',
+                                              ),
+                                            );
+                                            break;
                                         }
                                       },
                               ),

@@ -8,7 +8,7 @@
 
 ## Σειρά εκκρεμοτήτων (τι κάνουμε μετά)
 
-> **Ενεργή σειρά (03/12/2026):** τα ευρήματα του εξωτερικού security audit — βλ. **«Security Audit 01/12/2026»** παρακάτω. Επόμενο στη σειρά: **AUD-021** (SEC-021) — επόμενο ανοιχτό Medium· το **AUD-006-R4** (Low) μένει εκτός σειράς audit.
+> **Ενεργή σειρά (03/12/2026):** τα ευρήματα του εξωτερικού security audit — βλ. **«Security Audit 01/12/2026»** παρακάτω. Επόμενο στη σειρά: **AUD-022** (SEC-022) — επόμενο ανοιχτό Medium· το **AUD-006-R4** (Low) μένει εκτός σειράς audit.
 
 > **Αποσύρθηκε (01/12/2026):** **SEC-008** (allow-list εγγραφής) — η αναμονή του ως εκκρεμότητα δεν κρίθηκε αποδεκτή· βγήκε από τη σειρά ενεργειών. Το **SEC-007** (validation πεδίων) ολοκληρώθηκε 29/11/2026.
 
@@ -16,7 +16,7 @@
 
 > **Πηγή:** `family_economy_audits/SECURITY_AUDIT.md` (V1, 01/12/2026, read-only).
 > **Σύνολο:** 33 ευρήματα — 0 Critical · 3 High · 8 Medium · 14 Low · 8 Info.
-> **Κατάσταση (03/12/2026, μετά το AUD-016):** **17 ανοιχτά** (16 από τα 33 του audit + **AUD-006-R4**) · **1 future** (AUD-010/SEC-010) · **12 διορθωμένα + 1 mitigated + 2 info** από τα 33 (+AUD-006-R1/R2/R3) · **1 αποδεκτός** κίνδυνος.
+> **Κατάσταση (03/12/2026, μετά το AUD-021):** **16 ανοιχτά** (15 από τα 33 του audit + **AUD-006-R4**) · **1 future** (AUD-010/SEC-010) · **13 διορθωμένα + 1 mitigated + 2 info** από τα 33 (+AUD-006-R1/R2/R3) · **1 αποδεκτός** κίνδυνος.
 > **IDs:** `AUD-###` = 1:1 με το `SEC-###` του audit· δεν συγκρούονται με τα υπάρχοντα `SEC-005…SEC-010`/`E###`.
 > **Σειρά:** κατά σοβαρότητα (High → Medium → Low → Info), ένα βήμα τη φορά.
 
@@ -46,7 +46,7 @@
 | AUD-018 | SEC-018 | `debugPrint` εκτός `DebugConfig` με ποσά/IDs/userId | 🔵 Low | ✅ FIXED | 2026-12-02 |
 | AUD-019 | SEC-019 | Ειδοποιήσεις με ποσά χωρίς πολιτική οθόνης κλειδώματος | 🔵 Low | ✅ FIXED | 2026-12-02 |
 | AUD-020 | SEC-020 | Εξαγωγές PDF/Excel μη κρυπτογραφημένες χωρίς προειδοποίηση | ⚪ Info | ℹ️ INFO | 2026-12-02 |
-| AUD-021 | SEC-021 | Ψευδής «Η κίνηση αποθηκεύτηκε» πριν την επιβεβαίωση | 🟡 Medium | ⏳ OPEN | 2026-12-01 |
+| AUD-021 | SEC-021 | Ψευδής «Η κίνηση αποθηκεύτηκε» πριν την επιβεβαίωση | 🟡 Medium | ✅ FIXED | 2026-12-03 |
 | AUD-022 | SEC-022 | Μη ατομική εκτέλεση προγραμματισμένων κινήσεων | 🟡 Medium | ⏳ OPEN | 2026-12-01 |
 | AUD-023 | SEC-023 | Έλεγχος υπολοίπου μόνο από τοπική cache | 🔵 Low | ⏳ OPEN | 2026-12-01 |
 | AUD-024 | SEC-024 | Διαγραφή λογαριασμού χωρίς re-auth | 🔵 Low | ✅ FIXED (E86) | 2026-11-27 |
@@ -60,6 +60,7 @@
 | AUD-032 | SEC-032 | Admin script με service account πλήρους πρόσβασης | ⚪ Info | ⏳ OPEN | 2026-12-01 |
 | AUD-033 | SEC-033 | Soft-deleted δεδομένα χωρίς αυτόματη εκκαθάριση | ⚪ Info | ⏳ OPEN | 2026-12-01 |
 
+> **AUD-021 ✅ FIXED (03/12/2026):** νέο pure `WriteOutcome`/`awaitWriteOutcome` (`lib/core/utils/write_outcome.dart`) με 4 καταστάσεις (confirmed/queued/denied/failed), 3s όριο και late-error callback. Οι 4 ροές (create, scheduled, edit, delete) περιμένουν την έκβαση πριν το μήνυμα/reset· νέο `MessagePolicy.writeQueued`· `_SaveButton` με spinner/guard. Services/schema/rules αμετάβλητα· 11 νέα tests → **539/539**, analyze 0/0/0. Λεπτομέρειες: `oldsessions/81-aud021-write-outcome.md`.
 > **AUD-002 ✅ FIXED (01/12/2026):** demo credentials βγήκαν από 8 scripts + 2 docs· `device test/` και `.env*` στο `.gitignore`· rotation κωδικού (χειροκίνητο). Λεπτομέρειες: `oldsessions/70-sec002-credentials.md`.
 > **AUD-004 ✅ FIXED (01/12/2026):** `.env`/`.env.*` στο `.gitignore` (ίδια αλλαγή με το AUD-002).
 > **AUD-011 ✅ MITIGATED (02/12/2026):** το Firebase project έχει `emailPrivacyConfig.enableImprovedEmailPrivacy: true`. Επαλήθευση: login με τυχαίο ανύπαρκτο email → `INVALID_LOGIN_CREDENTIALS` (όχι `EMAIL_NOT_FOUND`)· password reset για ανύπαρκτο email → `200 OK`· η εφαρμογή εμφανίζει «Λάθος email ή κωδικός». Άρα δεν γίνεται enumeration από login/επαναφορά. **Προϋπόθεση:** το setting πρέπει να μείνει ενεργό· τα branches `user-not-found`/`wrong-password` μένουν ως dead code (defense-in-depth, όχι ενεργό κενό). Το signup (`email-already-in-use`) είναι ξεχωριστό vector εκτός scope του AUD-011.
