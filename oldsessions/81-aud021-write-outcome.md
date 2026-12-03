@@ -72,7 +72,7 @@
 
 ## Device test
 
-(θα συμπληρωθεί μετά το device test)
+Device test: POCO X3 ✅ (build 2.3.23+30)
 
 ## Ανοιχτά
 
