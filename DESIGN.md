@@ -1,7 +1,7 @@
 # Family Economy — DESIGN.md
 
 > **Μοναδική πηγή τεχνικής αλήθειας για το project.**
-> Περιέχει **μόνο** αρχιτεκτονική & τεχνολογίες — πρόοδος, tests και device tests καταγράφονται στο `oldsessions/`.
+> Περιέχει **μόνο** αρχιτεκτονική & τεχνολογίες — πρόοδος και tests καταγράφονται στο `oldsessions/`· device tests μόνο ως **1 γραμμή** (χωρίς ανάλυση).
 > Κάθε τιμή εδώ **μετρήθηκε** από κώδικα, config ή toolchain — δεν γράφτηκε από μνήμη.
 
 ---
@@ -15,7 +15,7 @@
 | `DESIGN.md` (αυτό) | **Τεχνική αλήθεια** | Stack, δομή, αρχιτεκτονική, Firestore schema, build — **χωρίς** πρόοδο/tests |
 | `AGENTS.md` | Κανόνες λειτουργίας agent | Μόνο διαδικασία/κανόνες + παραπομπή εδώ |
 | `oldsessions.md` | Ιστορικό (ευρετήριο) | Πίνακας κεφαλαίων + κανόνες ενημέρωσης |
-| `oldsessions/` | Κεφάλαια ιστορικού | 1 αρχείο ανά φάση (`NN-slug.md`) |
+| `oldsessions/` | Κεφάλαια ιστορικού | 1 αρχείο ανά **ουσιαστική** φάση (`NN-slug.md`)· device tests: **1 γραμμή** |
 | `README.md` | Παρουσίαση για χρήστες | **Μόνο** γενική περιγραφή λειτουργιών & πλατφορμών· **καμία** τεχνική πληροφορία ή πρόοδος· ενημέρωση **μόνο** με νέα λειτουργία |
 
 Αν μια τεχνική πληροφορία υπάρχει σε δύο αρχεία, **σωστό είναι αυτό του `DESIGN.md`** — τα άλλα δείχνουν εδώ.
@@ -27,8 +27,8 @@
 3. **Καμία τιμή διαπιστευτηρίου** (κλειδιά, secrets, tokens, service accounts).
 4. **Καμία οδηγία κατάχρησης** αδυναμίας — μόνο ουδέτερη περιγραφή κατάστασης.
 5. Χωρίς προσωπικά paths ή ονόματα μηχανημάτων.
-6. Ιστορικό αλλαγών/fixes → νέο κεφάλαιο στο `oldsessions/` + γραμμή στο `oldsessions.md`, όχι εδώ.
-7. **Καμία** πληροφορία προόδου, tests ή device tests — αυτά ανήκουν **μόνο** στο `oldsessions/`.
+6. Ιστορικό αλλαγών/fixes **με ουσιαστική αλλαγή στην εφαρμογή** → νέο κεφάλαιο στο `oldsessions/` + γραμμή στο `oldsessions.md`, όχι εδώ· ψιλοδιορθώσεις docs → μόνο `error_list.md`.
+7. **Καμία** πληροφορία προόδου ή tests — ανήκουν **μόνο** στο `oldsessions/`· device tests: **1 γραμμή**, χωρίς ανάλυση.
 8. Οι αριθμοί ενοτήτων και οι κωδικοί `L` είναι **σταθερά αναγνωριστικά**· αν ένα τμήμα αφαιρεθεί, ο αριθμός **δεν** επαναχρησιμοποιείται (γι' αυτό μπορεί να υπάρχουν κενά).
 
 ### 0.3 Πώς επαληθεύεται το περιεχόμενο
@@ -194,7 +194,8 @@ pubspec.yaml  (version: 2.3.22+29)        ← ΜΟΝΟ εδώ αλλάζει η 
 | Permissions | `POST_NOTIFICATIONS`, `SCHEDULE_EXACT_ALARM`, `USE_EXACT_ALARM`, `USE_BIOMETRIC`, `USE_FINGERPRINT`, `RECEIVE_BOOT_COMPLETED`, `VIBRATE` |
 | `MainActivity` | `exported="true"` (launcher) |
 | Notification receivers | `exported="false"` |
-| `allowBackup` | Δεν δηλώνεται → ισχύει το default (`true`) |
+| `allowBackup` | **`false`** (`android:allowBackup="false"` — AUD-015): κανένα cloud backup |
+| `dataExtractionRules` | `@xml/data_extraction_rules` — εξαίρεση **όλων** των domains (root/file/database/sharedpref/external + `device_*`) από cloud backup **και** device-to-device transfer (API 31+) |
 
 ### 2.3 iOS / macOS
 
@@ -1061,7 +1062,7 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 | `DESIGN.md` | **Τεχνική αλήθεια** | Μόνο αρχιτεκτονική, τεχνολογίες, δομή, schema, build — **καμία** πρόοδος/tests/device tests |
 | `AGENTS.md` | Κανόνες agent | Διαδικασία + παραπομπή εδώ |
 | `oldsessions.md` | Ευρετήριο ιστορικού | Πίνακας κεφαλαίων + τρέχουσα κατάσταση |
-| `oldsessions/` | Ιστορικό ανά φάση | 1 αρχείο ανά κεφάλαιο, ποτέ επανάχρηση νούμερου, ≤150 γραμμές |
+| `oldsessions/` | Ιστορικό ανά φάση | 1 αρχείο ανά κεφάλαιο, ποτέ επανάχρηση νούμερου, ≤150 γραμμές· μόνο για ουσιαστική αλλαγή· device tests: **1 γραμμή** |
 | `error_list.md` | **Ευρήματα & εκκρεμότητες** | Προβλήματα που βρέθηκαν, κατάσταση, σειρά διόρθωσης |
 | `new_material_fix.md` | **Οδηγός migration `material_ui`** | Βήματα + παγίδες + checklist για εφαρμογή σε άλλα Flutter projects (E56) |
 | `README.md` | Παρουσίαση για χρήστες | Μόνο γενική περιγραφή λειτουργιών & πλατφορμών· ενημέρωση μόνο με νέα λειτουργία |
@@ -1095,7 +1096,7 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 
 1. Αλλαγή σε stack/δομή/schema/τεχνολογία → **μόνο** `DESIGN.md` (αρχιτεκτονική αλήθεια).
 2. Αλλαγή σε κανόνες λειτουργίας → `AGENTS.md`.
-3. Κάθε session/fix/device test → νέο κεφάλαιο `oldsessions/NN-slug.md` + γραμμή στο ευρετήριο `oldsessions.md`.
+3. Διόρθωση σφάλματος ή νέα λειτουργία/αλλαγή με **ουσιαστική επίπτωση στην εφαρμογή** → νέο κεφάλαιο `oldsessions/NN-slug.md` + γραμμή στο ευρετήριο `oldsessions.md`· ψιλοδιορθώσεις docs → μόνο `error_list.md`.
 4. Κάθε νέο εύρημα/διόρθωση → `error_list.md` (μόνο εκεί η λίστα εκκρεμοτήτων).
 5. Καμία αντιγραφή τεχνικών ενοτήτων σε άλλα αρχεία.
-6. Πρόοδος, tests, device tests και ημερομηνίες επαλήθευσης → **μόνο** `oldsessions/`.
+6. Πρόοδος, tests και ημερομηνίες επαλήθευσης → **μόνο** `oldsessions/`· device tests: **1 γραμμή** (`Device test: <device> ✅/❌ (build X)`), χωρίς ανάλυση.
