@@ -24,10 +24,10 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.3.22+29** |
-| Τελευταίο κεφάλαιο | **78** — AUD-012/AUD-020 σε **ℹ️ INFO** + έλεγχος διπλών |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **468/468** · rules emulator ✅ **114/114** · rules deployed ✅ `family-economy-d1b4d` · apk debug ✅ · device test ✅ (POCO X3 + Pixel 9) |
-| Επόμενη εκκρεμότητα | **AUD-014** (SEC-014) ⏳ Medium — πρώτο στη σειρά audit · υπόλοιπα 18 audit findings + **AUD-006-R4** (Low) στο `error_list.md` · P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Έκδοση | **2.3.23+30** |
+| Τελευταίο κεφάλαιο | **79** — AUD-014: πολιτική cache Firestore ανά πλατφόρμα |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **476/476** · rules emulator ✅ **114/114** · rules deployed ✅ `family-economy-d1b4d` · apk debug ✅ · web ✅ · device test ✅ (POCO X3 + Pixel 9) |
+| Επόμενη εκκρεμότητα | **AUD-016** (SEC-016) ⏳ Medium — επόμενο στη σειρά audit · υπόλοιπα 17 audit findings + **AUD-006-R4** (Low) στο `error_list.md` · P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
@@ -111,14 +111,15 @@
 | 76 | 2026-12-02 | 66 | [Πακέτο Α: 6 quick wins security](oldsessions/76-batch-a-quick-wins.md) | AUD-018 (10 `debugPrint` → `DebugConfig.print`), AUD-019 (`NotificationVisibility.private`), AUD-015 (`allowBackup=false` + data extraction rules), P3 (αφαίρεση «Τελευταίος συγχρονισμός»), AUD-006-R3 (recursive delete με Firebase CLI), AUD-029 (SHA-256 VC_redist πριν τον installer)· analyze 0/0/0, **468/468**, apk debug ✅, manifest ✅· device test POCO X3 ✅ (P3, login, 0 crashes)· cleanup χρήστη D ✅ (root 404, 0 docs, 0 auth)· χωρίς version bump |
 | 77 | 2026-12-02 | 66 | [AUD-011: επανέλεγχος — mitigated](oldsessions/77-aud011-mitigated.md) | Ο χρήστης πήρε «Λάθος email ή κωδικός» με λάθος email· επανέλεγχος: `INVALID_LOGIN_CREDENTIALS` για άγνωστο email, reset `200 OK`, `enableImprovedEmailPrivacy: true`· το AUD-011 δεν αναπαράγεται σε login/επαναφορά → ✅ **MITIGATED** (όχι FIXED, είναι ρύθμιση Firebase)· dead code `user-not-found`/`wrong-password` ως defense-in-depth· signup vector εκτός scope· καμία αλλαγή κώδικα |
 | 78 | 2026-12-02 | 67 | [AUD-012/AUD-020 σε INFO + έλεγχος διπλών](oldsessions/78-aud012-020-info.md) | Απόφαση χρήστη: δεν διορθώνονται → **ℹ️ INFO**· πλήρης σάρωση IDs: μία μόνο εγγραφή για AUD-012/AUD-020, καμία στα «Μελλοντικά Features»· E93 διαφορετικό θέμα· συγκρούσεις P3/P4 αφορούν άλλα θέματα· counts 19 ανοιχτά (18 + R4) · 10 fixed + 1 mitigated + 2 info · καμία αλλαγή κώδικα, χωρίς version bump |
+| 79 | 2026-12-03 | 68 | [AUD-014: πολιτική cache Firestore ανά πλατφόρμα](oldsessions/79-aud014-cache-policy.md) | Web **memory-only** (χωρίς IndexedDB)· Android/Windows persistent με όριο **100 MB** (όχι unlimited)· one-time `clearPersistence` παλιάς Web cache (`firestore_legacy_web_cache_cleared_v1`, 5s, best-effort, flag μόνο σε επιτυχία)· νέο pure `FirestoreCachePolicy` + 8 tests → **476/476**, analyze 0/0/0· docs §1.1/§2.4/§4.1/§5.8/§7.3/§8.3/§11 (L19, L39)· version **2.3.23+30**· AUD-014 ✅ FIXED |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **78** (01–78) |
+| Κεφάλαια στον φάκελο | **79** (01–79) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **4679** |
+| Σύνολο γραμμών κεφαλαίων | **4753** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

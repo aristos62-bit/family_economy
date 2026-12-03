@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:async';
 import 'firebase_options.dart';
 import 'presentation/screens/splash/splash_screen.dart';
@@ -9,6 +11,7 @@ import 'package:family_economy/providers/theme_provider.dart';
 import 'package:family_economy/core/theme/app_theme.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/firestore_cache_policy.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 
 // ✅ Offline support imports
@@ -47,6 +50,8 @@ bool _startupAttempted = false;
 
 const Duration _themeInitTimeout = Duration(seconds: 4);
 const Duration _notificationsInitTimeout = Duration(seconds: 6);
+const Duration _firestoreCacheCleanupTimeout = Duration(seconds: 5);
+const Duration _firestoreCachePrefsTimeout = Duration(seconds: 2);
 
 typedef StartupDependencies = ({
   ThemeProvider themeProvider,
@@ -120,6 +125,45 @@ void resetStartupForTest() {
   _startupAttempted = false;
 }
 
+/// AUD-014: one-time καθαρισμός της παλιάς Web cache (IndexedDB).
+///
+/// Το Web χρησιμοποιεί πλέον memory-only cache· το IndexedDB παλιών
+/// εκδόσεων μπορεί να περιέχει οικονομικά δεδομένα. Το cleanup είναι
+/// best-effort: αν αποτύχει, το flag μένει unset και ξαναδοκιμάζει στην
+/// επόμενη εκκίνηση. Δεν είναι secure erase — απλώς απομακρύνει το cache.
+Future<void> _clearLegacyWebCacheIfNeeded() async {
+  if (!kIsWeb) return;
+
+  late final SharedPreferences prefs;
+  try {
+    prefs = await SharedPreferences.getInstance().timeout(
+      _firestoreCachePrefsTimeout,
+    );
+  } catch (e) {
+    DebugConfig.print('⚠️ Firestore legacy cache prefs: $e');
+    return;
+  }
+
+  final flagSet =
+      prefs.getBool(FirestoreCachePolicy.legacyWebCacheClearedKey) ?? false;
+  if (!FirestoreCachePolicy.shouldClearLegacyWebCache(
+    isWeb: kIsWeb,
+    flagSet: flagSet,
+  )) {
+    return;
+  }
+
+  try {
+    await FirebaseFirestore.instance.clearPersistence().timeout(
+      _firestoreCacheCleanupTimeout,
+    );
+    await prefs.setBool(FirestoreCachePolicy.legacyWebCacheClearedKey, true);
+    DebugConfig.print('↑ Firestore legacy Web cache cleared');
+  } catch (e) {
+    DebugConfig.print('⚠️ Firestore legacy Web cache cleanup: $e');
+  }
+}
+
 /// Αρχικοποίηση Firebase/Firestore και εκκίνηση της εφαρμογής.
 /// Καλείται ξανά από την [ErrorApp] («Δοκιμή ξανά») — L18.
 Future<void> _bootstrap({
@@ -156,19 +200,31 @@ Future<void> _bootstrap({
     DebugConfig.print('⚠️ Auth state initialization: $e');
   }
 
-  // ✅ Ενεργοποίηση Firestore offline persistence
+  // AUD-014: πολιτική cache ανά πλατφόρμα.
+  // Web: memory-only (καμία εγγραφή οικονομικών σε IndexedDB).
+  // Android/Windows: persistent cache με όριο 100 MB.
   // best-effort: σε επανάληψη το instance μπορεί να έχει ήδη ξεκινήσει και
   // η αλλαγή settings δεν επιτρέπεται — δεν μπλοκάρει την εκκίνηση (L18).
+  final isWeb = kIsWeb;
+  final persistenceEnabled = FirestoreCachePolicy.persistenceEnabled(
+    isWeb: isWeb,
+  );
   try {
-    FirebaseFirestore.instance.settings = const Settings(
-      persistenceEnabled: true,
-      cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+    FirebaseFirestore.instance.settings = Settings(
+      persistenceEnabled: persistenceEnabled,
+      cacheSizeBytes: FirestoreCachePolicy.cacheSizeBytes,
     );
-    DebugConfig.print('↑ Firestore offline persistence ENABLED');
-    DebugConfig.print('↑ Firestore offline writes ENABLED');
+    DebugConfig.print(
+      '↑ Firestore cache: persistence=$persistenceEnabled, '
+      'limit=${FirestoreCachePolicy.cacheSizeBytes} bytes',
+    );
   } catch (e) {
     DebugConfig.print('⚠️ Firestore settings: $e');
   }
+
+  // AUD-014: one-time cleanup της παλιάς Web cache, μετά τα settings και
+  // πριν την πρώτη ανάγνωση Firestore (app_start.dart).
+  await _clearLegacyWebCacheIfNeeded();
 
   // Firestore logging
   FirebaseFirestore.setLoggingEnabled(DebugConfig.isDebug);

@@ -39,7 +39,7 @@
 | AUD-011 | SEC-011 | Διακριτά σφάλματα login/επαναφοράς → email enumeration | 🔵 Low | ✅ MITIGATED | 2026-12-02 |
 | AUD-012 | SEC-012 | Ελάχιστο μήκος κωδικού 6 χωρίς έλεγχο ισχύος | 🔵 Low | ℹ️ INFO | 2026-12-02 |
 | AUD-013 | SEC-013 | Καμία αντίδραση σε αλλαγή auth state μετά την εκκίνηση | ⚪ Info | ⏳ OPEN | 2026-12-01 |
-| AUD-014 | SEC-014 | Firestore cache με όλα τα οικονομικά χωρίς κρυπτογράφηση | 🟡 Medium | ⏳ OPEN | 2026-12-01 |
+| AUD-014 | SEC-014 | Firestore cache με όλα τα οικονομικά χωρίς κρυπτογράφηση | 🟡 Medium | ✅ FIXED | 2026-12-03 |
 | AUD-015 | SEC-015 | Android backup ενεργό χωρίς εξαιρέσεις | 🟡 Medium | ✅ FIXED | 2026-12-02 |
 | AUD-016 | SEC-016 | Καμία εκκαθάριση cache/prefs σε αποσύνδεση ή διαγραφή | 🟡 Medium | ⏳ OPEN | 2026-12-01 |
 | AUD-017 | SEC-017 | Καμία προστασία screenshot/task switcher | 🔵 Low | ⏳ OPEN | 2026-12-01 |
