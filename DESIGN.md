@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.3.23+30`** (`pubspec.yaml`) |
+| App version | **`2.3.24+31`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,17 +131,17 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.3.23+30)        ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.3.24+31)        ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
    ├── Windows   Runner.rc         FLUTTER_VERSION* (flutter_tools/cmake)   (auto)
    ├── Web       build/web/version.json                                     (auto)
    │
-   └── build_and_setup_final.bat  APP_VER=2.3.23 · BUILD_NO=30   (από pubspec, STEP 0)
-         ├── APK      FamilyBudget_v2.3.23.apk
+   └── build_and_setup_final.bat  APP_VER=2.3.24 · BUILD_NO=31   (από pubspec, STEP 0)
+         ├── APK      FamilyBudget_v2.3.24.apk
          └── ISCC /DMyAppVersion /DMyBuildNo /DMyOutputBase
-               └── FamilyBudgetSetup_v2.3.23.exe   (FileVersion 2.3.23.30)
+               └── FamilyBudgetSetup_v2.3.24.exe   (FileVersion 2.3.24.31)
 ```
 
 **Κανόνες παραγωγής (R1–R5):**
@@ -154,7 +154,7 @@ pubspec.yaml  (version: 2.3.23+30)        ← ΜΟΝΟ εδώ αλλάζει η 
 | **R4** | Κάθε παραδοτέο φέρει την έκδοση **στο όνομα** | `FamilyBudget_v2.1.2.apk`, `FamilyBudgetSetup_v2.1.2.exe` |
 | **R5** | Κάθε release = **tag** | `v2.1.0` στο commit του release |
 
-Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.3.23 (build 30)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
+Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.3.24 (build 31)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
 
 #### 1.5.3 Πίνακας απόφασης
 
@@ -183,9 +183,11 @@ pubspec.yaml  (version: 2.3.23+30)        ← ΜΟΝΟ εδώ αλλάζει η 
 | `namespace` / `applicationId` | `com.example.family_economy` |
 | `MainActivity` | `FlutterFragmentActivity` (απαιτείται για `local_auth`) |
 | min / target / compileSdk | Από τα `flutter.*` defaults του SDK (δεν ορίζονται ρητά) |
-| Release | Υπογράφεται με **debug key**· `minifyEnabled`/`shrinkResources` **off** |
+| Release | Υπογράφεται με **release key** μέσω `android/key.properties` (keystore εκτός repo)· `minifyEnabled`/`shrinkResources` **off** |
 
 > Από Flutter 3.50.1 / AGP 9 το `id("kotlin-android")` **δεν** εφαρμόζεται· χρησιμοποιείται Built-in Kotlin και το `jvmTarget` ορίζεται με `kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }`.
+
+> **Release signing:** `android/key.properties` (gitignored) + keystore **εκτός repo**· χωρίς αυτά το release build σταματά (fail-fast). Το `build_and_setup_final.bat` επαληθεύει με `apksigner` το pinned certificate SHA-256 και απορρίπτει debug certificate ή διαφορετικό digest.
 
 ### 2.2 AndroidManifest
 
@@ -231,7 +233,7 @@ pubspec.yaml  (version: 2.3.23+30)        ← ΜΟΝΟ εδώ αλλάζει η 
 | Compression | `lzma2/ultra64` |
 | Privileges | `PrivilegesRequired=lowest` |
 | Εξάρτηση | `Dependencies/VC_redist.x64.exe` (17,7 MB, tracked) |
-| Build automation | `build_and_setup_final.bat` (version από pubspec, logs σε `build_logs/`, καθαρό build, έλεγχος έκδοσης του setup) |
+| Build automation | `build_and_setup_final.bat` (version από pubspec, logs σε `build_logs/`, καθαρό build, pre-flight release signing, `apksigner` έλεγχος pinned certificate SHA-256 πριν το rename, έλεγχος έκδοσης του setup) |
 | CI | ❌ **Καμία** (δεν υπάρχει `.github/`) |
 | Σημείωση | Το `.iss` χρησιμοποιεί **σχετικές** διαδρομές (`{#SourcePath}` / script dir) → μεταφέρεται σε άλλο PC |
 | `InstallerOutput/` | ✅ στο `.gitignore` (38+ MB exe — δεν ανεβαίνει ποτέ) |
@@ -1053,7 +1055,6 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 | L7 | 3 πακέτα με 0 χρήση + πακέτα με νεότερες εκδόσεις εκτός constraints (πλήθη: §1.2) | §1.2, §1.3 |
 | L8 | iOS/macOS χωρίς `Podfile` → builds ανεπιβεβαίωτα | §2.3 |
 | L9 | Καμία CI (analyze/test/build χειροκίνητα) | §2.6 |
-| L10 | Android release υπογράφεται με **debug key**, minify/shrink off | §2.1 |
 | L15 | `assets/images/` άδειος — εξαρτάται από `.gitkeep` | §1.4 |
 | L19 | Web: **memory-only cache** (AUD-014)· κάθε tab ανεξάρτητο· offline μόνο εντός της ανοιχτής καρτέλας — μετά από reload δεν υπάρχει cache (χωρίς service worker) | §2.4, §8.3 |
 | L20 | `schema_version` χωρίς field validation στους rules (γράφεται μόνο από την εφαρμογή, στον δικό της λογαριασμό) | §7.2 |

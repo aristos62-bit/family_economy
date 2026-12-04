@@ -34,6 +34,9 @@ set "WIN_DIR=build\windows\x64\runner\Release"
 set "INST_DIR=InstallerOutput"
 :: INST_NAME ορίζεται μετά την ανάγνωση της έκδοσης (STEP 0) - περιέχει την έκδοση
 
+:: AUD-025: pinned release certificate SHA-256 (public fingerprint, single source of truth)
+set "RELEASE_CERT_SHA256=e29943dfd137121f20bbd286272d3dc22019df0d17b387939063f89dc700d194"
+
 set "DO_CLEAN=1"
 if /i "%~1"=="fast" set "DO_CLEAN=0"
 
@@ -75,6 +78,50 @@ echo   APK     : !APK_NAME!
 echo   Setup   : %INST_DIR%\!INST_NAME!
 echo   Mode    : !DO_CLEAN!  ^(1 = full clean, 0 = fast^)
 echo ========================================================
+
+:: ---------------- STEP 0.5: release signing pre-flight (AUD-025) ----------------
+echo.
+echo --------------------------------------------------------
+echo  STEP 0.5/5  Release signing pre-flight
+echo --------------------------------------------------------
+
+set "KEY_PROPS=android\key.properties"
+if not exist "!KEY_PROPS!" (
+    echo  [ERROR] Missing !KEY_PROPS! - a release APK would be unsigned or debug-signed
+    echo  [ERROR] Create it with storeFile, storePassword, keyAlias and keyPassword
+    goto failed
+)
+
+set "RELEASE_STORE_FILE="
+for /f "usebackq tokens=1,* delims==" %%a in ("!KEY_PROPS!") do (
+    if /i "%%a"=="storeFile" set "RELEASE_STORE_FILE=%%b"
+)
+if not defined RELEASE_STORE_FILE (
+    echo  [ERROR] storeFile not found in !KEY_PROPS!
+    goto failed
+)
+set "RELEASE_STORE_FILE=!RELEASE_STORE_FILE:/=\!"
+if not exist "!RELEASE_STORE_FILE!" (
+    echo  [ERROR] Release keystore not found: !RELEASE_STORE_FILE!
+    goto failed
+)
+echo  [OK] Release keystore found
+
+set "SDK_DIR="
+for /f "usebackq tokens=1,* delims==" %%a in ("android\local.properties") do (
+    if /i "%%a"=="sdk.dir" set "SDK_DIR=%%b"
+)
+if not defined SDK_DIR (
+    echo  [ERROR] sdk.dir not found in android\local.properties
+    goto failed
+)
+set "SDK_DIR=!SDK_DIR:/=\!"
+set "APKSIGNER=!SDK_DIR!\build-tools\36.0.0\apksigner.bat"
+if not exist "!APKSIGNER!" (
+    echo  [ERROR] apksigner not found: !APKSIGNER!
+    goto failed
+)
+echo  [OK] apksigner: !APKSIGNER!
 
 :: ---------------- STEP 1: clean + dependencies ----------------
 echo.
@@ -123,6 +170,14 @@ if errorlevel 1 goto apk_failed
 
 if not exist "%APK_DIR%\app-release.apk" (
     echo  [ERROR] app-release.apk not found after build
+    goto failed
+)
+
+:: AUD-025: verify the release certificate before the APK is renamed/published
+echo  [INFO] Verifying APK signature...
+powershell -NoProfile -Command "$apk='%APK_DIR%\app-release.apk'; $o = & '!APKSIGNER!' verify --print-certs $apk 2>&1; if ($LASTEXITCODE -ne 0) { $o | ForEach-Object { Write-Host $_ }; Write-Host '[ERROR] apksigner verify failed'; exit 1 }; $dn = ($o | Select-String 'certificate DN:' | Select-Object -First 1).Line; if (-not $dn -or $dn -match 'CN=Android Debug') { Write-Host ('[ERROR] APK is debug-signed or unsigned: ' + $dn); exit 1 }; $shaLine = ($o | Select-String 'certificate SHA-256 digest:' | Select-Object -First 1).Line; if (-not ($shaLine -match '([0-9a-fA-F]{64})')) { Write-Host '[ERROR] Could not parse certificate SHA-256'; exit 1 }; $sha = $matches[1].ToLower(); if ($sha -ne '!RELEASE_CERT_SHA256!') { Write-Host ('[ERROR] Certificate SHA-256 mismatch: ' + $sha); exit 1 }; Write-Host ('[OK] Release signature verified: ' + $sha)"
+if errorlevel 1 (
+    echo  [ERROR] Signature verification failed - APK was not renamed
     goto failed
 )
 

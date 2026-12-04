@@ -1,8 +1,19 @@
+import java.io.FileInputStream
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
     id("com.google.gms.google-services")
+}
+
+// AUD-025: release signing lives in android/key.properties (git-ignored).
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+val hasReleaseSigning = keystorePropertiesFile.exists()
+if (hasReleaseSigning) {
+    FileInputStream(keystorePropertiesFile).use { keystoreProperties.load(it) }
 }
 
 android {
@@ -27,14 +38,39 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        // AUD-025: only created when key.properties exists, so debug builds keep working.
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(keystoreProperties.getProperty("storeFile"))
+                storePassword = keystoreProperties.getProperty("storePassword")
+                keyAlias = keystoreProperties.getProperty("keyAlias")
+                keyPassword = keystoreProperties.getProperty("keyPassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("debug")
+            // AUD-025: never fall back to the debug key for a release build.
+            signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else null
 
             // ✅ ΑΠΕΝΕΡΓΟΠΟΙΗΣΗ code shrinking
             isMinifyEnabled = false
             isShrinkResources = false
         }
+    }
+}
+
+// AUD-025: fail fast when a release build is requested without a release key,
+// including `flutter build apk --release` invoked outside build_and_setup_final.bat.
+gradle.taskGraph.whenReady {
+    val releaseRequested = allTasks.any { it.name.contains("Release") }
+    if (releaseRequested && !hasReleaseSigning) {
+        throw GradleException(
+            "Release signing is not configured: android/key.properties is missing. " +
+                "Create it with storeFile, storePassword, keyAlias and keyPassword before building a release APK."
+        )
     }
 }
 
