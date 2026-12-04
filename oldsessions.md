@@ -24,10 +24,10 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.3.23+30** |
-| Τελευταίο κεφάλαιο | **82** — AUD-022: ατομική εκτέλεση προγραμματισμένων |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **575/575** · rules emulator ✅ **119/119** · rules deployed ✅ `family-economy-d1b4d` · apk debug ✅ · web ✅ · device test ✅ (POCO X3) |
-| Επόμενη εκκρεμότητα | **AUD-025** (SEC-025) ⏳ Medium — επόμενο στη σειρά audit · υπόλοιπα 14 audit findings + **AUD-006-R4** (Low) στο `error_list.md` · P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Έκδοση | **2.3.24+31** |
+| Τελευταίο κεφάλαιο | **83** — AUD-025: release signing με ιδιωτικό key |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **575/575** · rules emulator ✅ **119/119** · rules deployed ✅ `family-economy-d1b4d` · apk release ✅ (2.3.24) · Windows installer ✅ (2.3.24.31) · device test ✅ (POCO X3) |
+| Επόμενη εκκρεμότητα | **AUD-003** (SEC-003) ⏳ Low — επόμενο ανοιχτό audit finding · υπόλοιπα 13 ανοιχτά + **AUD-006-R4** (Low) στο `error_list.md` · P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
@@ -115,14 +115,15 @@
 | 80 | 2026-12-03 | 69 | [AUD-016: εκκαθάριση συνεδρίας σε αποσύνδεση/διαγραφή](oldsessions/80-aud016-session-cleanup.md) | per-uid prefs: logout διατηρεί, deletion διαγράφει· `theme_mode`/`crypto_watched_ids` preserved· deferred Firestore cache wipe στην επόμενη ψυχρή εκκίνηση· pending `{v,mode,uid}` με strongerMode· startup cleanup μόνο με authConfirmed (2s/5s)· 52 tests → **528/528**, analyze 0/0/0· device test POCO X3 ✅· AUD-016 ✅ FIXED· χωρίς version bump |
 | 81 | 2026-12-03 | 70 | [AUD-021: αληθινή έκβαση εγγραφών κινήσεων](oldsessions/81-aud021-write-outcome.md) | Νέο pure `WriteOutcome`/`awaitWriteOutcome` (confirmed/queued/denied/failed, 3s, late-error log)· create/scheduled/edit/delete περιμένουν πριν το μήνυμα/reset· `MessagePolicy.writeQueued`· `_SaveButton` stateful με spinner/guard· services/rules/schema αμετάβλητα· 11 tests → **539/539**, analyze 0/0/0· AUD-021 ✅ FIXED· χωρίς version bump |
 | 82 | 2026-12-04 | 71 | [AUD-022: ατομική εκτέλεση προγραμματισμένων](oldsessions/82-aud022-atomic-scheduled.md) | Μία `runTransaction` ανά κίνηση/ζεύγος (reads πριν τα writes, guard `is_executed`)· typed `ScheduledExecutionResult`/`ScheduledCancelOutcome`· νέο pure `scheduled_execution_policy.dart` (due/skip/cancel)· offline αναβολή χωρίς ουρά· rules με `request.time` + απαγόρευση ανάποδων μεταβάσεων· 36 tests → **575/575**, **119/119** rules· deploy rules ✅· device test POCO X3 ✅ (build 2.3.23+30)· AUD-022 ✅ FIXED· χωρίς version bump |
+| 83 | 2026-12-04 | 72 | [AUD-025: release signing με ιδιωτικό key](oldsessions/83-aud025-release-signing.md) | Ιδιωτικό release keystore (PKCS12/RSA 4096, εκτός repo) + `android/key.properties` ignored· conditional `signingConfigs.release` + fail-fast· STEP 0.5 pre-flight & `apksigner` pinned SHA-256 guard στο build script· **2.3.24+31**· analyze 0/0/0, **575/575**, full build APK+Windows+setup 2.3.24.31· device test POCO X3 ✅· AUD-025 ✅ FIXED |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **82** (01–82) |
+| Κεφάλαια στον φάκελο | **83** (01–83) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **5059** |
+| Σύνολο γραμμών κεφαλαίων | **5133** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

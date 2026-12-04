@@ -8,7 +8,7 @@
 
 ## Σειρά εκκρεμοτήτων (τι κάνουμε μετά)
 
-> **Ενεργή σειρά (04/12/2026):** τα ευρήματα του εξωτερικού security audit — βλ. **«Security Audit 01/12/2026»** παρακάτω. Επόμενο στη σειρά: **AUD-025** (SEC-025) — επόμενο ανοιχτό Medium· το **AUD-006-R4** (Low) μένει εκτός σειράς audit.
+> **Ενεργή σειρά (04/12/2026):** τα ευρήματα του εξωτερικού security audit — βλ. **«Security Audit 01/12/2026»** παρακάτω. Επόμενο στη σειρά: **AUD-003** (SEC-003) — επόμενο ανοιχτό Low· το **AUD-006-R4** (Low) μένει εκτός σειράς audit.
 
 > **Αποσύρθηκε (01/12/2026):** **SEC-008** (allow-list εγγραφής) — η αναμονή του ως εκκρεμότητα δεν κρίθηκε αποδεκτή· βγήκε από τη σειρά ενεργειών. Το **SEC-007** (validation πεδίων) ολοκληρώθηκε 29/11/2026.
 
@@ -16,7 +16,7 @@
 
 > **Πηγή:** `family_economy_audits/SECURITY_AUDIT.md` (V1, 01/12/2026, read-only).
 > **Σύνολο:** 33 ευρήματα — 0 Critical · 3 High · 8 Medium · 14 Low · 8 Info.
-> **Κατάσταση (03/12/2026, μετά το AUD-021):** **16 ανοιχτά** (15 από τα 33 του audit + **AUD-006-R4**) · **1 future** (AUD-010/SEC-010) · **13 διορθωμένα + 1 mitigated + 2 info** από τα 33 (+AUD-006-R1/R2/R3) · **1 αποδεκτός** κίνδυνος.
+> **Κατάσταση (04/12/2026, μετά το AUD-025):** **14 ανοιχτά** (13 από τα 33 του audit + **AUD-006-R4**) · **1 future** (AUD-010/SEC-010) · **15 διορθωμένα + 1 mitigated + 2 info** από τα 33 (+AUD-006-R1/R2/R3) · **1 αποδεκτός** κίνδυνος.
 > **IDs:** `AUD-###` = 1:1 με το `SEC-###` του audit· δεν συγκρούονται με τα υπάρχοντα `SEC-005…SEC-010`/`E###`.
 > **Σειρά:** κατά σοβαρότητα (High → Medium → Low → Info), ένα βήμα τη φορά.
 
@@ -50,7 +50,7 @@
 | AUD-022 | SEC-022 | Μη ατομική εκτέλεση προγραμματισμένων κινήσεων | 🟡 Medium | ✅ FIXED | 2026-12-04 |
 | AUD-023 | SEC-023 | Έλεγχος υπολοίπου μόνο από τοπική cache | 🔵 Low | ⏳ OPEN | 2026-12-01 |
 | AUD-024 | SEC-024 | Διαγραφή λογαριασμού χωρίς re-auth | 🔵 Low | ✅ FIXED (E86) | 2026-11-27 |
-| AUD-025 | SEC-025 | Release APK υπογράφεται με debug keystore | 🟡 Medium | ⏳ OPEN | 2026-12-01 |
+| AUD-025 | SEC-025 | Release APK υπογράφεται με debug keystore | 🟡 Medium | ✅ FIXED | 2026-12-04 |
 | AUD-026 | SEC-026 | Χωρίς minify/shrink/obfuscation στο release | 🔵 Low | ⏳ OPEN | 2026-12-01 |
 | AUD-027 | SEC-027 | Placeholder `applicationId` `com.example.*` | ⚪ Info | ⏳ OPEN | 2026-12-01 |
 | AUD-028 | SEC-028 | Ανυπόγραφος Windows installer/EXE | 🔵 Low | ⏳ OPEN | 2026-12-01 |
@@ -60,6 +60,7 @@
 | AUD-032 | SEC-032 | Admin script με service account πλήρους πρόσβασης | ⚪ Info | ⏳ OPEN | 2026-12-01 |
 | AUD-033 | SEC-033 | Soft-deleted δεδομένα χωρίς αυτόματη εκκαθάριση | ⚪ Info | ⏳ OPEN | 2026-12-01 |
 
+> **AUD-025 ✅ FIXED (04/12/2026):** release APK με ιδιωτικό release key (PKCS12, RSA 4096, εκτός repo)· `android/key.properties` ignored· conditional `signingConfigs.release` + fail-fast σε release build χωρίς κλειδιά· STEP 0.5 pre-flight και `apksigner verify --print-certs` με pinned SHA-256 `e29943…d194` (απόρριψη `CN=Android Debug`/mismatch) στο `build_and_setup_final.bat`· version **2.3.24+31**· analyze 0/0/0, **575/575** tests· full build ✅ APK 85.3 MB + Windows EXE + installer 2.3.24.31· device test POCO X3 ✅. Λεπτομέρειες: `oldsessions/83-aud025-release-signing.md`.
 > **AUD-022 ✅ FIXED (04/12/2026):** ατομική εκτέλεση ανά κίνηση/ζεύγος μεταφοράς με `runTransaction` (reads πριν τα writes, guard `is_executed`) και typed `ScheduledExecutionResult`· ακύρωση σε transaction με typed `ScheduledCancelOutcome` (cancel race)· νέο pure `scheduled_execution_policy.dart` (due/skip/cancel)· offline δεν εκτελείται/ακυρώνεται τίποτα (αναβολή, χωρίς ουρά)· `firestore.rules` με `request.time` guard και απαγόρευση οπισθοχώρησης/ανάποδων μεταβάσεων· deploy rules `family-economy-d1b4d` ✅· 36 νέα unit tests + 5 νέα rules checks → **575/575**, **119/119**, analyze 0/0/0· Λεπτομέρειες: `oldsessions/82-aud022-atomic-scheduled.md`.
 > **AUD-021 ✅ FIXED (03/12/2026):** νέο pure `WriteOutcome`/`awaitWriteOutcome` (`lib/core/utils/write_outcome.dart`) με 4 καταστάσεις (confirmed/queued/denied/failed), 3s όριο και late-error callback. Οι 4 ροές (create, scheduled, edit, delete) περιμένουν την έκβαση πριν το μήνυμα/reset· νέο `MessagePolicy.writeQueued`· `_SaveButton` με spinner/guard. Services/schema/rules αμετάβλητα· 11 νέα tests → **539/539**, analyze 0/0/0. Λεπτομέρειες: `oldsessions/81-aud021-write-outcome.md`.
 > **AUD-002 ✅ FIXED (01/12/2026):** demo credentials βγήκαν από 8 scripts + 2 docs· `device test/` και `.env*` στο `.gitignore`· rotation κωδικού (χειροκίνητο). Λεπτομέρειες: `oldsessions/70-sec002-credentials.md`.
