@@ -68,6 +68,7 @@
     backdate deny, notes edit allow.
 - Docs: `DESIGN.md` §3.1/§3.2 (129 αρχεία, νέο util), §5.11, §7.1, §11 L40·
   `error_list.md` AUD-022 ✅ FIXED· `oldsessions.md`.
+- Deploy: `firestore.rules` → `family-economy-d1b4d` (compiled successfully).
 
 ## Τι δεν άλλαξε
 
@@ -100,7 +101,7 @@
 
 ## Device test
 
-Device test: POCO X3 ⏳ (εκκρεμεί build 2.3.23+30).
+Device test: POCO X3 ✅ (build 2.3.23+30).
 
 ## Backups
 

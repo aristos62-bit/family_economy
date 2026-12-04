@@ -25,9 +25,9 @@
 | | |
 |---|---|
 | Έκδοση | **2.3.23+30** |
-| Τελευταίο κεφάλαιο | **81** — AUD-021: αληθινή έκβαση εγγραφών κινήσεων |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **539/539** · rules emulator ✅ **114/114** · rules deployed ✅ `family-economy-d1b4d` · apk debug ✅ · web ✅ · device test ✅ (POCO X3) |
-| Επόμενη εκκρεμότητα | **AUD-022** (SEC-022) ⏳ Medium — επόμενο στη σειρά audit · υπόλοιπα 15 audit findings + **AUD-006-R4** (Low) στο `error_list.md` · P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Τελευταίο κεφάλαιο | **82** — AUD-022: ατομική εκτέλεση προγραμματισμένων |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **575/575** · rules emulator ✅ **119/119** · rules deployed ✅ `family-economy-d1b4d` · apk debug ✅ · web ✅ · device test ✅ (POCO X3) |
+| Επόμενη εκκρεμότητα | **AUD-025** (SEC-025) ⏳ Medium — επόμενο στη σειρά audit · υπόλοιπα 14 audit findings + **AUD-006-R4** (Low) στο `error_list.md` · P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
@@ -114,7 +114,7 @@
 | 79 | 2026-12-03 | 68 | [AUD-014: πολιτική cache Firestore ανά πλατφόρμα](oldsessions/79-aud014-cache-policy.md) | Web **memory-only** (χωρίς IndexedDB)· Android/Windows persistent με όριο **100 MB** (όχι unlimited)· one-time `clearPersistence` παλιάς Web cache (`firestore_legacy_web_cache_cleared_v1`, 5s, best-effort, flag μόνο σε επιτυχία)· νέο pure `FirestoreCachePolicy` + 8 tests → **476/476**, analyze 0/0/0· docs §1.1/§2.4/§4.1/§5.8/§7.3/§8.3/§11 (L19, L39)· version **2.3.23+30**· device test POCO X3 ✅· AUD-014 ✅ FIXED |
 | 80 | 2026-12-03 | 69 | [AUD-016: εκκαθάριση συνεδρίας σε αποσύνδεση/διαγραφή](oldsessions/80-aud016-session-cleanup.md) | per-uid prefs: logout διατηρεί, deletion διαγράφει· `theme_mode`/`crypto_watched_ids` preserved· deferred Firestore cache wipe στην επόμενη ψυχρή εκκίνηση· pending `{v,mode,uid}` με strongerMode· startup cleanup μόνο με authConfirmed (2s/5s)· 52 tests → **528/528**, analyze 0/0/0· device test POCO X3 ✅· AUD-016 ✅ FIXED· χωρίς version bump |
 | 81 | 2026-12-03 | 70 | [AUD-021: αληθινή έκβαση εγγραφών κινήσεων](oldsessions/81-aud021-write-outcome.md) | Νέο pure `WriteOutcome`/`awaitWriteOutcome` (confirmed/queued/denied/failed, 3s, late-error log)· create/scheduled/edit/delete περιμένουν πριν το μήνυμα/reset· `MessagePolicy.writeQueued`· `_SaveButton` stateful με spinner/guard· services/rules/schema αμετάβλητα· 11 tests → **539/539**, analyze 0/0/0· AUD-021 ✅ FIXED· χωρίς version bump |
-| 82 | 2026-12-04 | 71 | [AUD-022: ατομική εκτέλεση προγραμματισμένων](oldsessions/82-aud022-atomic-scheduled.md) | Μία `runTransaction` ανά κίνηση/ζεύγος (reads πριν τα writes, guard `is_executed`)· typed `ScheduledExecutionResult`/`ScheduledCancelOutcome`· νέο pure `scheduled_execution_policy.dart` (due/skip/cancel)· offline αναβολή χωρίς ουρά· rules με `request.time` + απαγόρευση ανάποδων μεταβάσεων· 36 tests → **575/575**, **119/119** rules· AUD-022 ✅ FIXED· χωρίς version bump |
+| 82 | 2026-12-04 | 71 | [AUD-022: ατομική εκτέλεση προγραμματισμένων](oldsessions/82-aud022-atomic-scheduled.md) | Μία `runTransaction` ανά κίνηση/ζεύγος (reads πριν τα writes, guard `is_executed`)· typed `ScheduledExecutionResult`/`ScheduledCancelOutcome`· νέο pure `scheduled_execution_policy.dart` (due/skip/cancel)· offline αναβολή χωρίς ουρά· rules με `request.time` + απαγόρευση ανάποδων μεταβάσεων· 36 tests → **575/575**, **119/119** rules· deploy rules ✅· device test POCO X3 ✅ (build 2.3.23+30)· AUD-022 ✅ FIXED· χωρίς version bump |
 
 ## Έλεγχος συνέπειας
 
