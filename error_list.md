@@ -4,11 +4,11 @@
 > **Πότε διαβάζεται:** στην **αρχή κάθε session** (μαζί με `AGENTS.md` και `oldsessions.md`).
 > **Κανόνας:** τίποτα δεν διαγράφεται — αλλάζει μόνο η **Κατάσταση** και συμπληρώνεται η ημερομηνία.
 > **Τεχνικές λεπτομέρειες:** `DESIGN.md` · ιστορικό ενεργειών: `oldsessions.md`.
-> **Device tests:** **1 γραμμή** ανά test (`Device test: <device> ✅/❌ (build X)`) — καμία ανάλυση σεναρίων/logs (λεπτομέρειες στο `device test/`, εκτός repo).
+> **Device tests:** **1 γραμμή μόνο μετά από επιτυχή ολοκλήρωση** (`Device test: <device> ✅ (build X)`) — καμία ανάλυση σεναρίων/logs/ιστορικό.
 
 ## Σειρά εκκρεμοτήτων (τι κάνουμε μετά)
 
-> **Ενεργή σειρά (04/12/2026):** τα ευρήματα του εξωτερικού security audit — βλ. **«Security Audit 01/12/2026»** παρακάτω. Επόμενο στη σειρά: **AUD-003** (SEC-003) — επόμενο ανοιχτό Low· το **AUD-006-R4** (Low) μένει εκτός σειράς audit.
+> **Ενεργή σειρά (04/12/2026):** τα ευρήματα του εξωτερικού security audit — βλ. **«Security Audit 01/12/2026»** παρακάτω. Επόμενο στη σειρά: **AUD-009** (SEC-009) — επόμενο ανοιχτό Low· το **AUD-006-R4** (Low) μένει εκτός σειράς audit.
 
 > **Αποσύρθηκε (01/12/2026):** **SEC-008** (allow-list εγγραφής) — η αναμονή του ως εκκρεμότητα δεν κρίθηκε αποδεκτή· βγήκε από τη σειρά ενεργειών. Το **SEC-007** (validation πεδίων) ολοκληρώθηκε 29/11/2026.
 
@@ -16,7 +16,7 @@
 
 > **Πηγή:** `family_economy_audits/SECURITY_AUDIT.md` (V1, 01/12/2026, read-only).
 > **Σύνολο:** 33 ευρήματα — 0 Critical · 3 High · 8 Medium · 14 Low · 8 Info.
-> **Κατάσταση (04/12/2026, μετά το AUD-025):** **14 ανοιχτά** (13 από τα 33 του audit + **AUD-006-R4**) · **1 future** (AUD-010/SEC-010) · **15 διορθωμένα + 1 mitigated + 2 info** από τα 33 (+AUD-006-R1/R2/R3) · **1 αποδεκτός** κίνδυνος.
+> **Κατάσταση (04/12/2026, μετά το AUD-003):** **13 ανοιχτά** (12 από τα 33 του audit + **AUD-006-R4**) · **1 future** (AUD-010/SEC-010) · **16 διορθωμένα + 1 mitigated + 2 info** από τα 33 (+AUD-006-R1/R2/R3) · **1 αποδεκτός** κίνδυνος.
 > **IDs:** `AUD-###` = 1:1 με το `SEC-###` του audit· δεν συγκρούονται με τα υπάρχοντα `SEC-005…SEC-010`/`E###`.
 > **Σειρά:** κατά σοβαρότητα (High → Medium → Low → Info), ένα βήμα τη φορά.
 
@@ -24,7 +24,7 @@
 |---|---|---|---|---|---|
 | AUD-001 | SEC-001 | Firebase client API keys χωρίς App Check | ⚪ Info | ⏳ OPEN | 2026-12-01 |
 | AUD-002 | SEC-002 | Hardcoded credentials ζωντανού demo λογαριασμού σε scripts/docs | 🟠 High | ✅ FIXED | 2026-12-01 |
-| AUD-003 | SEC-003 | Email και οικονομικά δεδομένα σε device-test logs/screenshots | 🔵 Low | ⏳ OPEN | 2026-12-01 |
+| AUD-003 | SEC-003 | Email και οικονομικά δεδομένα σε device-test logs/screenshots | 🔵 Low | ✅ FIXED | 2026-12-04 |
 | AUD-004 | SEC-004 | `.gitignore` χωρίς `.env`/`.env.*` | ⚪ Info | ✅ FIXED | 2026-12-01 |
 | AUD-005 | SEC-005 | Διαγραφή λογαριασμού αφήνει δεδομένα στο Firestore | 🟠 High | ✅ FIXED (E86) | 2026-11-27 |
 | AUD-006 | SEC-006 | Firestore rules χωρίς validation πεδίων/ορίων (residual) | 🟡 Medium | ✅ FIXED (006a–006e) | 2026-12-02 |
@@ -60,6 +60,7 @@
 | AUD-032 | SEC-032 | Admin script με service account πλήρους πρόσβασης | ⚪ Info | ⏳ OPEN | 2026-12-01 |
 | AUD-033 | SEC-033 | Soft-deleted δεδομένα χωρίς αυτόματη εκκαθάριση | ⚪ Info | ⏳ OPEN | 2026-12-01 |
 
+> **AUD-003 ✅ FIXED (04/12/2026):** διαγράφηκαν όλα τα device-test artifacts (logs/screenshots/backups/APK/docs) και άδειασε ο Κάδος Ανακύκλωσης (24→0)· ο φάκελος `device test/` έμεινε κενός (0 αρχεία)· νέα πολιτική: device tests μόνο 1 γραμμή `Device test: <device> ✅ (build X)` μετά από επιτυχή ολοκλήρωση, χωρίς logs/screenshots/ιστορικό· παλιές αναφορές μένουν ως έχουν. Λεπτομέρειες: `oldsessions/84-aud003-device-test-pii.md`.
 > **AUD-025 ✅ FIXED (04/12/2026):** release APK με ιδιωτικό release key (PKCS12, RSA 4096, εκτός repo)· `android/key.properties` ignored· conditional `signingConfigs.release` + fail-fast σε release build χωρίς κλειδιά· STEP 0.5 pre-flight και `apksigner verify --print-certs` με pinned SHA-256 `e29943…d194` (απόρριψη `CN=Android Debug`/mismatch) στο `build_and_setup_final.bat`· version **2.3.24+31**· analyze 0/0/0, **575/575** tests· full build ✅ APK 85.3 MB + Windows EXE + installer 2.3.24.31· device test POCO X3 ✅. Λεπτομέρειες: `oldsessions/83-aud025-release-signing.md`.
 > **AUD-022 ✅ FIXED (04/12/2026):** ατομική εκτέλεση ανά κίνηση/ζεύγος μεταφοράς με `runTransaction` (reads πριν τα writes, guard `is_executed`) και typed `ScheduledExecutionResult`· ακύρωση σε transaction με typed `ScheduledCancelOutcome` (cancel race)· νέο pure `scheduled_execution_policy.dart` (due/skip/cancel)· offline δεν εκτελείται/ακυρώνεται τίποτα (αναβολή, χωρίς ουρά)· `firestore.rules` με `request.time` guard και απαγόρευση οπισθοχώρησης/ανάποδων μεταβάσεων· deploy rules `family-economy-d1b4d` ✅· 36 νέα unit tests + 5 νέα rules checks → **575/575**, **119/119**, analyze 0/0/0· Λεπτομέρειες: `oldsessions/82-aud022-atomic-scheduled.md`.
 > **AUD-021 ✅ FIXED (03/12/2026):** νέο pure `WriteOutcome`/`awaitWriteOutcome` (`lib/core/utils/write_outcome.dart`) με 4 καταστάσεις (confirmed/queued/denied/failed), 3s όριο και late-error callback. Οι 4 ροές (create, scheduled, edit, delete) περιμένουν την έκβαση πριν το μήνυμα/reset· νέο `MessagePolicy.writeQueued`· `_SaveButton` με spinner/guard. Services/schema/rules αμετάβλητα· 11 νέα tests → **539/539**, analyze 0/0/0. Λεπτομέρειες: `oldsessions/81-aud021-write-outcome.md`.
@@ -926,5 +927,5 @@
 4. **Μελλοντικό feature/ιδέα:** γραμμή στην ενότητα **«Μελλοντικά Features»** (όχι πίνακας Ευρημάτων) — ID (π.χ. `F1` ή υπάρχον), λεπτομέρεια, κατάσταση `🔮 FUTURE` και ημερομηνία. Όταν αποφασιστεί υλοποίηση → μεταφορά στη «Σειρά εκκρεμοτήτων».
 5. Όταν διορθώνεται: αλλάζει μόνο η κατάσταση + ημερομηνία + commit· αν χρειάζεται, συμπληρώνεται σύντομη **Λεπτομέρεια**.
 6. Οι τεχνικές λεπτομέρειες μένουν στο `DESIGN.md`· εδώ μόνο τι/πότε/κατάσταση.
-7. **Device test:** μόνο **1 γραμμή** (`Device test: <device> ✅/❌ (build X)`) — χωρίς ανάλυση σεναρίων/logs.
+7. **Device test:** μόνο **1 γραμμή μετά από επιτυχή ολοκλήρωση** (`Device test: <device> ✅ (build X)`) — χωρίς ανάλυση σεναρίων/logs/ιστορικό.
 8. **Κεφάλαιο `oldsessions/`:** μόνο αν η διόρθωση/αλλαγή έχει **ουσιαστική επίπτωση στην εφαρμογή** (κώδικας, `firestore.rules`, δεδομένα, συμπεριφορά, release)· ψιλοδιορθώσεις docs → μόνο εδώ.
