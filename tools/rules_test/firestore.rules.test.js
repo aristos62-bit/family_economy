@@ -1173,6 +1173,122 @@ async function main() {
       );
     });
 
+    await check('execution future scheduled_for_date -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(
+        UID,
+        'transactions',
+        't1',
+        txPayload({
+          is_scheduled: true,
+          is_executed: false,
+          scheduled_for_date: new Date(Date.now() + 24 * 60 * 60 * 1000),
+        }),
+      );
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({
+            is_executed: true,
+            is_scheduled: false,
+            updated_at: firebase.firestore.FieldValue.serverTimestamp(),
+          }),
+      );
+    });
+
+    await check('executed doc is_scheduled false->true -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(
+        UID,
+        'transactions',
+        't1',
+        txPayload({
+          is_scheduled: false,
+          is_executed: true,
+          scheduled_for_date: new Date(),
+        }),
+      );
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({ is_scheduled: true }),
+      );
+    });
+
+    await check('executed doc is_executed true->false -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(
+        UID,
+        'transactions',
+        't1',
+        txPayload({
+          is_scheduled: false,
+          is_executed: true,
+          scheduled_for_date: new Date(),
+        }),
+      );
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({ is_executed: false }),
+      );
+    });
+
+    await check('scheduled_for_date backwards -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(
+        UID,
+        'transactions',
+        't1',
+        txPayload({
+          is_scheduled: true,
+          is_executed: false,
+          scheduled_for_date: new Date(),
+        }),
+      );
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({
+            scheduled_for_date: new Date(Date.now() - 24 * 60 * 60 * 1000),
+          }),
+      );
+    });
+
+    await check('normal edit executed doc (notes) -> allow', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(
+        UID,
+        'transactions',
+        't1',
+        txPayload({
+          is_scheduled: false,
+          is_executed: true,
+          scheduled_for_date: new Date(),
+        }),
+      );
+      await assertSucceeds(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({ notes: 'σημείωση μετά την εκτέλεση' }),
+      );
+    });
+
     await check('update is_scheduled:"yes" -> deny', async () => {
       await seed(UID, { deleted: false });
       await seedDoc(UID, 'transactions', 't1', txPayload());

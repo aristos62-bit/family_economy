@@ -6,7 +6,9 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:provider/provider.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
+import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/session/session_scope.dart';
 import 'package:family_economy/services/scheduled_transactions_service.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
@@ -637,15 +639,51 @@ class _ScheduledTransactionCard extends StatelessWidget {
             onPressed: () async {
               Navigator.pop(dialogContext);
 
+              if (!context.mounted) return;
+
+              // AUD-022: ακύρωση μόνο online (server truth σε transaction).
+              if (context.read<ConnectivityService>().isConfirmedOffline) {
+                AppMessenger.info(
+                  context,
+                  'Η ακύρωση απαιτεί σύνδεση. Δοκιμάστε ξανά όταν συνδεθείτε.',
+                );
+                return;
+              }
+
               try {
                 final scheduledService = ScheduledTransactionsService();
-                await scheduledService.cancelScheduledTransaction(
-                  userId,
-                  transaction['uuid'] as String,
-                );
+                final outcome = await scheduledService
+                    .cancelScheduledTransaction(
+                      userId,
+                      transaction['uuid'] as String,
+                    );
 
-                if (context.mounted) {
-                  AppMessenger.success(context, 'Η κίνηση ακυρώθηκε επιτυχώς');
+                if (!context.mounted) return;
+
+                switch (outcome) {
+                  case ScheduledCancelOutcome.cancelled:
+                    AppMessenger.success(
+                      context,
+                      'Η κίνηση ακυρώθηκε επιτυχώς',
+                    );
+                  case ScheduledCancelOutcome.alreadyExecuted:
+                    AppMessenger.info(
+                      context,
+                      'Η κίνηση έχει ήδη εκτελεστεί και δεν μπορεί να '
+                      'ακυρωθεί.',
+                    );
+                  case ScheduledCancelOutcome.alreadyCancelled:
+                    AppMessenger.info(
+                      context,
+                      'Η κίνηση έχει ήδη ακυρωθεί.',
+                    );
+                  case ScheduledCancelOutcome.notFound:
+                    AppMessenger.info(context, 'Η κίνηση δεν βρέθηκε.');
+                  case ScheduledCancelOutcome.inconsistentPair:
+                    AppMessenger.error(
+                      context,
+                      'Η μεταφορά δεν είναι συνεπής· δεν έγινε καμία αλλαγή.',
+                    );
                 }
               } catch (e) {
                 DebugConfig.print('❌ Error cancelling transaction: $e');

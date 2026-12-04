@@ -9,8 +9,74 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:uuid/uuid.dart';
 import 'package:family_economy/core/data/onboarding_defaults.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/scheduled_execution_policy.dart';
 import 'package:family_economy/services/notifications_service.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
+
+/// Κατάσταση μίας προσπάθειας εκτέλεσης (AUD-022).
+enum ScheduledExecutionStatus {
+  executed,
+  skipped,
+  insufficient,
+  retryable,
+  denied,
+  missingData,
+}
+
+/// Αποτέλεσμα εκτέλεσης μίας προγραμματισμένης κίνησης.
+///
+/// Περιέχει ό,τι χρειάζεται το summary και η ειδοποίηση, ώστε να μη
+/// γίνονται επιπλέον reads μετά το commit.
+class ScheduledExecutionResult {
+  const ScheduledExecutionResult({
+    required this.uuid,
+    required this.status,
+    this.skipReason,
+    this.transactionType,
+    this.amount,
+    this.accountId,
+    this.accountName,
+    this.scheduledForDate,
+    this.errorCode,
+  });
+
+  final String uuid;
+  final ScheduledExecutionStatus status;
+  final ScheduledSkipReason? skipReason;
+  final String? transactionType;
+  final double? amount;
+  final String? accountId;
+  final String? accountName;
+  final DateTime? scheduledForDate;
+  final String? errorCode;
+
+  bool get isExecuted => status == ScheduledExecutionStatus.executed;
+
+  /// Συμβατό summary με την προηγούμενη μορφή του `checkAndExecute`.
+  Map<String, dynamic> toSummary() => <String, dynamic>{
+    'uuid': uuid,
+    'type': transactionType,
+    'amount': amount,
+    'account_id': accountId,
+  };
+}
+
+/// Αποτέλεσμα ακύρωσης προγραμματισμένης κίνησης (AUD-022).
+enum ScheduledCancelOutcome {
+  cancelled,
+  alreadyExecuted,
+  alreadyCancelled,
+  notFound,
+  inconsistentPair,
+}
+
+/// Legacy μεταφορά χωρίς `transfer_peer_uuid`: το peer πρέπει να βρεθεί
+/// με query εκτός transaction (`Transaction.get` δέχεται μόνο refs).
+class _LegacyPairLookupRequired implements Exception {
+  const _LegacyPairLookupRequired(this.groupId);
+
+  final String groupId;
+}
 
 class ScheduledTransactionsService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -197,162 +263,96 @@ class ScheduledTransactionsService {
     }
   }
 
-  /// Εκτέλεση προγραμματισμένης κίνησης
-  Future<bool> executeScheduledTransaction(
+  /// Εκτέλεση προγραμματισμένης κίνησης — ατομικά, σε ένα transaction.
+  ///
+  /// Κάθε κλήση αξιολογεί ξανά τη φρέσκια κατάσταση μέσα στο transaction:
+  /// flags, ημερομηνία, ζεύγος μεταφοράς και λογαριασμοί. Όλα τα reads
+  /// γίνονται πριν από οποιοδήποτε write.
+  Future<ScheduledExecutionResult> executeScheduledTransaction(
     String userId,
-    String transactionUuid,
-  ) async {
-    try {
-      final txRef = _firestore
-          .collection('users')
-          .doc(userId)
-          .collection('transactions')
-          .doc(transactionUuid);
+    String transactionUuid, {
+    Map<String, dynamic>? knownData,
+  }) async {
+    final txRef = _transactionRef(userId, transactionUuid);
 
-      final txDoc = await txRef.get();
-
-      if (!txDoc.exists) {
-        DebugConfig.print(
-          '⚠️ Scheduled transaction not found: $transactionUuid',
-        );
-        return false;
-      }
-
-      final data = txDoc.data()!;
-      final isScheduled = data['is_scheduled'] as bool? ?? false;
-      final isExecuted = data['is_executed'] as bool? ?? false;
-      final isDeleted = data['deleted'] as bool? ?? false;
-      final executionFailed = data['execution_failed'] as bool? ?? false;
-
-      // Εκτελεσμένη, ακυρωμένη ή αποτυχημένη (περιμένει απόφαση χρήστη): δεν εκτελείται
-      if (!isScheduled || isExecuted || isDeleted || executionFailed) {
-        DebugConfig.print(
-          '⚠️ Transaction not executable (not scheduled / executed / cancelled / failed): $transactionUuid',
-        );
-        return false;
-      }
-
-      final transactionType = data['transaction_type'] as String;
-      final amount = (data['amount'] as num).toDouble();
-      final accountId = data['account_id'] as String;
-
-      // ✅ E11: ακεραιότητα ζεύγους μεταφοράς — αν λείπει/είναι ακυρωμένο το
-      // άλλο σκέλος ΔΕΝ εκτελείται (καμία μερική εφαρμογή υπολοίπων).
-      if (transactionType == 'transfer') {
-        final intact = await _isTransferPairIntact(userId, data);
-        if (!intact) {
-          DebugConfig.print(
-            '⛔ Transfer NOT executed (broken/annulled pair): $transactionUuid',
-          );
-          return false;
-        }
-      }
-
-      // ✅ BALANCE CHECK κατά την ΕΚΤΕΛΕΣΗ (όχι κατά την εισαγωγή)
-      final insufficient = await _findInsufficientDebit(userId, data);
-      if (insufficient != null) {
-        await _markExecutionFailed(userId, transactionUuid, data, insufficient);
-        return false;
-      }
-
-      // ✅ Mark as executed
-      await txRef.update({
-        'is_executed': true,
-        'is_scheduled': false,
-        'updated_at': FieldValue.serverTimestamp(),
-      });
-
-      // ✅ Update account balance
-      if (transactionType == 'transfer') {
-        // For transfers, handle both accounts
-        final transferGroupId = data['transfer_group_id'] as String?;
-
-        if (transferGroupId != null) {
-          // Find both legs of transfer
-          final transferLegs = await _firestore
-              .collection('users')
-              .doc(userId)
-              .collection('transactions')
-              .where('transfer_group_id', isEqualTo: transferGroupId)
-              .get();
-
-          final batch = _firestore.batch();
-
-          for (final leg in transferLegs.docs) {
-            final legData = leg.data();
-            final legAccountId = legData['account_id'] as String;
-            final legAmount = (legData['amount'] as num).toDouble();
-
-            // Update transaction
-            batch.update(leg.reference, {
-              'is_executed': true,
-              'is_scheduled': false,
-              'updated_at': FieldValue.serverTimestamp(),
-            });
-
-            // Update account balance
-            final accountRef = _firestore
-                .collection('users')
-                .doc(userId)
-                .collection('accounts')
-                .doc(legAccountId);
-
-            batch.update(accountRef, {
-              'current_balance': FieldValue.increment(legAmount),
-              'updated_at': FieldValue.serverTimestamp(),
-            });
-          }
-
-          await batch.commit();
-        }
-      } else {
-        // Single transaction (income/expense)
-        final accountRef = _firestore
-            .collection('users')
-            .doc(userId)
-            .collection('accounts')
-            .doc(accountId);
-
-        await accountRef.update({
-          'current_balance': FieldValue.increment(amount),
-          'updated_at': FieldValue.serverTimestamp(),
-        });
-      }
-
-      // ✅ ΝΕΟΣ: Στείλε system notification
+    // Το hint από το query του checkAndExecute αποφεύγει ένα read. Χωρίς
+    // αυτό, διαβάζουμε μία φορά εκτός transaction μόνο για να εντοπίσουμε
+    // legacy μεταφορές χωρίς peer pointer.
+    Map<String, dynamic>? hint = knownData;
+    if (hint == null) {
       try {
-        final typeLabel = transactionType == 'income'
-            ? 'Έσοδο'
-            : transactionType == 'expense'
-            ? 'Έξοδο'
-            : 'Μεταφορά';
-
-        final formattedAmount = '€${amount.abs().toStringAsFixed(2)}';
-
-        await NotificationsService().showImmediateNotification(
-          title: 'Προγραμματισμένη Κίνηση',
-          message: '$typeLabel $formattedAmount εκτελέστηκε',
-        );
+        hint = (await txRef.get()).data();
       } catch (e) {
-        DebugConfig.print('⚠️ Could not send notification: $e');
+        DebugConfig.print('🔴 Scheduled execution pre-read error: $e');
+        return _errorResult(transactionUuid, e);
       }
+    }
+    if (hint == null) {
+      return _missingDataResult(transactionUuid);
+    }
 
-      DebugConfig.print('✅ Scheduled transaction executed: $transactionUuid');
-      return true;
+    List<String> legacyPairIds;
+    try {
+      final hintIds = await _legacyPairIdsFromHint(userId, hint);
+      if (hintIds != null && hintIds.isEmpty) {
+        return _missingDataResult(transactionUuid, hint);
+      }
+      legacyPairIds = hintIds ?? const <String>[];
     } catch (e) {
-      DebugConfig.print('🔴 Error executing scheduled transaction: $e');
-      return false;
+      DebugConfig.print('🔴 Scheduled execution peer lookup error: $e');
+      return _errorResult(transactionUuid, e);
+    }
+
+    final now = DateTime.now();
+    var legacyLookupDone = legacyPairIds.isNotEmpty;
+
+    while (true) {
+      try {
+        final result = await _firestore.runTransaction<ScheduledExecutionResult>(
+          (transaction) => _executeInTransaction(
+            transaction: transaction,
+            userId: userId,
+            transactionUuid: transactionUuid,
+            legacyPairIds: legacyPairIds,
+            now: now,
+          ),
+        );
+
+        if (result.status == ScheduledExecutionStatus.executed) {
+          await _notifyExecuted(result);
+        } else if (result.status == ScheduledExecutionStatus.insufficient) {
+          await _notifyInsufficient(result);
+        }
+
+        return result;
+      } on _LegacyPairLookupRequired catch (e) {
+        if (legacyLookupDone) {
+          return _missingDataResult(transactionUuid);
+        }
+        legacyLookupDone = true;
+        final ids = await _queryActivePairIds(userId, e.groupId);
+        if (ids.length != 2) {
+          return _missingDataResult(transactionUuid);
+        }
+        legacyPairIds = ids;
+      } catch (e) {
+        DebugConfig.print('🔴 Error executing scheduled transaction: $e');
+        return _errorResult(transactionUuid, e);
+      }
     }
   }
 
-  /// Έλεγχος και εκτέλεση εκκρεμών προγραμματισμένων κινήσεων
-  Future<List<Map<String, dynamic>>> checkAndExecutePendingTransactions(
-      String userId,
-      ) async {
+  /// Έλεγχος και εκτέλεση εκκρεμών προγραμματισμένων κινήσεων.
+  ///
+  /// Κρατά το ίδιο query/order/index (D6). Κάθε doc εκτελείται σε δικό του
+  /// transaction και σε δικό του try/catch· ένα σφάλμα δεν σταματά τα
+  /// επόμενα. Επιστρέφονται μόνο τα executed summaries.
+  Future<List<ScheduledExecutionResult>>
+  checkAndExecutePendingTransactions(String userId) async {
     try {
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
-      final executed = <Map<String, dynamic>>[];
+      final executed = <ScheduledExecutionResult>[];
 
       final todayStart = Timestamp.fromDate(today);
       final query = await _firestore
@@ -384,27 +384,19 @@ class ScheduledTransactionsService {
         });
 
       for (final doc in docs) {
-        final data = doc.data();
-        final scheduledForDate = (data['scheduled_for_date'] as Timestamp).toDate();
-        // ✅ FIX: Convert to local timezone before extracting date
-        final localScheduledDate = scheduledForDate.toLocal();
-        final scheduledDay = DateTime(
-          localScheduledDate.year,
-          localScheduledDate.month,
-          localScheduledDate.day,
-        );
-
-        if (scheduledDay.isBefore(today) || scheduledDay.isAtSameMomentAs(today)) {
-          final success = await executeScheduledTransaction(userId, doc.id);
-          if (success) {
-            executed.add({
-              'uuid': doc.id,
-              'type': data['transaction_type'],
-              'amount': (data['amount'] as num).toDouble(),
-              'account_id': data['account_id'],
-              'category_id': data['category_id'],
-            });
+        try {
+          final result = await executeScheduledTransaction(
+            userId,
+            doc.id,
+            knownData: doc.data(),
+          );
+          if (result.status == ScheduledExecutionStatus.executed) {
+            executed.add(result);
           }
+        } catch (e) {
+          DebugConfig.print(
+            '🔴 Scheduled execution failed for ${doc.id}: $e',
+          );
         }
       }
 
@@ -421,20 +413,197 @@ class ScheduledTransactionsService {
     }
   }
 
-  /// E11: Έλεγχος ακεραιότητας ζεύγους μεταφοράς πριν την εκτέλεση.
-  ///
-  /// Απαιτεί **ακριβώς 2 ενεργά** legs με έγκυρο σχήμα (transfer, αντίθετα
-  /// ποσά ίδιου ύψους, διαφορετικοί λογαριασμοί) **χωρίς** marker ακύρωσης
-  /// και με σωστούς peer δείκτες (αν υπάρχουν).
-  Future<bool> _isTransferPairIntact(
+  /// Μία ατομική εκτέλεση. Όλα τα reads προηγούνται των writes.
+  Future<ScheduledExecutionResult> _executeInTransaction({
+    required Transaction transaction,
+    required String userId,
+    required String transactionUuid,
+    required List<String> legacyPairIds,
+    required DateTime now,
+  }) async {
+    final txRef = _transactionRef(userId, transactionUuid);
+    final mainSnapshot = await transaction.get(txRef);
+    if (!mainSnapshot.exists) {
+      return _missingDataResult(transactionUuid);
+    }
+
+    final main = mainSnapshot.data()!;
+    final transactionType = main['transaction_type'] as String?;
+    final amount = (main['amount'] as num?)?.toDouble();
+    final scheduledForDate = _toLocalDate(main['scheduled_for_date']);
+
+    final blockReason = ScheduledExecutionPolicy.executionBlockReason(
+      isScheduled: main['is_scheduled'] as bool? ?? false,
+      isExecuted: main['is_executed'] as bool? ?? false,
+      isDeleted: main['deleted'] as bool? ?? false,
+      executionFailed: main['execution_failed'] as bool? ?? false,
+      scheduledForDate: scheduledForDate,
+      now: now,
+    );
+    if (blockReason != null) {
+      return _skippedResult(transactionUuid, blockReason, main);
+    }
+
+    if (transactionType == null || transactionType.isEmpty || amount == null) {
+      return _missingDataResult(transactionUuid, main);
+    }
+    if (amount == 0) {
+      return _missingDataResult(transactionUuid, main);
+    }
+
+    if (transactionType != 'transfer') {
+      if (transactionType != 'income' && transactionType != 'expense') {
+        return _missingDataResult(transactionUuid, main);
+      }
+
+      final accountId = (main['account_id'] as String?)?.trim() ?? '';
+      if (accountId.isEmpty) {
+        return _missingDataResult(transactionUuid, main);
+      }
+
+      final accountRef = _accountRef(userId, accountId);
+      final accountSnapshot = await transaction.get(accountRef);
+      if (!_accountUsable(accountSnapshot)) {
+        return _missingDataResult(transactionUuid, main);
+      }
+      final account = accountSnapshot.data()!;
+      final balance =
+          (account['current_balance'] as num?)?.toDouble() ?? 0.0;
+
+      if (transactionType == 'expense' &&
+          !CurrencyFormatter.covers(balance, amount.abs())) {
+        transaction.update(txRef, _failureFields());
+        return _insufficientResult(
+          transactionUuid,
+          main,
+          accountId: accountId,
+          accountName: account['name'] as String?,
+          scheduledForDate: scheduledForDate,
+        );
+      }
+
+      transaction.update(txRef, _executionFields());
+      transaction.update(accountRef, _balanceIncrementFields(amount));
+
+      return _executedResult(
+        transactionUuid,
+        main,
+        accountId: accountId,
+        accountName: account['name'] as String?,
+        scheduledForDate: scheduledForDate,
+      );
+    }
+
+    // ── Μεταφορά: και τα δύο legs + και τα δύο υπόλοιπα, ή κανένα ──
+    final currentLeg = _legFromDoc(transactionUuid, main);
+    final peerPointer = currentLeg.peerUuid ?? '';
+
+    DocumentReference<Map<String, dynamic>> peerRef;
+    if (peerPointer.isNotEmpty) {
+      peerRef = _transactionRef(userId, peerPointer);
+    } else {
+      if (legacyPairIds.length != 2) {
+        final groupId = currentLeg.groupId ?? '';
+        if (groupId.isEmpty) {
+          return _missingDataResult(transactionUuid, main);
+        }
+        throw _LegacyPairLookupRequired(groupId);
+      }
+      String? otherId;
+      for (final id in legacyPairIds) {
+        if (id != transactionUuid) {
+          otherId = id;
+          break;
+        }
+      }
+      if (otherId == null) {
+        return _missingDataResult(transactionUuid, main);
+      }
+      peerRef = _transactionRef(userId, otherId);
+    }
+
+    final peerSnapshot = await transaction.get(peerRef);
+    if (!peerSnapshot.exists) {
+      return _missingDataResult(transactionUuid, main);
+    }
+    final peerData = peerSnapshot.data()!;
+    final peerLeg = _legFromDoc(peerSnapshot.id, peerData);
+
+    if (!ScheduledExecutionPolicy.isTransferPairIntact(currentLeg, peerLeg)) {
+      return _missingDataResult(transactionUuid, main);
+    }
+
+    final debitLeg = currentLeg.amount! < 0 ? currentLeg : peerLeg;
+    final creditLeg = currentLeg.amount! < 0 ? peerLeg : currentLeg;
+    final debitAccountId = debitLeg.accountId ?? '';
+    final creditAccountId = creditLeg.accountId ?? '';
+    final debitAccountRef = _accountRef(userId, debitAccountId);
+    final creditAccountRef = _accountRef(userId, creditAccountId);
+
+    final debitSnapshot = await transaction.get(debitAccountRef);
+    final creditSnapshot = await transaction.get(creditAccountRef);
+    if (!_accountUsable(debitSnapshot) || !_accountUsable(creditSnapshot)) {
+      return _missingDataResult(transactionUuid, main);
+    }
+
+    final debitAccount = debitSnapshot.data()!;
+    final debitBalance =
+        (debitAccount['current_balance'] as num?)?.toDouble() ?? 0.0;
+
+    if (!CurrencyFormatter.covers(debitBalance, debitLeg.amount!.abs())) {
+      transaction.update(txRef, _failureFields());
+      transaction.update(peerRef, _failureFields());
+      return _insufficientResult(
+        transactionUuid,
+        main,
+        accountId: debitAccountId,
+        accountName: debitAccount['name'] as String?,
+        scheduledForDate: scheduledForDate,
+      );
+    }
+
+    transaction.update(txRef, _executionFields());
+    transaction.update(peerRef, _executionFields());
+    transaction.update(
+      debitAccountRef,
+      _balanceIncrementFields(debitLeg.amount!),
+    );
+    transaction.update(
+      creditAccountRef,
+      _balanceIncrementFields(creditLeg.amount!),
+    );
+
+    return _executedResult(
+      transactionUuid,
+      main,
+      accountId: debitAccountId,
+      accountName: debitAccount['name'] as String?,
+      scheduledForDate: scheduledForDate,
+    );
+  }
+
+  /// Legacy μεταφορές χωρίς peer pointer: βρες τα 2 ενεργά IDs εκτός
+  /// transaction. Επιστρέφει `null` όταν δεν χρειάζεται lookup.
+  Future<List<String>?> _legacyPairIdsFromHint(
     String userId,
     Map<String, dynamic> data,
   ) async {
-    const epsilon = 0.005;
+    if (data['transaction_type'] != 'transfer') return null;
+
+    final pointer = (data['transfer_peer_uuid'] as String?)?.trim() ?? '';
+    if (pointer.isNotEmpty) return null;
 
     final groupId = (data['transfer_group_id'] as String?)?.trim() ?? '';
-    if (groupId.isEmpty) return false;
+    if (groupId.isEmpty) return const <String>[];
 
+    return _queryActivePairIds(userId, groupId);
+  }
+
+  /// Ενεργά legs ενός transfer group — μόνο για legacy (χωρίς peer pointer).
+  Future<List<String>> _queryActivePairIds(
+    String userId,
+    String groupId,
+  ) async {
     final legs = await _firestore
         .collection('users')
         .doc(userId)
@@ -442,175 +611,227 @@ class ScheduledTransactionsService {
         .where('transfer_group_id', isEqualTo: groupId)
         .get();
 
-    final active =
-        legs.docs.where((doc) => doc.data()['deleted'] != true).toList();
-    if (active.length != 2) return false;
+    final activeIds = legs.docs
+        .where((doc) => doc.data()['deleted'] != true)
+        .map((doc) => doc.id)
+        .toList();
 
-    final a = active[0].data();
-    final b = active[1].data();
-
-    final aAmount = (a['amount'] as num?)?.toDouble();
-    final bAmount = (b['amount'] as num?)?.toDouble();
-    final aAccount = (a['account_id'] as String?)?.trim() ?? '';
-    final bAccount = (b['account_id'] as String?)?.trim() ?? '';
-
-    if (aAmount == null || bAmount == null) return false;
-    if (aAmount.abs() < epsilon || bAmount.abs() < epsilon) return false;
-
-    final noMarker = (a['annulled_by_account_deleted'] as String?)
-                ?.trim()
-                .isEmpty ??
-            true;
-    final noMarkerB = (b['annulled_by_account_deleted'] as String?)
-                ?.trim()
-                .isEmpty ??
-            true;
-
-    final validShape = a['transaction_type'] == 'transfer' &&
-        b['transaction_type'] == 'transfer' &&
-        noMarker &&
-        noMarkerB &&
-        ((aAmount > 0) != (bAmount > 0)) &&
-        (aAmount.abs() - bAmount.abs()).abs() < epsilon &&
-        aAccount.isNotEmpty &&
-        bAccount.isNotEmpty &&
-        aAccount != bAccount;
-
-    if (!validShape) return false;
-
-    // Αν το σκέλος δηλώνει peer, πρέπει να δείχνει στο άλλο ενεργό σκέλος.
-    final activeIds = <String>{active[0].id, active[1].id};
-    for (final leg in <Map<String, dynamic>>[a, b]) {
-      final peerUuid =
-          (leg['transfer_peer_uuid'] as String?)?.trim() ?? '';
-      if (peerUuid.isNotEmpty && !activeIds.contains(peerUuid)) return false;
-    }
-
-    return true;
+    return activeIds.length == 2 ? activeIds : const <String>[];
   }
 
-  /// Αν ο λογαριασμός χρέωσης ΔΕΝ καλύπτει το ποσό επιστρέφει στοιχεία, αλλιώς null
-  Future<Map<String, dynamic>?> _findInsufficientDebit(
-      String userId,
-      Map<String, dynamic> data,
-      ) async {
-    final transactionType = data['transaction_type'] as String;
-    if (transactionType == 'income') return null;
+  DocumentReference<Map<String, dynamic>> _transactionRef(
+    String userId,
+    String transactionUuid,
+  ) {
+    return _firestore
+        .collection('users')
+        .doc(userId)
+        .collection('transactions')
+        .doc(transactionUuid);
+  }
 
-    String debitAccountId;
-    double debitAmount;
-
-    if (transactionType == 'transfer') {
-      final transferGroupId = data['transfer_group_id'] as String?;
-      if (transferGroupId == null) return null;
-
-      final legs = await _firestore
-          .collection('users')
-          .doc(userId)
-          .collection('transactions')
-          .where('transfer_group_id', isEqualTo: transferGroupId)
-          .get();
-
-      QueryDocumentSnapshot<Map<String, dynamic>>? debitLeg;
-      for (final leg in legs.docs) {
-        if ((leg.data()['amount'] as num).toDouble() < 0) {
-          debitLeg = leg;
-          break;
-        }
-      }
-      if (debitLeg == null) return null;
-
-      debitAccountId = debitLeg.data()['account_id'] as String;
-      debitAmount = (debitLeg.data()['amount'] as num).toDouble().abs();
-    } else {
-      debitAccountId = data['account_id'] as String;
-      debitAmount = (data['amount'] as num).toDouble().abs();
-    }
-
-    final accDoc = await _firestore
+  DocumentReference<Map<String, dynamic>> _accountRef(
+    String userId,
+    String accountId,
+  ) {
+    return _firestore
         .collection('users')
         .doc(userId)
         .collection('accounts')
-        .doc(debitAccountId)
-        .get();
-    final balance =
-        (accDoc.data()?['current_balance'] as num?)?.toDouble() ?? 0.0;
+        .doc(accountId);
+  }
 
-    if (CurrencyFormatter.covers(balance, debitAmount)) return null;
+  bool _accountUsable(
+    DocumentSnapshot<Map<String, dynamic>> snapshot,
+  ) {
+    return snapshot.exists && snapshot.data()?['deleted'] != true;
+  }
 
-    return {
-      'account_id': debitAccountId,
-      'amount': debitAmount,
-      'balance': balance,
+  ScheduledTransferLeg _legFromDoc(
+    String uuid,
+    Map<String, dynamic> data,
+  ) {
+    return ScheduledTransferLeg(
+      uuid: uuid,
+      groupId: (data['transfer_group_id'] as String?)?.trim(),
+      accountId: (data['account_id'] as String?)?.trim(),
+      amount: (data['amount'] as num?)?.toDouble(),
+      isScheduled: data['is_scheduled'] as bool? ?? false,
+      isExecuted: data['is_executed'] as bool? ?? false,
+      isDeleted: data['deleted'] as bool? ?? false,
+      annulledByAccountDeleted:
+          data['annulled_by_account_deleted'] as String?,
+      peerUuid: (data['transfer_peer_uuid'] as String?)?.trim(),
+    );
+  }
+
+  DateTime? _toLocalDate(dynamic value) {
+    if (value is Timestamp) return value.toDate().toLocal();
+    if (value is DateTime) return value.toLocal();
+    return null;
+  }
+
+  Map<String, dynamic> _executionFields() {
+    return <String, dynamic>{
+      'is_executed': true,
+      'is_scheduled': false,
+      'updated_at': FieldValue.serverTimestamp(),
     };
   }
 
-  /// Σημείωση αποτυχίας εκτέλεσης λόγω ανεπαρκούς υπολοίπου.
-  /// Η κίνηση ΜΕΝΕΙ προγραμματισμένη (δεν διαγράφεται, δεν αλλάζει υπόλοιπο)
-  /// και περιμένει απόφαση του χρήστη (διαγραφή ή νέα ημερομηνία).
-  Future<void> _markExecutionFailed(
-      String userId,
-      String transactionUuid,
-      Map<String, dynamic> data,
-      Map<String, dynamic> info,
-      ) async {
-    try {
-      final transactionType = data['transaction_type'] as String;
-      final transferGroupId = data['transfer_group_id'] as String?;
-      final txCol = _firestore
-          .collection('users')
-          .doc(userId)
-          .collection('transactions');
+  Map<String, dynamic> _failureFields() {
+    return <String, dynamic>{
+      'execution_failed': true,
+      'execution_failed_reason': 'insufficient_balance',
+      'execution_failed_at': FieldValue.serverTimestamp(),
+      'updated_at': FieldValue.serverTimestamp(),
+    };
+  }
 
-      final failFields = <String, dynamic>{
-        'execution_failed': true,
-        'execution_failed_reason': 'insufficient_balance',
-        'execution_failed_at': FieldValue.serverTimestamp(),
-        'updated_at': FieldValue.serverTimestamp(),
-      };
+  Map<String, dynamic> _balanceIncrementFields(double amount) {
+    return <String, dynamic>{
+      'current_balance': FieldValue.increment(amount),
+      'updated_at': FieldValue.serverTimestamp(),
+    };
+  }
 
-      if (transferGroupId != null) {
-        final legs = await txCol
-            .where('transfer_group_id', isEqualTo: transferGroupId)
-            .get();
-        final batch = _firestore.batch();
-        for (final leg in legs.docs) {
-          batch.update(leg.reference, failFields);
-        }
-        await batch.commit();
-      } else {
-        await txCol.doc(transactionUuid).update(failFields);
-      }
+  ScheduledExecutionResult _executedResult(
+    String uuid,
+    Map<String, dynamic> data, {
+    String? accountId,
+    String? accountName,
+    DateTime? scheduledForDate,
+  }) {
+    return ScheduledExecutionResult(
+      uuid: uuid,
+      status: ScheduledExecutionStatus.executed,
+      transactionType: data['transaction_type'] as String?,
+      amount: (data['amount'] as num?)?.toDouble(),
+      accountId: accountId,
+      accountName: accountName,
+      scheduledForDate: scheduledForDate,
+    );
+  }
 
-      // Ειδοποίηση συστήματος
-      try {
-        final scheduledDate =
-        (data['scheduled_for_date'] as Timestamp).toDate().toLocal();
-        final dateStr =
-            '${scheduledDate.day}/${scheduledDate.month}/${scheduledDate.year}';
-        final typeLabel =
-        transactionType == 'transfer' ? 'Η μεταφορά' : 'Το έξοδο';
-        final accountName = await getAccountName(
-          userId,
-          info['account_id'] as String,
-        );
+  ScheduledExecutionResult _insufficientResult(
+    String uuid,
+    Map<String, dynamic> data, {
+    required String accountId,
+    String? accountName,
+    DateTime? scheduledForDate,
+  }) {
+    return ScheduledExecutionResult(
+      uuid: uuid,
+      status: ScheduledExecutionStatus.insufficient,
+      transactionType: data['transaction_type'] as String?,
+      amount: (data['amount'] as num?)?.toDouble(),
+      accountId: accountId,
+      accountName: accountName,
+      scheduledForDate: scheduledForDate,
+    );
+  }
 
-        await NotificationsService().showImmediateNotification(
-          title: 'Προγραμματισμένη Κίνηση',
-          message:
-          '$typeLabel €${(info['amount'] as double).toStringAsFixed(2)} '
-              'ημερομηνίας $dateStr από «$accountName» δεν εκτελέστηκε '
-              'λόγω ανεπαρκούς υπολοίπου.',
-        );
-      } catch (e) {
-        DebugConfig.print('⚠️ Could not send failure notification: $e');
-      }
+  ScheduledExecutionResult _skippedResult(
+    String uuid,
+    ScheduledSkipReason reason,
+    Map<String, dynamic> data,
+  ) {
+    if (reason == ScheduledSkipReason.missingData) {
+      return _missingDataResult(uuid, data);
+    }
+    return ScheduledExecutionResult(
+      uuid: uuid,
+      status: ScheduledExecutionStatus.skipped,
+      skipReason: reason,
+      transactionType: data['transaction_type'] as String?,
+      amount: (data['amount'] as num?)?.toDouble(),
+      accountId: (data['account_id'] as String?)?.trim(),
+      scheduledForDate: _toLocalDate(data['scheduled_for_date']),
+    );
+  }
 
+  ScheduledExecutionResult _missingDataResult(
+    String uuid, [
+    Map<String, dynamic>? data,
+  ]) {
+    return ScheduledExecutionResult(
+      uuid: uuid,
+      status: ScheduledExecutionStatus.missingData,
+      transactionType: data?['transaction_type'] as String?,
+      amount: (data?['amount'] as num?)?.toDouble(),
+      accountId: (data?['account_id'] as String?)?.trim(),
+      scheduledForDate: _toLocalDate(data?['scheduled_for_date']),
+    );
+  }
+
+  ScheduledExecutionResult _errorResult(String uuid, Object error) {
+    if (error is FirebaseException) {
+      final code = error.code;
       DebugConfig.print(
-        '⛔ Scheduled transaction NOT executed (insufficient balance): $transactionUuid',
+        '🔴 Scheduled execution Firebase error ($code): ${error.message}',
+      );
+      if (code == 'permission-denied') {
+        return ScheduledExecutionResult(
+          uuid: uuid,
+          status: ScheduledExecutionStatus.denied,
+          errorCode: code,
+        );
+      }
+      return ScheduledExecutionResult(
+        uuid: uuid,
+        status: ScheduledExecutionStatus.retryable,
+        errorCode: code,
+      );
+    }
+
+    DebugConfig.print(
+      '🔴 Scheduled execution error (${error.runtimeType}): $error',
+    );
+    return ScheduledExecutionResult(
+      uuid: uuid,
+      status: ScheduledExecutionStatus.retryable,
+      errorCode: 'unknown',
+    );
+  }
+
+  Future<void> _notifyExecuted(ScheduledExecutionResult result) async {
+    try {
+      final transactionType = result.transactionType;
+      final typeLabel = transactionType == 'income'
+          ? 'Έσοδο'
+          : transactionType == 'expense'
+          ? 'Έξοδο'
+          : 'Μεταφορά';
+      final formattedAmount =
+          '€${(result.amount ?? 0).abs().toStringAsFixed(2)}';
+
+      await NotificationsService().showImmediateNotification(
+        title: 'Προγραμματισμένη Κίνηση',
+        message: '$typeLabel $formattedAmount εκτελέστηκε',
       );
     } catch (e) {
-      DebugConfig.print('🔴 Error marking execution failure: $e');
+      DebugConfig.print('⚠️ Could not send notification: $e');
+    }
+  }
+
+  Future<void> _notifyInsufficient(ScheduledExecutionResult result) async {
+    try {
+      final transactionType = result.transactionType;
+      final typeLabel = transactionType == 'transfer' ? 'Η μεταφορά' : 'Το έξοδο';
+      final date = result.scheduledForDate ?? DateTime.now();
+      final dateStr = '${date.day}/${date.month}/${date.year}';
+      final accountName = result.accountName ?? 'Άγνωστος Λογαριασμός';
+      final amount = (result.amount ?? 0).abs();
+
+      await NotificationsService().showImmediateNotification(
+        title: 'Προγραμματισμένη Κίνηση',
+        message:
+            '$typeLabel €${amount.toStringAsFixed(2)} '
+            'ημερομηνίας $dateStr από «$accountName» δεν εκτελέστηκε '
+            'λόγω ανεπαρκούς υπολοίπου.',
+      );
+    } catch (e) {
+      DebugConfig.print('⚠️ Could not send failure notification: $e');
     }
   }
 
@@ -691,59 +912,124 @@ class ScheduledTransactionsService {
     DebugConfig.print('✅ Failed transaction rescheduled: $transactionUuid');
   }
 
-  /// Ακύρωση προγραμματισμένης κίνησης (soft delete)
-  Future<void> cancelScheduledTransaction(
+  /// Ακύρωση προγραμματισμένης κίνησης (soft delete).
+  ///
+  /// Online-only: η απόφαση λαμβάνεται μέσα σε transaction, ώστε μια
+  /// ταυτόχρονη εκτέλεση να μην διαγραφεί. Καμία αλλαγή υπολοίπου.
+  Future<ScheduledCancelOutcome> cancelScheduledTransaction(
     String userId,
     String transactionUuid,
   ) async {
-    try {
-      final txRef = _firestore
-          .collection('users')
-          .doc(userId)
-          .collection('transactions')
-          .doc(transactionUuid);
+    final txRef = _transactionRef(userId, transactionUuid);
 
-      final txDoc = await txRef.get();
-
-      if (!txDoc.exists) {
-        throw Exception('Transaction not found');
-      }
-
-      final data = txDoc.data()!;
-      final transferGroupId = data['transfer_group_id'] as String?;
-
-      if (transferGroupId != null) {
-        // Cancel all legs of transfer
-        final transferLegs = await _firestore
-            .collection('users')
-            .doc(userId)
-            .collection('transactions')
-            .where('transfer_group_id', isEqualTo: transferGroupId)
-            .get();
-
-        final batch = _firestore.batch();
-
-        for (final leg in transferLegs.docs) {
-          batch.update(leg.reference, {
-            'deleted': true,
-            'updated_at': FieldValue.serverTimestamp(),
-          });
-        }
-
-        await batch.commit();
-      } else {
-        // Cancel single transaction
-        await txRef.update({
-          'deleted': true,
-          'updated_at': FieldValue.serverTimestamp(),
-        });
-      }
-
-      DebugConfig.print('✅ Scheduled transaction cancelled: $transactionUuid');
-    } catch (e) {
-      DebugConfig.print('🔴 Error cancelling scheduled transaction: $e');
-      rethrow;
+    // Pre-read μόνο για legacy μεταφορές χωρίς peer pointer.
+    final hintData = (await txRef.get()).data();
+    if (hintData == null) {
+      return ScheduledCancelOutcome.notFound;
     }
+
+    String? peerId;
+    if (hintData['transaction_type'] == 'transfer') {
+      final pointer =
+          (hintData['transfer_peer_uuid'] as String?)?.trim() ?? '';
+      if (pointer.isNotEmpty) {
+        peerId = pointer;
+      } else {
+        final groupId =
+            (hintData['transfer_group_id'] as String?)?.trim() ?? '';
+        if (groupId.isNotEmpty) {
+          final ids = await _queryActivePairIds(userId, groupId);
+          if (ids.length == 2) {
+            for (final id in ids) {
+              if (id != transactionUuid) {
+                peerId = id;
+                break;
+              }
+            }
+          }
+        }
+      }
+    }
+
+    return _firestore.runTransaction<ScheduledCancelOutcome>((transaction) async {
+      final mainSnapshot = await transaction.get(txRef);
+      if (!mainSnapshot.exists) {
+        return ScheduledCancelOutcome.notFound;
+      }
+
+      final main = mainSnapshot.data()!;
+      final isTransfer = main['transaction_type'] == 'transfer';
+      final isExecuted = main['is_executed'] as bool? ?? false;
+      final isDeleted = main['deleted'] as bool? ?? false;
+      final isScheduled = main['is_scheduled'] as bool? ?? false;
+
+      ScheduledTransferLeg? currentLeg;
+      ScheduledTransferLeg? peerLeg;
+      DocumentReference<Map<String, dynamic>>? peerRef;
+
+      if (isTransfer) {
+        currentLeg = _legFromDoc(transactionUuid, main);
+        final freshPointer =
+            (main['transfer_peer_uuid'] as String?)?.trim() ?? '';
+        final resolvedPeerId =
+            freshPointer.isNotEmpty ? freshPointer : peerId;
+
+        if (resolvedPeerId != null &&
+            resolvedPeerId.isNotEmpty &&
+            resolvedPeerId != transactionUuid) {
+          peerRef = _transactionRef(userId, resolvedPeerId);
+          final peerSnapshot = await transaction.get(peerRef);
+          if (peerSnapshot.exists) {
+            peerLeg = _legFromDoc(peerSnapshot.id, peerSnapshot.data()!);
+          }
+        }
+      }
+
+      final decision = ScheduledExecutionPolicy.cancelDecision(
+        exists: true,
+        isScheduled: isScheduled,
+        isExecuted: isExecuted,
+        isDeleted: isDeleted,
+        isTransfer: isTransfer,
+        currentLeg: currentLeg,
+        peerLeg: peerLeg,
+      );
+      final outcome = _toCancelOutcome(decision);
+      if (outcome != ScheduledCancelOutcome.cancelled) {
+        return outcome;
+      }
+
+      transaction.update(txRef, _cancelFields());
+      if (peerRef != null) {
+        transaction.update(peerRef, _cancelFields());
+      }
+
+      return ScheduledCancelOutcome.cancelled;
+    });
+  }
+
+  ScheduledCancelOutcome _toCancelOutcome(
+    ScheduledCancelDecision decision,
+  ) {
+    switch (decision) {
+      case ScheduledCancelDecision.cancelled:
+        return ScheduledCancelOutcome.cancelled;
+      case ScheduledCancelDecision.alreadyExecuted:
+        return ScheduledCancelOutcome.alreadyExecuted;
+      case ScheduledCancelDecision.alreadyCancelled:
+        return ScheduledCancelOutcome.alreadyCancelled;
+      case ScheduledCancelDecision.notFound:
+        return ScheduledCancelOutcome.notFound;
+      case ScheduledCancelDecision.inconsistentPair:
+        return ScheduledCancelOutcome.inconsistentPair;
+    }
+  }
+
+  Map<String, dynamic> _cancelFields() {
+    return <String, dynamic>{
+      'deleted': true,
+      'updated_at': FieldValue.serverTimestamp(),
+    };
   }
 
   /// Λήψη προγραμματισμένων κινήσεων

@@ -309,6 +309,17 @@ class _AppStartState extends State<AppStart> {
 
   // ✅ ΝΕΟΣ ΜΕΘΟΔΟΣ: Έλεγχος προγραμματισμένων κινήσεων
   Future<void> _checkScheduledTransactions(String userId) async {
+    // AUD-022: offline δεν εκτελείται καμία προγραμματισμένη κίνηση.
+    // Αναβάλλεται στον επόμενο έλεγχο — καμία offline ουρά.
+    if (_isConfirmedOffline()) {
+      DebugConfig.print(
+        '📴 Scheduled execution skipped (offline) — θα επαναληφθεί στον '
+        'επόμενο έλεγχο',
+      );
+      ScheduledTransactionsService.lastExecutedCount = 0;
+      return;
+    }
+
     try {
       DebugConfig.print('🔍 Checking scheduled transactions for user: $userId');
 

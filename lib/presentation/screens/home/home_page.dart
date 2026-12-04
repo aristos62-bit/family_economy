@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
+import 'package:provider/provider.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
+import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/session/session_scope.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/presentation/screens/transactions/transaction_entry_page.dart';
@@ -34,6 +36,9 @@ class _HomePageState extends State<HomePage> {
 
   // ✅ Timer για periodic check
   Timer? _scheduledCheckTimer;
+
+  // AUD-022: αποφυγή παράλληλων ελέγχων (timer + startup/χειροκίνητος)
+  bool _scheduledCheckRunning = false;
 
   // 7 tabs
   final List<IconData> _icons = const [
@@ -108,6 +113,17 @@ class _HomePageState extends State<HomePage> {
 
   // ✅ ΔΙΟΡΘΩΣΗ: Παίρνουμε το userId ΕΔΩ (όχι στο initState)
   Future<void> _checkScheduledTransactions() async {
+    if (!mounted || _scheduledCheckRunning) return;
+
+    // AUD-022: offline η εκτέλεση αναβάλλεται· δεν ανοίγουμε transaction.
+    if (context.read<ConnectivityService>().isConfirmedOffline) {
+      DebugConfig.print(
+        '📴 Periodic scheduled check skipped (offline) — defer to next check',
+      );
+      return;
+    }
+
+    _scheduledCheckRunning = true;
     try {
       // ✅ Safe: Το context είναι διαθέσιμο εδώ (μέσα στο callback)
       if (!mounted) return;
@@ -131,6 +147,8 @@ class _HomePageState extends State<HomePage> {
       }
     } catch (e) {
       DebugConfig.print('❌ Periodic check error: $e');
+    } finally {
+      _scheduledCheckRunning = false;
     }
   }
 
@@ -240,10 +258,44 @@ class _HomePageState extends State<HomePage> {
 
       try {
         if (choice == 'delete') {
-          await service.cancelScheduledTransaction(userId, uuid);
+          // AUD-022: η ακύρωση είναι online-only — το reschedule παραμένει.
+          if (context.read<ConnectivityService>().isConfirmedOffline) {
+            AppMessenger.info(
+              context,
+              'Η διαγραφή απαιτεί σύνδεση. Μπορείτε να επαναπρογραμματίσετε.',
+            );
+            continue;
+          }
+
+          final outcome = await service.cancelScheduledTransaction(
+            userId,
+            uuid,
+          );
           if (!mounted) return;
-          AppMessenger.success(context, 'Η κίνηση διαγράφηκε');
-          return;
+
+          switch (outcome) {
+            case ScheduledCancelOutcome.cancelled:
+              AppMessenger.success(context, 'Η κίνηση διαγράφηκε');
+              return;
+            case ScheduledCancelOutcome.alreadyExecuted:
+              AppMessenger.info(
+                context,
+                'Η κίνηση έχει ήδη εκτελεστεί και δεν μπορεί να διαγραφεί.',
+              );
+              return;
+            case ScheduledCancelOutcome.alreadyCancelled:
+              AppMessenger.info(context, 'Η κίνηση έχει ήδη ακυρωθεί.');
+              return;
+            case ScheduledCancelOutcome.notFound:
+              AppMessenger.info(context, 'Η κίνηση δεν βρέθηκε.');
+              return;
+            case ScheduledCancelOutcome.inconsistentPair:
+              AppMessenger.error(
+                context,
+                'Η μεταφορά δεν είναι συνεπής· δεν έγινε καμία αλλαγή.',
+              );
+              return;
+          }
         }
 
         if (choice == 'reschedule') {

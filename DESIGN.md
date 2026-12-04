@@ -244,7 +244,7 @@ pubspec.yaml  (version: 2.3.23+30)        ← ΜΟΝΟ εδώ αλλάζει η 
 
 | Στοιχείο | Πλήθος |
 |---|---|
-| Dart αρχεία στο `lib/` | **127** (0 tracked `*.backup`· τα τοπικά είναι ignored) |
+| Dart αρχεία στο `lib/` | **129** (0 tracked `*.backup`· τα τοπικά είναι ignored) |
 | Σελίδες (`*_page.dart`) | 32 |
 | Αρχεία Oil module | 13 (`oil_page.dart` + `oil/`) |
 | Providers | 7 |
@@ -299,6 +299,7 @@ lib/
       firestore_cache_policy.dart              # AUD-014: persistence/cache ανά πλατφόρμα, one-time legacy Web flag (καθαρό Dart)
       session_cleanup_policy.dart              # AUD-016: pending record, startup action, per-uid keys, no downgrade (καθαρό Dart)
       write_outcome.dart                       # AUD-021: confirmed/queued/denied/failed για εγγραφές κινήσεων (καθαρό Dart)
+      scheduled_execution_policy.dart          # AUD-022: due/skip/cancel για προγραμματισμένες κινήσεις (καθαρό Dart)
       account_deletion_policy.dart             # Κανόνας πλήρους διαγραφής: σειρά 12 συλλογών, chunks, μηνύματα (SEC-005, καθαρό Dart)
       app_info.dart                            # έκδοση από package_info_plus (footer Επιλογών)
       app_lock_policy.dart                     # E109: κανόνας κλειδώματος σε resume, grace 5s (καθαρό Dart)
@@ -588,9 +589,14 @@ lib/
 
 | Στοιχείο | Τιμή |
 |---|---|
-| Πεδία | `is_scheduled`, `is_executed`, `scheduled_for_date` |
-| Έλεγχος στην εκκίνηση | `AppStart → checkAndExecutePendingTransactions` |
-| Περιοδικός έλεγχος | `home_page.dart` — `Timer.periodic(Duration(hours: 1))` |
+| Πεδία | `is_scheduled`, `is_executed`, `scheduled_for_date`, `transfer_peer_uuid` |
+| Έλεγχος στην εκκίνηση | `AppStart → checkAndExecutePendingTransactions` (μόνο online) |
+| Περιοδικός έλεγχος | `home_page.dart` — `Timer.periodic(Duration(hours: 1))` (μόνο online, ένας τη φορά) |
+| Ατομικότητα (AUD-022) | Μία `runTransaction` ανά κίνηση (ή ζεύγος μεταφοράς): reads πριν τα writes, guard `is_executed`· επιστρέφει typed `ScheduledExecutionResult` |
+| Ακύρωση (AUD-022) | `cancelScheduledTransaction` σε transaction με έλεγχο `is_executed`/ζεύγους· typed `ScheduledCancelOutcome` |
+| Offline | Καμία εκτέλεση/ακύρωση· αναβολή στον επόμενο έλεγχο (χωρίς offline ουρά) |
+| Policy | `lib/core/utils/scheduled_execution_policy.dart` — due ημερομηνία, skip reasons, ακεραιότητα ζεύγους, cancel decision |
+| Server guard | `firestore.rules`: εκτέλεση μόνο `is_executed` false→true, με `scheduled_for_date.toMillis() <= request.time` |
 | Μεταφορές | Δημιουργία transfer category μέσω `_getOrCreateTransferCategory` |
 
 ### 5.12 Oil module & exports
@@ -852,6 +858,8 @@ exists(/databases/$(database)/documents/users/$(userId))
 
 **SEC-008 — allow-list δημιουργίας (⏸️ ΑΝΕΝΕΡΓΟ από 29/11/2026, βλ. `oldsessions/61-sec008-deferred.md`):** όταν ενεργό, το πλήρες root create απαιτεί `exists(access_allowlist/{lower(email)})`· το marker create (`deleted`, `deleted_at`, `updated_at`) επιτρέπεται χωρίς allow-list (SEC-005b) και η έξοδος από `deleted` απαιτεί allow-list. Read/update υπαρχόντων docs δεν αλλάζουν.
 
+**AUD-022 — ατομική εκτέλεση προγραμματισμένων:** στο `update` των `transactions` η μετάβαση `is_executed` false→true επιτρέπεται μόνο όταν το doc δεν είναι `deleted`/`execution_failed`, έχει `scheduled_for_date` και ισχύει `scheduled_for_date.toMillis() <= request.time.toMillis()`· η ημερομηνία δεν αλλάζει κατά την εκτέλεση και δεν επιτρέπεται οπισθοχώρηση `scheduled_for_date` σε κανένα update. Το `is_scheduled` επιτρέπεται μόνο true→false (ποτέ false→true)· το `is_executed` μόνο false→true (ποτέ true→false).
+
 Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rules` (αποτελέσματα και αναλυτικές περιπτώσεις: `oldsessions/`).
 
 ### 7.2 Όρια της validation — τι **δεν** καλύπτεται
@@ -1064,6 +1072,7 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 | L37 | **Recents (E109):** το στιγμιότυπο της εφαρμογής στη λίστα «Πρόσφατων» του Android δείχνει το περιεχόμενο της τελευταίας οθόνης· δεν υπάρχει `FLAG_SECURE` (native αλλαγή, εκτός scope E109 — P4) | §8.7 |
 | L38 | **Offline + κενό cache (E109):** αν στο login το `ensureUserDocument` δεν επιστρέψει `data`, δεν γίνεται `SessionLockService.attach` → κανένα κλείδωμα σε resume μέχρι την επόμενη εκκίνηση (ίδια φιλοσοφία με E65· καταγράφεται, δεν μπλοκάρει την είσοδο) | §4.3, §8.7 |
 | L39 | **Windows at-rest (AUD-014, AUD-016):** το Firestore cache είναι unencrypted at rest· προστασία μόνο με BitLocker/Device Encryption. Το cache καθαρίζεται στην επόμενη ψυχρή εκκίνηση (deferred) και το `clearPersistence()` δεν είναι secure erase | §7.3 |
+| L40 | **Scheduled execution (AUD-022):** offline δεν εκτελείται ούτε ακυρώνεται καμία προγραμματισμένη κίνηση — αναβάλλεται στον επόμενο online έλεγχο (χωρίς offline ουρά)· η ημερομηνία εκτέλεσης επικυρώνεται με `request.time` στον server | §5.11 |
 
 ---
 

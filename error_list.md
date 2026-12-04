@@ -8,7 +8,7 @@
 
 ## Σειρά εκκρεμοτήτων (τι κάνουμε μετά)
 
-> **Ενεργή σειρά (03/12/2026):** τα ευρήματα του εξωτερικού security audit — βλ. **«Security Audit 01/12/2026»** παρακάτω. Επόμενο στη σειρά: **AUD-022** (SEC-022) — επόμενο ανοιχτό Medium· το **AUD-006-R4** (Low) μένει εκτός σειράς audit.
+> **Ενεργή σειρά (04/12/2026):** τα ευρήματα του εξωτερικού security audit — βλ. **«Security Audit 01/12/2026»** παρακάτω. Επόμενο στη σειρά: **AUD-025** (SEC-025) — επόμενο ανοιχτό Medium· το **AUD-006-R4** (Low) μένει εκτός σειράς audit.
 
 > **Αποσύρθηκε (01/12/2026):** **SEC-008** (allow-list εγγραφής) — η αναμονή του ως εκκρεμότητα δεν κρίθηκε αποδεκτή· βγήκε από τη σειρά ενεργειών. Το **SEC-007** (validation πεδίων) ολοκληρώθηκε 29/11/2026.
 
@@ -47,7 +47,7 @@
 | AUD-019 | SEC-019 | Ειδοποιήσεις με ποσά χωρίς πολιτική οθόνης κλειδώματος | 🔵 Low | ✅ FIXED | 2026-12-02 |
 | AUD-020 | SEC-020 | Εξαγωγές PDF/Excel μη κρυπτογραφημένες χωρίς προειδοποίηση | ⚪ Info | ℹ️ INFO | 2026-12-02 |
 | AUD-021 | SEC-021 | Ψευδής «Η κίνηση αποθηκεύτηκε» πριν την επιβεβαίωση | 🟡 Medium | ✅ FIXED | 2026-12-03 |
-| AUD-022 | SEC-022 | Μη ατομική εκτέλεση προγραμματισμένων κινήσεων | 🟡 Medium | ⏳ OPEN | 2026-12-01 |
+| AUD-022 | SEC-022 | Μη ατομική εκτέλεση προγραμματισμένων κινήσεων | 🟡 Medium | ✅ FIXED | 2026-12-04 |
 | AUD-023 | SEC-023 | Έλεγχος υπολοίπου μόνο από τοπική cache | 🔵 Low | ⏳ OPEN | 2026-12-01 |
 | AUD-024 | SEC-024 | Διαγραφή λογαριασμού χωρίς re-auth | 🔵 Low | ✅ FIXED (E86) | 2026-11-27 |
 | AUD-025 | SEC-025 | Release APK υπογράφεται με debug keystore | 🟡 Medium | ⏳ OPEN | 2026-12-01 |
@@ -60,6 +60,7 @@
 | AUD-032 | SEC-032 | Admin script με service account πλήρους πρόσβασης | ⚪ Info | ⏳ OPEN | 2026-12-01 |
 | AUD-033 | SEC-033 | Soft-deleted δεδομένα χωρίς αυτόματη εκκαθάριση | ⚪ Info | ⏳ OPEN | 2026-12-01 |
 
+> **AUD-022 ✅ FIXED (04/12/2026):** ατομική εκτέλεση ανά κίνηση/ζεύγος μεταφοράς με `runTransaction` (reads πριν τα writes, guard `is_executed`) και typed `ScheduledExecutionResult`· ακύρωση σε transaction με typed `ScheduledCancelOutcome` (cancel race)· νέο pure `scheduled_execution_policy.dart` (due/skip/cancel)· offline δεν εκτελείται/ακυρώνεται τίποτα (αναβολή, χωρίς ουρά)· `firestore.rules` με `request.time` guard και απαγόρευση οπισθοχώρησης/ανάποδων μεταβάσεων· 36 νέα unit tests + 5 νέα rules checks → **575/575**, **119/119**, analyze 0/0/0· Λεπτομέρειες: `oldsessions/82-aud022-atomic-scheduled.md`.
 > **AUD-021 ✅ FIXED (03/12/2026):** νέο pure `WriteOutcome`/`awaitWriteOutcome` (`lib/core/utils/write_outcome.dart`) με 4 καταστάσεις (confirmed/queued/denied/failed), 3s όριο και late-error callback. Οι 4 ροές (create, scheduled, edit, delete) περιμένουν την έκβαση πριν το μήνυμα/reset· νέο `MessagePolicy.writeQueued`· `_SaveButton` με spinner/guard. Services/schema/rules αμετάβλητα· 11 νέα tests → **539/539**, analyze 0/0/0. Λεπτομέρειες: `oldsessions/81-aud021-write-outcome.md`.
 > **AUD-002 ✅ FIXED (01/12/2026):** demo credentials βγήκαν από 8 scripts + 2 docs· `device test/` και `.env*` στο `.gitignore`· rotation κωδικού (χειροκίνητο). Λεπτομέρειες: `oldsessions/70-sec002-credentials.md`.
 > **AUD-004 ✅ FIXED (01/12/2026):** `.env`/`.env.*` στο `.gitignore` (ίδια αλλαγή με το AUD-002).
@@ -91,6 +92,7 @@
 |---|---|---|---|---|---|---|
 | 2026-12-03 | Docs — `DESIGN.md` §2.2 (AndroidManifest) | Το `allowBackup` αναφερόταν ως «Δεν δηλώνεται → ισχύει το default (`true`)» και δεν μνημονευόταν το `dataExtractionRules`, ενώ από το **AUD-015** (02/12/2026) το manifest έχει `android:allowBackup="false"` + `android:dataExtractionRules="@xml/data_extraction_rules"` (`AndroidManifest.xml:12-13`) | Παραπλανητική τεκμηρίωση ασφάλειας — το DESIGN εμφάνιζε ενεργό το Android backup ενώ είναι κλειστό | Ενημέρωση §2.2 με την πραγματική τιμή + την εξαίρεση όλων των domains (`res/xml/data_extraction_rules.xml`, API 31+) | P4 | ✅ FIXED 2026-12-03 |
 | 2026-12-03 | Docs — `DESIGN.md` §3.1/§3.2/§4.1/§5.1/§8.5/§11 | Σταθερά **124** Dart αρχεία στο `lib/` (πραγματικό **127**), **69** άμεσες κλήσεις Firestore σε **30** αρχεία (πραγματικό **71** σε **31**), έλειπε το `firestore_cache_policy.dart` από το δέντρο του §3.2 και αρκετά line refs του `main.dart` ήταν μετατοπισμένα μετά τα AUD-014/AUD-016 | Παραπλανητικές μετρήσεις και αναφορές γραμμών στην τεκμηρίωση | Ενημέρωση μετρήσεων και line refs (**124→127**, **69/30→71/31**, §4.1/`main.dart`) | P4 | ✅ FIXED 2026-12-03 |
+| 2026-12-03 | Account deletion / scheduled execution | Το preflight της διαγραφής λογαριασμού (`accounts_page.dart:1473-1508`) και η εκτέλεση προγραμματισμένης μεταφοράς μπορούν να διασταυρωθούν μετά το preflight· αν η εκτέλεση commitάρει πρώτη, το πλάνο έχει υπολογιστεί ως pending (0 deltas) και το peer υπόλοιπο δεν αντιστρέφεται | Λανθασμένο υπόλοιπο peer λογαριασμού μετά τη διαγραφή | **Καμία ενέργεια (αποδεκτό residual).** Ο μηχανισμός «pending πλάνο → apply» δεν είναι εφικτός: το `decide` επιστρέφει `blockPending` (`account_delete_guard.dart:143-153`) και το `applyAccountDeletePlan` εκτελείται μόνο για καθαρό λογαριασμό (`accounts_page.dart:1481-1508`). Το πραγματικό κατάλοιπο είναι στενό TOCTOU μεταξύ fresh preflight και apply και πρακτικά μη αναπαραγώγιμο. | P4 | 🚫 WON'T FIX 2026-12-03 |
 
 ## Μελλοντικά Features
 

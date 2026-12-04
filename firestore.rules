@@ -378,6 +378,12 @@ service cloud.firestore {
         allow read, delete: if isOwner();
         allow create: if isOwner() && subCreateOk()
           && (isTombstoneCreate() || isFullCreate());
+        // AUD-022: εκτέλεση = μόνο μετάβαση is_executed false→true, μόνο due
+        // με ώρα server (request.time) και χωρίς αλλαγή scheduled_for_date.
+        function isExecution() {
+          return request.resource.data.get('is_executed', false) == true
+            && resource.data.get('is_executed', false) == false;
+        }
         allow update: if isOwner() && subUpdateOk()
           && (!touched('amount')
               || (numInRange(request.resource.data.amount, -1000000000, 1000000000)
@@ -392,11 +398,30 @@ service cloud.firestore {
                   && (!('account_id' in resource.data)
                       || resource.data.account_id == null)))
           && (!touched('is_scheduled')
-              || request.resource.data.is_scheduled is bool)
+              || (request.resource.data.is_scheduled is bool
+                  && (request.resource.data.is_scheduled
+                        == resource.data.get('is_scheduled', false)
+                      || (resource.data.get('is_scheduled', false) == true
+                          && request.resource.data.is_scheduled == false))))
           && (!touched('is_executed')
-              || request.resource.data.is_executed is bool)
+              || (request.resource.data.is_executed is bool
+                  && (request.resource.data.is_executed
+                        == resource.data.get('is_executed', false)
+                      || (resource.data.get('is_executed', false) == false
+                          && request.resource.data.is_executed == true))))
           && (!touched('scheduled_for_date')
-              || request.resource.data.scheduled_for_date is timestamp)
+              || (request.resource.data.scheduled_for_date is timestamp
+                  && (!('scheduled_for_date' in resource.data)
+                      || (resource.data.scheduled_for_date is timestamp
+                          && request.resource.data.scheduled_for_date.toMillis() >= resource.data.scheduled_for_date.toMillis()))))
+          && (!isExecution()
+              || (resource.data.get('deleted', false) != true
+                  && resource.data.get('execution_failed', false) != true
+                  && 'scheduled_for_date' in resource.data
+                  && resource.data.scheduled_for_date is timestamp
+                  && request.resource.data.get('scheduled_for_date', null) is timestamp
+                  && request.resource.data.scheduled_for_date.toMillis() == resource.data.scheduled_for_date.toMillis()
+                  && request.resource.data.scheduled_for_date.toMillis() <= request.time.toMillis()))
           && (!touched('deleted') || request.resource.data.deleted is bool)
           && (!touched('updated_at')
               || request.resource.data.updated_at is timestamp)
