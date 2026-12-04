@@ -51,8 +51,9 @@
   μήνυμα· το debug build δουλεύει κανονικά.
 - **Λάθος/παλιό keystore:** το `apksigner` guard απορρίπτει το APK πριν το
   rename.
-- **Εγκατάσταση πάνω σε debug-signed έκδοση:** απαιτεί uninstall λόγω
-  διαφορετικού certificate (έγινε μία φορά στη συσκευή δοκιμών).
+- **Αλλαγή certificate στο ίδιο applicationId:** απαιτεί uninstall· το
+  `com.example.family_economy` δεν είχε προηγούμενη εγκατάσταση στη
+  συσκευή δοκιμών.
 
 ## Quality gates
 
