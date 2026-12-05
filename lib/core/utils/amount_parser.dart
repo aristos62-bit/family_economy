@@ -217,8 +217,10 @@ double? parseStoredAmount(dynamic raw) {
 
 final RegExp _machinePattern = RegExp(r'^-?\d+(?:\.\d+)?$');
 
+/// AUD-050: χωρίς αρχικά μηδενικά — το ακέραιο μέρος είναι `0` ή αρχίζει
+/// από 1–9 (αλλιώς το `0.500` θα διαβαζόταν ως 500).
 final RegExp _greekPattern = RegExp(
-  r'^(-?)(?:(\d+)|(\d{1,3}(?:\.\d{3})+))(?:,(\d+))?$',
+  r'^(-?)(?:(0|[1-9]\d*)|([1-9]\d{0,2}(?:\.\d{3})+))(?:,(\d+))?$',
 );
 
 class _GreekParse {

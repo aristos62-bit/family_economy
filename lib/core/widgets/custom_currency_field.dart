@@ -8,7 +8,6 @@
 // ============================================================
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
 
 import '../accessibility/accessibility_service.dart';
 import '../theme/ui_tokens.dart';
@@ -279,13 +278,8 @@ class _CustomCurrencyFieldState extends State<CustomCurrencyField> {
             decimal: widget.policy.maxDecimals > 0,
             signed: widget.policy.allowNegative,
           ),
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(
-              widget.policy.allowNegative
-                  ? RegExp(r'[0-9.,\-]')
-                  : RegExp(r'[0-9.,]'),
-            ),
-          ],
+          // AUD-052: χωρίς φίλτρο χαρακτήρων — τίποτα δεν σβήνεται σιωπηλά·
+          // το κείμενο μένει ως έχει και το κρίνει ο parser.
           textInputAction: widget.textInputAction ?? TextInputAction.done,
           onChanged: _onChanged,
           onEditingComplete: () {

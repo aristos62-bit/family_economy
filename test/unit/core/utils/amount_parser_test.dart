@@ -39,6 +39,39 @@ void main() {
     test('αρνητικό επιτρέπεται σε επίπεδο γραμματικής', () {
       expect((parseAmountInput('-5,5') as AmountValid).value, -5.5);
     });
+
+    test('AUD-050: αρχικά μηδενικά → AmountInvalid(format)', () {
+      for (final text in const [
+        '0.500',
+        '0.001',
+        '01.500',
+        '000.500',
+        '007',
+        '00',
+        '00,5',
+        '-007',
+      ]) {
+        final result = parseAmountInput(text, maxDecimals: 3);
+        expect(result, isA<AmountInvalid>(), reason: text);
+        expect(
+          (result as AmountInvalid).error,
+          AmountError.format,
+          reason: text,
+        );
+      }
+    });
+
+    test('AUD-050: το μηδέν ως ακέραιο μέρος παραμένει έγκυρο', () {
+      expect((parseAmountInput('0') as AmountValid).value, 0);
+      expect((parseAmountInput('0,5') as AmountValid).value, 0.5);
+      expect((parseAmountInput('-0,5') as AmountValid).value, -0.5);
+      expect(
+        (parseAmountInput('0,001', maxDecimals: 3) as AmountValid).value,
+        0.001,
+      );
+      expect((parseAmountInput('10') as AmountValid).value, 10);
+      expect((parseAmountInput('100.000') as AmountValid).value, 100000);
+    });
   });
 
   group('validateAmountInput (πολιτικές πεδίων)', () {
