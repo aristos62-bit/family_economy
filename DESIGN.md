@@ -702,7 +702,7 @@ machine-first, ώστε το `1.500` σε String του Firestore να σημα�
 | `core/widgets/custom_currency_field.dart` | Policy-driven πεδίο με tri-state `onResult`, `externalErrorText` και blur formatting **μόνο** σε έγκυρη τιμή |
 | `core/utils/number_display.dart` | `decimal` / `percent` / `quantity` / `rate` / `compact` με `el_GR`· ποτέ εκθετική μορφή |
 | `core/utils/currency_formatter.dart` | `formatForInput` για prefill — ελληνική μορφή χωρίς σύμβολο νομίσματος |
-| Save gates | Κίνηση, προϋπολογισμός (σάρωση όλων των controllers + expand/scroll στην πρώτη κατηγορία) και αρχικό υπόλοιπο λογαριασμού ελέγχουν πριν από την εγγραφή |
+| Save gates | Κίνηση, προϋπολογισμός (σάρωση όλων των controllers + expand/scroll στην πρώτη κατηγορία), αρχικό υπόλοιπο λογαριασμού και δεξαμενή πετρελαίου (δέσμευση ορατών διαστάσεων + scroll στην κάρτα) ελέγχουν πριν από την εγγραφή |
 | Restore/duplicate | `AccountRestoreFailure.unreadableAmount`: μη αναγνώσιμο αποθηκευμένο ποσό → ματαίωση πριν από κάθε γραφή· επανέλεγχος και του fresh plan |
 | Oil / converter / stats4 | Τιμή/λίτρα έως 3 δεκαδικά, διαστάσεις έως 2· converter χωρίς όριο 1 δισ. και με 10 δεκαδικά· ποσοστό στόχου ακέραιο 1–50 |
 
@@ -1127,7 +1127,7 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 | L39 | **Windows at-rest (AUD-014, AUD-016):** το Firestore cache είναι unencrypted at rest· προστασία μόνο με BitLocker/Device Encryption. Το cache καθαρίζεται στην επόμενη ψυχρή εκκίνηση (deferred) και το `clearPersistence()` δεν είναι secure erase | §7.3 |
 | L40 | **Scheduled execution (AUD-022):** offline δεν εκτελείται ούτε ακυρώνεται καμία προγραμματισμένη κίνηση — αναβάλλεται στον επόμενο online έλεγχο (χωρίς offline ουρά)· η ημερομηνία εκτέλεσης επικυρώνεται με `request.time` στον server | §5.11 |
 | L41 | **Έλεγχος υπολοίπου (AUD-023):** η απόφαση «επαρκεί;» γίνεται με φρέσκια ανάγνωση πριν το batch, αλλά το παράθυρο read→write παραμένει (κίνηση άλλης συσκευής ανάμεσα στην ανάγνωση και το commit)· offline/cache/timeout → `unavailable` → η κίνηση επιτρέπεται· Web memory-only cache· **δεν** υπάρχει server-side κανόνας `current_balance >= 0` (απόφαση 4Α) | §5.3, §5.4 |
-| L42 | **Ποσά (AUD-034…037):** η γραμματική εισόδου είναι αυστηρή (`1.5` μη έγκυρο)· τα αποθηκευμένα ≥1 δισ. ή μη αναγνώσιμα γίνονται `null` και ματαιώνουν restore/duplicate· δεν υπάρχει server-side έλεγχος μορφής πέρα από τα όρια των `firestore.rules`· στη Δεξαμενή Πετρελαίου μια μη έγκυρη διάσταση δεν αποθηκεύεται, αλλά η σελίδα μπορεί να εμφανίσει success για τις υπόλοιπες (AUD-038) | §5.16, §8.12 |
+| L42 | **Ποσά (AUD-034…037):** η γραμματική εισόδου είναι αυστηρή (`1.5` μη έγκυρο)· τα αποθηκευμένα ≥1 δισ. ή μη αναγνώσιμα γίνονται `null` και ματαιώνουν restore/duplicate· δεν υπάρχει server-side έλεγχος μορφής πέρα από τα όρια των `firestore.rules` | §5.16, §8.12 |
 
 ---
 

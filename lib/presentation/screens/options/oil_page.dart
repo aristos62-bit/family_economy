@@ -5,6 +5,7 @@ import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
+import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/session/session_scope.dart';
 import 'package:family_economy/core/services/connectivity_service.dart';
 import 'oil/oil.dart';
@@ -24,6 +25,10 @@ class _OilPageState extends State<OilPage> {
   bool _isSaving = false;
   bool _settingsLoaded = false;
   String? _errorMessage;
+
+  /// AUD-038: πρόσβαση στη δέσμευση των ορατών διαστάσεων πριν τη γραφή.
+  final GlobalKey<DimensionsCardState> _dimensionsKey =
+      GlobalKey<DimensionsCardState>();
 
   @override
   void initState() {
@@ -126,6 +131,8 @@ class _OilPageState extends State<OilPage> {
   }
 
   Future<void> _saveSettings() async {
+    if (_isSaving) return;
+
     final connectivity = context.read<ConnectivityService>();
     if (connectivity.isOffline) {
       AppMessenger.warning(
@@ -136,6 +143,38 @@ class _OilPageState extends State<OilPage> {
     }
 
     if (_settings == null) return;
+
+    // AUD-038: το blur του πεδίου τρέχει το commit του CustomCurrencyField.
+    FocusScope.of(context).unfocus();
+
+    final dimensionsState = _dimensionsKey.currentState;
+    if (dimensionsState == null) {
+      // Fail closed: χωρίς δέσμευση των ορατών τιμών δεν γίνεται γραφή.
+      DebugConfig.print('OIL save blocked: dimensions state not available');
+      AppMessenger.error(context, MessagePolicy.genericError);
+      return;
+    }
+
+    final invalid = dimensionsState.commitPendingValues();
+    if (invalid != null) {
+      DebugConfig.print('OIL save blocked: invalid dimension');
+      AppMessenger.error(
+        context,
+        oilDimensionError(invalid) ?? MessagePolicy.genericError,
+      );
+      final cardContext = _dimensionsKey.currentContext;
+      if (cardContext != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          Scrollable.ensureVisible(
+            cardContext,
+            duration: const Duration(milliseconds: 250),
+            alignment: 0.1,
+          );
+        });
+      }
+      return;
+    }
 
     // Ενημέρωση του dimensionsByType map με τις τρέχουσες διαστάσεις
     final updatedMap = Map<String, List<double>>.from(
@@ -469,6 +508,7 @@ class _OilPageState extends State<OilPage> {
                             ),
                             const SizedBox(height: 16),
                             DimensionsCard(
+                              key: _dimensionsKey,
                               type: _settings!.type,
                               dim1: _settings!.dim1,
                               dim2: _settings!.dim2,

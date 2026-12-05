@@ -24,10 +24,10 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.3.28+35** |
-| Τελευταίο κεφάλαιο | **88** — Ενιαία πολιτική ελληνικών αριθμών/ποσών (AUD-034…037) |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **636/636** · rules emulator ✅ **119/119** · rules deployed ✅ `family-economy-d1b4d` · apk release ✅ (2.3.24) · Windows installer ✅ (2.3.24.31) · device test ✅ (POCO X3, 2.3.28+35) |
-| Επόμενη εκκρεμότητα | **AUD-026** (SEC-026) ⏳ Low — επόμενο ανοιχτό audit finding · υπόλοιπα 9 ανοιχτά + **AUD-006-R4** (Low) + **AUD-038** (P3) στο `error_list.md` · P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Έκδοση | **2.3.29+36** |
+| Τελευταίο κεφάλαιο | **89** — Δεξαμενή Πετρελαίου: δέσμευση διαστάσεων πριν την αποθήκευση (AUD-038) |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **642/642** · rules emulator ✅ **119/119** · rules deployed ✅ `family-economy-d1b4d` · apk release ✅ (2.3.24) · Windows installer ✅ (2.3.24.31) · device test ✅ (POCO X3, 2.3.28+35) |
+| Επόμενη εκκρεμότητα | **AUD-026** (SEC-026) ⏳ Low — επόμενο ανοιχτό audit finding · υπόλοιπα 9 ανοιχτά + **AUD-006-R4** (Low) στο `error_list.md` · P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
@@ -121,14 +121,15 @@
 | 86 | 2026-12-05 | 75 | [AUD-017: κάλυμμα ιδιωτικότητας](oldsessions/86-aud017-privacy-shield.md) | Android `FLAG_SECURE` (screenshots/recording/Recents, debug+release)· Windows `SetWindowDisplayAffinity` (`WDA_EXCLUDEFROMCAPTURE` → `WDA_MONITOR` → debug log)· `SessionLockService.obscured` + `PrivacyShieldPolicy` (hidden/paused → κάλυμμα)· `PrivacyShield` πάνω από `AnnouncementOverlay`/`LockGate`· καμία αλλαγή manifest/CMake/rules· **2.3.26+33**· analyze 0/0/0, **595/595**· AUD-017 ✅ FIXED |
 | 87 | 2026-12-05 | 76 | [AUD-023: φρέσκος έλεγχος υπολοίπου](oldsessions/87-aud023-fresh-balance-check.md) | `checkBalanceBeforeWrite` (serverAndCache, 5″)· income → ok χωρίς ανάγνωση· expense/transfer → source· edit → «νέο υπόλοιπο ≥ 0» σε ίδιο/νέο/peer λογαριασμό· cache/timeout → `unavailable` → επιτρέπεται· καθαροί `blocksNewDebit`/`blocksEdit` (cents)· αφαίρεση ελέγχων από cache `AccountsProvider`· καμία αλλαγή rules (L41)· **2.3.27+34**· analyze 0/0/0, **608/608**· AUD-023 ✅ FIXED |
 | 88 | 2026-12-05 | 77 | [AUD-034…037: ενιαία πολιτική ελληνικών αριθμών/ποσών](oldsessions/88-amount-policy.md) | Νέος `amount_parser.dart` (tri-state, policies, machine-first stored, όριο 1 δισ.)· `number_display.dart`· policy-driven `CustomCurrencyField`· save gates σε κίνηση/budget/accounts· abort restore/duplicate σε μη αναγνώσιμο ποσό· oil/converter/stats4· **2.3.28+35**· analyze 0/0/0, **636/636**· AUD-034…037 ✅ FIXED· νέο AUD-038 (P3) |
+| 89 | 2026-12-05 | 78 | [AUD-038: δέσμευση διαστάσεων δεξαμενής](oldsessions/89-aud038-oil-save-gate.md) | `DimensionsCardState.commitPendingValues()` πριν τη γραφή (κενό = 0)· inline σφάλμα σε κάθε μη έγκυρο πεδίο + κεντρικό μήνυμα + scroll· καμία εγγραφή/success σε μη έγκυρη διάσταση· conditional `_syncControllers` (διατηρεί έγκυρο μη δεσμευμένο κείμενο)· `KeyedSubtree` ανά τύπο· **2.3.29+36**· analyze 0/0/0, **642/642**· AUD-038 ✅ FIXED |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **88** (01–88) |
+| Κεφάλαια στον φάκελο | **89** (01–89) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **5462** |
+| Σύνολο γραμμών κεφαλαίων | **5508** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 
