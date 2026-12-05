@@ -659,43 +659,6 @@ class _SaveButtonState extends State<_SaveButton> {
                     AppMessenger.error(context, 'Παρακαλώ επιλέξτε κατηγορία');
                     return;
                   }
-                  // ============================================================
-                  // ✅ BALANCE CHECK (NO NEGATIVE BALANCE ALLOWED)
-                  // Για μελλοντική ημερομηνία ο έλεγχος γίνεται κατά την εκτέλεση
-                  // (ή αμέσως, αν ο χρήστης επιλέξει «Άμεση» στο dialog)
-                  // ============================================================
-                  final nowForCheck = DateTime.now();
-                  final isFutureDate =
-                      DateTime(
-                        state.selectedDate.year,
-                        state.selectedDate.month,
-                        state.selectedDate.day,
-                      ).isAfter(
-                        DateTime(
-                          nowForCheck.year,
-                          nowForCheck.month,
-                          nowForCheck.day,
-                        ),
-                      );
-                  final accProvider = context.read<AccountsProvider>();
-                  final sourceAcc = accProvider.getAccountByUuid(
-                    state.selectedAccountUuid!,
-                  );
-
-                  if (sourceAcc != null && !isFutureDate) {
-                    final currentBalance = sourceAcc.currentBalance;
-                    final amountToCheck = state.amount!.abs();
-
-                    if ((state.isExpense || state.isTransfer) &&
-                        !CurrencyFormatter.covers(
-                          currentBalance,
-                          amountToCheck,
-                        )) {
-                      AppMessenger.error(context, 'Το υπόλοιπο δεν επαρκεί');
-                      return;
-                    }
-                  }
-
                   // ✅ SNAPSHOT values BEFORE dialog
                   final isTransferSnap = state.isTransfer;
                   final isIncomeSnap = state.isIncome;
@@ -798,23 +761,6 @@ class _SaveButtonState extends State<_SaveButton> {
                         '⚡ Continuing with immediate save (future date)',
                       );
 
-                      // ✅ BALANCE CHECK για «Άμεση» εκτέλεση (τώρα, με το τρέχον υπόλοιπο)
-                      if (!context.mounted) return;
-                      final accProviderImm = context.read<AccountsProvider>();
-                      final sourceAccImm = accProviderImm.getAccountByUuid(
-                        accountUuidSnap,
-                      );
-
-                      if (sourceAccImm != null &&
-                          (isTransferSnap ||
-                              (!isIncomeSnap && !isTransferSnap)) &&
-                          !CurrencyFormatter.covers(
-                            sourceAccImm.currentBalance,
-                            amountSnap.abs(),
-                          )) {
-                        AppMessenger.error(context, 'Το υπόλοιπο δεν επαρκεί');
-                        return;
-                      }
                     }
 
                     // ============================================================
@@ -827,8 +773,23 @@ class _SaveButtonState extends State<_SaveButton> {
                         ? 'transfer'
                         : (isIncomeSnap ? 'income' : 'expense');
 
+                    // AUD-023: φρέσκια ανάγνωση πριν το batch· offline → επιτρέπεται.
+                    final service = TransactionsActionsService();
+                    final balanceCheck =
+                        await service.checkBalanceBeforeWrite(
+                          userId: userIdSnap,
+                          transactionType: type,
+                          amountAbs: amountSnap.abs(),
+                          accountUuid: accountUuidSnap,
+                        );
+                    if (!context.mounted) return;
+                    if (balanceCheck == BalanceCheckResult.insufficient) {
+                      AppMessenger.error(context, 'Το υπόλοιπο δεν επαρκεί');
+                      return;
+                    }
+
                     final outcome = await awaitWriteOutcome(
-                      TransactionsActionsService().create(
+                      service.create(
                         userId: userIdSnap,
                         transactionType: type,
                         date: dateSnap,

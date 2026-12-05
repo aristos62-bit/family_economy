@@ -951,6 +951,33 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
                                         if (!context.mounted) return;
                                         final userId = context.session.userId;
 
+                                        // AUD-023: φρέσκια ανάγνωση πριν το edit.
+                                        final service =
+                                            TransactionsActionsService();
+                                        final balanceCheck =
+                                            await service.checkBalanceBeforeWrite(
+                                              userId: userId,
+                                              transactionType:
+                                                  (tx['transaction_type']
+                                                          as String?) ??
+                                                      '',
+                                              amountAbs: result.amountAbs,
+                                              accountUuid:
+                                                  (tx['account_id']
+                                                          as String?) ??
+                                                      '',
+                                              newAccountId: result.accountId,
+                                              editTx: tx,
+                                            );
+                                        if (!context.mounted) return;
+                                        if (balanceCheck ==
+                                            BalanceCheckResult.insufficient) {
+                                          _showErrorSnack(
+                                            'Το υπόλοιπο δεν επαρκεί',
+                                          );
+                                          return;
+                                        }
+
                                         final backup =
                                             List<Map<String, dynamic>>.from(
                                               _transactions,
@@ -997,7 +1024,7 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
                                         }
 
                                         final outcome = await awaitWriteOutcome(
-                                          TransactionsActionsService().edit(
+                                          service.edit(
                                             userId: userId,
                                             tx: tx,
                                             newAmountAbs: result.amountAbs,

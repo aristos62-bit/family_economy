@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.3.26+33`** (`pubspec.yaml`) |
+| App version | **`2.3.27+34`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,17 +131,17 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.3.26+33)        ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.3.27+34)        ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
    ├── Windows   Runner.rc         FLUTTER_VERSION* (flutter_tools/cmake)   (auto)
    ├── Web       build/web/version.json                                     (auto)
    │
-   └── build_and_setup_final.bat  APP_VER=2.3.26 · BUILD_NO=33   (από pubspec, STEP 0)
-         ├── APK      FamilyBudget_v2.3.26.apk
+   └── build_and_setup_final.bat  APP_VER=2.3.27 · BUILD_NO=34   (από pubspec, STEP 0)
+         ├── APK      FamilyBudget_v2.3.27.apk
          └── ISCC /DMyAppVersion /DMyBuildNo /DMyOutputBase
-               └── FamilyBudgetSetup_v2.3.26.exe   (FileVersion 2.3.26.33)
+               └── FamilyBudgetSetup_v2.3.27.exe   (FileVersion 2.3.27.34)
 ```
 
 **Κανόνες παραγωγής (R1–R5):**
@@ -154,7 +154,7 @@ pubspec.yaml  (version: 2.3.26+33)        ← ΜΟΝΟ εδώ αλλάζει η 
 | **R4** | Κάθε παραδοτέο φέρει την έκδοση **στο όνομα** | `FamilyBudget_v2.1.2.apk`, `FamilyBudgetSetup_v2.1.2.exe` |
 | **R5** | Κάθε release = **tag** | `v2.1.0` στο commit του release |
 
-Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.3.26 (build 33)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
+Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.3.27 (build 34)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
 
 #### 1.5.3 Πίνακας απόφασης
 
@@ -497,8 +497,9 @@ lib/
 | Στοιχείο | Μέτρηση |
 |---|---|
 | Αρχεία που το χρησιμοποιούν | **3** (`accounts_page.dart`, `transactions_show_page.dart`, `transaction_entry_details_step.dart`) |
-| Σημεία κλήσης | **6** — `create` (882), `edit` (952), `delete` (390), `previewAccountDelete` (1542), `archiveAccount` (1591), `restoreArchivedAccount` (1615) |
+| Σημεία κλήσης | **8** — `create`, `edit`, `delete`, `previewAccountDelete`, `archiveAccount`, `restoreArchivedAccount`, `checkBalanceBeforeWrite` (×2) |
 | Τι κάνει | Batch write + `FieldValue.increment` στο `current_balance` |
+| Pre-check πριν το batch | `checkBalanceBeforeWrite` (AUD-023): φρέσκια ανάγνωση (`Source.serverAndCache`) με όριο 5″· income → `ok` χωρίς ανάγνωση· expense/transfer → έλεγχος source· edit → «νέο υπόλοιπο ≥ 0» σε κάθε λογαριασμό που χρεώνεται (ίδιος/νέος/peer μεταφοράς)· cache/timeout/σφάλμα → `unavailable` → επιτρέπεται |
 | Τι **δεν** περνά από αυτό | Budgets, categories, tags, notifications, oil, scheduled CRUD — οι λογαριασμοί περνούν **μόνο** για preview/archive/restore |
 
 ### 5.4 Ποιος γράφει `current_balance`
@@ -514,6 +515,8 @@ lib/
 | `services/onboarding_service.dart` | 1 |
 
 > Τα `core/utils/account_balance.dart` και `core/utils/account_restore_policy.dart` αναφέρουν το πεδίο **μόνο** ως κανόνα (καθαρό Dart, 0 I/O) — δεν είναι writers.
+>
+> **AUD-023:** ο έλεγχος επάρκειας (`checkBalanceBeforeWrite`) **διαβάζει** το `current_balance` με φρέσκια ανάγνωση πριν το batch, αλλά **δεν** το γράφει — οι writers παραμένουν οι παραπάνω.
 
 > Άρα το υπόλοιπο **δεν** ενημερώνεται αποκλειστικά από ένα σημείο (όπως ίσχυε σε παλιότερη περιγραφή).
 >
@@ -1084,6 +1087,7 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 | L38 | **Offline + κενό cache (E109):** αν στο login το `ensureUserDocument` δεν επιστρέψει `data`, δεν γίνεται `SessionLockService.attach` → κανένα κλείδωμα σε resume μέχρι την επόμενη εκκίνηση (ίδια φιλοσοφία με E65· καταγράφεται, δεν μπλοκάρει την είσοδο) | §4.3, §8.7 |
 | L39 | **Windows at-rest (AUD-014, AUD-016):** το Firestore cache είναι unencrypted at rest· προστασία μόνο με BitLocker/Device Encryption. Το cache καθαρίζεται στην επόμενη ψυχρή εκκίνηση (deferred) και το `clearPersistence()` δεν είναι secure erase | §7.3 |
 | L40 | **Scheduled execution (AUD-022):** offline δεν εκτελείται ούτε ακυρώνεται καμία προγραμματισμένη κίνηση — αναβάλλεται στον επόμενο online έλεγχο (χωρίς offline ουρά)· η ημερομηνία εκτέλεσης επικυρώνεται με `request.time` στον server | §5.11 |
+| L41 | **Έλεγχος υπολοίπου (AUD-023):** η απόφαση «επαρκεί;» γίνεται με φρέσκια ανάγνωση πριν το batch, αλλά το παράθυρο read→write παραμένει (κίνηση άλλης συσκευής ανάμεσα στην ανάγνωση και το commit)· offline/cache/timeout → `unavailable` → η κίνηση επιτρέπεται· Web memory-only cache· **δεν** υπάρχει server-side κανόνας `current_balance >= 0` (απόφαση 4Α) | §5.3, §5.4 |
 
 ---
 

@@ -8,7 +8,7 @@
 
 ## Σειρά εκκρεμοτήτων (τι κάνουμε μετά)
 
-> **Ενεργή σειρά (05/12/2026):** τα ευρήματα του εξωτερικού security audit — βλ. **«Security Audit 01/12/2026»** παρακάτω. Τα **AUD-009** και **AUD-017** έκλεισαν· επόμενο στη σειρά: **AUD-023** (SEC-023, Low)· το **AUD-006-R4** (Low) μένει εκτός σειράς audit.
+> **Ενεργή σειρά (05/12/2026):** τα ευρήματα του εξωτερικού security audit — βλ. **«Security Audit 01/12/2026»** παρακάτω. Τα **AUD-009**, **AUD-017** και **AUD-023** έκλεισαν· επόμενο στη σειρά: **AUD-026** (SEC-026, Low)· το **AUD-006-R4** (Low) μένει εκτός σειράς audit.
 
 > **Αποσύρθηκε (01/12/2026):** **SEC-008** (allow-list εγγραφής) — η αναμονή του ως εκκρεμότητα δεν κρίθηκε αποδεκτή· βγήκε από τη σειρά ενεργειών. Το **SEC-007** (validation πεδίων) ολοκληρώθηκε 29/11/2026.
 
@@ -16,7 +16,7 @@
 
 > **Πηγή:** `family_economy_audits/SECURITY_AUDIT.md` (V1, 01/12/2026, read-only).
 > **Σύνολο:** 33 ευρήματα — 0 Critical · 3 High · 8 Medium · 14 Low · 8 Info.
-> **Κατάσταση (05/12/2026, μετά το AUD-017):** **11 ανοιχτά** (10 από τα 33 του audit + **AUD-006-R4**) · **1 future** (AUD-010/SEC-010) · **18 διορθωμένα + 1 mitigated + 2 info** από τα 33 (+AUD-006-R1/R2/R3) · **1 αποδεκτός** κίνδυνος.
+> **Κατάσταση (05/12/2026, μετά το AUD-023):** **10 ανοιχτά** (9 από τα 33 του audit + **AUD-006-R4**) · **1 future** (AUD-010/SEC-010) · **19 διορθωμένα + 1 mitigated + 2 info** από τα 33 (+AUD-006-R1/R2/R3) · **1 αποδεκτός** κίνδυνος.
 > **IDs:** `AUD-###` = 1:1 με το `SEC-###` του audit· δεν συγκρούονται με τα υπάρχοντα `SEC-005…SEC-010`/`E###`.
 > **Σειρά:** κατά σοβαρότητα (High → Medium → Low → Info), ένα βήμα τη φορά.
 
@@ -48,7 +48,7 @@
 | AUD-020 | SEC-020 | Εξαγωγές PDF/Excel μη κρυπτογραφημένες χωρίς προειδοποίηση | ⚪ Info | ℹ️ INFO | 2026-12-02 |
 | AUD-021 | SEC-021 | Ψευδής «Η κίνηση αποθηκεύτηκε» πριν την επιβεβαίωση | 🟡 Medium | ✅ FIXED | 2026-12-03 |
 | AUD-022 | SEC-022 | Μη ατομική εκτέλεση προγραμματισμένων κινήσεων | 🟡 Medium | ✅ FIXED | 2026-12-04 |
-| AUD-023 | SEC-023 | Έλεγχος υπολοίπου μόνο από τοπική cache | 🔵 Low | ⏳ OPEN | 2026-12-01 |
+| AUD-023 | SEC-023 | Έλεγχος υπολοίπου μόνο από τοπική cache | 🔵 Low | ✅ FIXED | 2026-12-05 |
 | AUD-024 | SEC-024 | Διαγραφή λογαριασμού χωρίς re-auth | 🔵 Low | ✅ FIXED (E86) | 2026-11-27 |
 | AUD-025 | SEC-025 | Release APK υπογράφεται με debug keystore | 🟡 Medium | ✅ FIXED | 2026-12-04 |
 | AUD-026 | SEC-026 | Χωρίς minify/shrink/obfuscation στο release | 🔵 Low | ⏳ OPEN | 2026-12-01 |
@@ -60,6 +60,7 @@
 | AUD-032 | SEC-032 | Admin script με service account πλήρους πρόσβασης | ⚪ Info | ⏳ OPEN | 2026-12-01 |
 | AUD-033 | SEC-033 | Soft-deleted δεδομένα χωρίς αυτόματη εκκαθάριση | ⚪ Info | ⏳ OPEN | 2026-12-01 |
 
+> **AUD-023 ✅ FIXED (05/12/2026, 2.3.27+34):** νέο `checkBalanceBeforeWrite` στο `TransactionsActionsService` — φρέσκια ανάγνωση `Source.serverAndCache` με όριο 5″ πριν το create/edit· income → `ok` χωρίς ανάγνωση· expense/transfer → έλεγχος source· edit → «νέο υπόλοιπο ≥ 0» σε κάθε λογαριασμό που χρεώνεται (ίδιος, νέος, παλιός για μετακίνηση εσόδου, peer μεταφοράς)· cache/timeout/σφάλμα/διαγραμμένος λογαριασμός → `unavailable` → επιτρέπεται (απόφαση 1Α). Νέοι καθαροί κανόνες `AccountBalanceRules.blocksNewDebit`/`blocksEdit` (cents). Αφαιρέθηκαν οι δύο έλεγχοι που διάβαζαν το cache του `AccountsProvider`. **Απόφαση 4Α:** κανένας κανόνας `current_balance >= 0` στη Firestore τώρα — residual ως **L41** (`DESIGN.md` §11). Λεπτομέρειες: `oldsessions/87-aud023-fresh-balance-check.md`.
 > **AUD-017 ✅ FIXED (05/12/2026, 2.3.26+33):** πάντα ενεργό κάλυμμα ιδιωτικότητας, χωρίς ρύθμιση και σε debug/release. Android `FLAG_SECURE` στο `MainActivity.onCreate` → screenshots, screen recording και στιγμιότυπο «Πρόσφατων» χωρίς περιεχόμενο. Windows `SetWindowDisplayAffinity` μετά το `window.Create` (`WDA_EXCLUDEFROMCAPTURE`, fallback `WDA_MONITOR`, αλλιώς μόνο `OutputDebugStringW`) — καμία αλλαγή CMake. Dart: `SessionLockService.obscured` + `PrivacyShieldPolicy` (`hidden`/`paused` → κάλυμμα, `resumed` → αφαίρεση, `inactive`/`detached` αμετάβλητο) και `PrivacyShield` (`IgnorePointer`/`ExcludeSemantics`, κανένα κουμπί) ως εξωτερικό του `builder`. Δεν αποτρέπεται φωτογράφιση με 2η συσκευή ούτε OS screenshot στο Web. Λεπτομέρειες: `oldsessions/86-aud017-privacy-shield.md`.
 > **AUD-009 ✅ FIXED (05/12/2026, 2.3.25+32):** η ρύθμιση `on_demand` αφαιρέθηκε εντελώς (κώδικας, tests, UI, docs) — με ενεργό βιομετρικό ο έλεγχος γίνεται πάντα. Νέα σημασιολογία `isAvailable()`: `canCheckBiometrics` **και** enrolled `getAvailableBiometrics()` (Windows: Windows Hello) ώστε συσκευή με hardware χωρίς enrollment να μη κολλάει στο prompt. Όπου δεν υπάρχει βιομετρικό, ο χρήστης δίνει τον κωδικό **μία φορά ανά συσκευή** (reauth μέσω γενικευμένου `AccountPasswordDialog`) και η συσκευή θυμάται με `trusted_device_{uid}` (prefs, χωρίς λήξη, καθαρίζεται σε αλλαγή κωδικού/διαγραφή). Χωρίς σημάδι ή offline → fail-closed με «Ξανά»/«Αποσύνδεση». Η απενεργοποίηση από τις Ρυθμίσεις ζητά κωδικό όπου δεν υπάρχει βιομετρικό (ίδιο reauth). Το legacy `biometric_mode` δεν γράφεται πλέον· καμία αλλαγή/deploy rules. Λεπτομέρειες: `oldsessions/85-aud009-biometric-device-memory.md`.
 > **AUD-003 ✅ FIXED (04/12/2026):** διαγράφηκαν όλα τα device-test artifacts (logs/screenshots/backups/APK/docs) και άδειασε ο Κάδος Ανακύκλωσης (24→0)· ο φάκελος `device test/` έμεινε κενός (0 αρχεία)· νέα πολιτική: device tests μόνο 1 γραμμή `Device test: <device> ✅ (build X)` μετά από επιτυχή ολοκλήρωση, χωρίς logs/screenshots/ιστορικό· παλιές αναφορές μένουν ως έχουν. Λεπτομέρειες: `oldsessions/84-aud003-device-test-pii.md`.

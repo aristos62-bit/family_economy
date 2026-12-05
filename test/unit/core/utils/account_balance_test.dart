@@ -212,6 +212,164 @@ void main() {
     });
   });
 
+  group('AccountBalanceRules.blocksNewDebit — AUD-023', () {
+    test('ακριβές ποσό → επιτρέπεται', () {
+      expect(
+        AccountBalanceRules.blocksNewDebit(balance: 100.0, amountAbs: 100.0),
+        isFalse,
+      );
+    });
+
+    test('ένα cent πάνω → μπλοκάρει', () {
+      expect(
+        AccountBalanceRules.blocksNewDebit(balance: 100.0, amountAbs: 100.01),
+        isTrue,
+      );
+    });
+
+    test('float dust δεν μπλοκάρει ακριβές ποσό', () {
+      expect(
+        AccountBalanceRules.blocksNewDebit(
+          balance: 100.0000004,
+          amountAbs: 100.0,
+        ),
+        isFalse,
+      );
+    });
+
+    test('μηδέν υπόλοιπο + θετικό ποσό → μπλοκάρει', () {
+      expect(
+        AccountBalanceRules.blocksNewDebit(balance: 0.0, amountAbs: 0.01),
+        isTrue,
+      );
+    });
+  });
+
+  group('AccountBalanceRules.blocksEdit — AUD-023', () {
+    test('αύξηση εξόδου πάνω από το υπόλοιπο → μπλοκάρει', () {
+      expect(
+        AccountBalanceRules.blocksEdit(
+          balance: 100.0,
+          oldSignedAmount: -10.0,
+          newSignedAmount: -500.0,
+        ),
+        isTrue,
+      );
+    });
+
+    test('μείωση εξόδου → επιτρέπεται', () {
+      expect(
+        AccountBalanceRules.blocksEdit(
+          balance: 100.0,
+          oldSignedAmount: -500.0,
+          newSignedAmount: -10.0,
+        ),
+        isFalse,
+      );
+    });
+
+    test('ακριβώς μηδέν → επιτρέπεται', () {
+      expect(
+        AccountBalanceRules.blocksEdit(
+          balance: 100.0,
+          oldSignedAmount: -50.0,
+          newSignedAmount: -150.0,
+        ),
+        isFalse,
+      );
+    });
+
+    test('ένα cent πάνω από το μηδέν → μπλοκάρει', () {
+      expect(
+        AccountBalanceRules.blocksEdit(
+          balance: 100.0,
+          oldSignedAmount: -50.0,
+          newSignedAmount: -150.01,
+        ),
+        isTrue,
+      );
+    });
+
+    test('μείωση εσόδου που αφήνει αρνητικό υπόλοιπο → μπλοκάρει', () {
+      expect(
+        AccountBalanceRules.blocksEdit(
+          balance: 30.0,
+          oldSignedAmount: 100.0,
+          newSignedAmount: 50.0,
+        ),
+        isTrue,
+      );
+    });
+
+    test('μετακίνηση εξόδου σε άλλο λογαριασμό: ελέγχεται το νέο υπόλοιπο', () {
+      expect(
+        AccountBalanceRules.blocksEdit(
+          balance: 50.0,
+          oldSignedAmount: 0,
+          newSignedAmount: -60.0,
+        ),
+        isTrue,
+      );
+      expect(
+        AccountBalanceRules.blocksEdit(
+          balance: 100.0,
+          oldSignedAmount: 0,
+          newSignedAmount: -60.0,
+        ),
+        isFalse,
+      );
+    });
+
+    test('μετακίνηση εσόδου: αφαιρείται από τον παλιό λογαριασμό', () {
+      expect(
+        AccountBalanceRules.blocksEdit(
+          balance: 50.0,
+          oldSignedAmount: 100.0,
+          newSignedAmount: 0.0,
+        ),
+        isTrue,
+      );
+      expect(
+        AccountBalanceRules.blocksEdit(
+          balance: 100.0,
+          oldSignedAmount: 100.0,
+          newSignedAmount: 0.0,
+        ),
+        isFalse,
+      );
+    });
+
+    test('peer σκέλους μεταφοράς: χρεώνεται το άλλο σκέλος', () {
+      expect(
+        AccountBalanceRules.blocksEdit(
+          balance: 49.99,
+          oldSignedAmount: -100.0,
+          newSignedAmount: -150.0,
+        ),
+        isTrue,
+      );
+      expect(
+        AccountBalanceRules.blocksEdit(
+          balance: 50.0,
+          oldSignedAmount: -100.0,
+          newSignedAmount: -150.0,
+        ),
+        isFalse,
+      );
+    });
+
+    test('float dust δεν μπλοκάρει ακριβές μηδέν', () {
+      expect(
+        AccountBalanceRules.blocksEdit(
+          balance: 100.0000004,
+          oldSignedAmount: -10.0,
+          newSignedAmount: -110.0,
+        ),
+        isFalse,
+      );
+    });
+  });
+
   group('AccountBalanceRecalcOutcome.message', () {
     test('επιτυχία με αλλαγή και εκκρεμείς (πληθυντικός)', () {
       const outcome = AccountBalanceRecalcOutcome(

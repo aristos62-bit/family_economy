@@ -20,9 +20,13 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:uuid/uuid.dart';
 
 import 'package:family_economy/core/data/onboarding_defaults.dart';
+import 'package:family_economy/core/utils/account_balance.dart';
 import 'package:family_economy/core/utils/account_budget_usage.dart';
 import 'package:family_economy/core/utils/account_delete_guard.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+
+/// Αποτέλεσμα ελέγχου επάρκειας υπολοίπου (AUD-023).
+enum BalanceCheckResult { ok, insufficient, unavailable }
 
 class TransactionsActionsService {
   final FirebaseFirestore _db;
@@ -115,6 +119,64 @@ class TransactionsActionsService {
       transactionType: type,
       tagIds: tagIds,
     );
+  }
+
+  /// ------------------------------------------------------------
+  /// BALANCE CHECK (AUD-023)
+  /// ------------------------------------------------------------
+  ///
+  /// Φρέσκια ανάγνωση του λογαριασμού πριν από create/edit.
+  ///
+  /// - income → `ok` χωρίς ανάγνωση.
+  /// - expense/transfer → έλεγχος του λογαριασμού προέλευσης.
+  /// - edit → «νέο υπόλοιπο ≥ 0» σε κάθε λογαριασμό που χρεώνεται (ίδιος,
+  ///   νέος όταν μετακινείται, peer μεταφοράς).
+  ///
+  /// Ανάγνωση από cache, timeout 5″ ή σφάλμα → [BalanceCheckResult.unavailable]
+  /// και η κλήση **επιτρέπεται** (απόφαση 1Α). Καμία εξαίρεση δεν διαρρέει.
+  Future<BalanceCheckResult> checkBalanceBeforeWrite({
+    required String userId,
+    required String transactionType,
+    required double amountAbs,
+    required String accountUuid,
+    String? newAccountId,
+    Map<String, dynamic>? editTx,
+  }) async {
+    final amount = amountAbs.abs();
+    if (amount <= 0) return BalanceCheckResult.ok;
+
+    final BalanceCheckResult result;
+    if (editTx == null) {
+      // Έσοδο (και άγνωστος τύπος) δεν μπορεί να ρίξει το υπόλοιπο.
+      if (transactionType != 'expense' && transactionType != 'transfer') {
+        return BalanceCheckResult.ok;
+      }
+      final balance = await _readFreshBalance(userId, accountUuid);
+      if (balance == null) {
+        result = BalanceCheckResult.unavailable;
+      } else if (AccountBalanceRules.blocksNewDebit(
+        balance: balance,
+        amountAbs: amount,
+      )) {
+        result = BalanceCheckResult.insufficient;
+      } else {
+        result = BalanceCheckResult.ok;
+      }
+    } else {
+      result = await _checkEditBalance(
+        userId: userId,
+        amountAbs: amount,
+        newAccountId: newAccountId,
+        editTx: editTx,
+      );
+    }
+
+    if (result == BalanceCheckResult.insufficient) {
+      DebugConfig.print('⚠️ Balance check: insufficient');
+    } else if (result == BalanceCheckResult.unavailable) {
+      DebugConfig.print('⚠️ Balance check: unavailable (offline/cache/error)');
+    }
+    return result;
   }
 
   /// ------------------------------------------------------------
@@ -1156,9 +1218,237 @@ class TransactionsActionsService {
     return categoryUuid;
   }
 
+  /// Έλεγχος επεξεργασίας· διαβάζει μόνο όταν το νέο ποσό μπορεί να ρίξει
+  /// κάποιο υπόλοιπο (αύξηση χρέωσης, μείωση πίστωσης ή μετακίνηση εσόδου).
+  Future<BalanceCheckResult> _checkEditBalance({
+    required String userId,
+    required double amountAbs,
+    required String? newAccountId,
+    required Map<String, dynamic> editTx,
+  }) async {
+    final oldSigned = (editTx['amount'] as num?)?.toDouble() ?? 0.0;
+    final oldAccId = (editTx['account_id'] as String?)?.trim() ?? '';
+    final newSigned = oldSigned >= 0 ? amountAbs : -amountAbs;
+
+    if (editTx['transaction_type'] == 'transfer') {
+      return _checkTransferEdit(
+        userId: userId,
+        editTx: editTx,
+        oldAccId: oldAccId,
+        oldSigned: oldSigned,
+        newSigned: newSigned,
+      );
+    }
+
+    final targetAccId = (newAccountId ?? '').trim();
+    final isMove = targetAccId.isNotEmpty && targetAccId != oldAccId;
+
+    if (isMove) {
+      return _checkMoveEdit(
+        userId: userId,
+        oldAccId: oldAccId,
+        oldSigned: oldSigned,
+        newAccId: targetAccId,
+        newSigned: newSigned,
+      );
+    }
+
+    // Ίδιος λογαριασμός: μόνο το αρνητικό delta μπορεί να ρίξει το υπόλοιπο.
+    if (newSigned >= oldSigned) return BalanceCheckResult.ok;
+    return _checkFinalBalance(
+      userId: userId,
+      accountId: oldAccId,
+      oldSigned: oldSigned,
+      newSigned: newSigned,
+    );
+  }
+
+  /// Μετακίνηση σε άλλο λογαριασμό: ο παλιός χάνει το παλιό ποσό και ο νέος
+  /// παίρνει το νέο. Ελέγχονται **και οι δύο** όταν το πρόσημο χρεώνει.
+  Future<BalanceCheckResult> _checkMoveEdit({
+    required String userId,
+    required String oldAccId,
+    required double oldSigned,
+    required String newAccId,
+    required double newSigned,
+  }) async {
+    var sawUnavailable = false;
+
+    // Αφαίρεση εσόδου από τον παλιό λογαριασμό.
+    if (oldSigned > 0) {
+      final result = await _checkFinalBalance(
+        userId: userId,
+        accountId: oldAccId,
+        oldSigned: oldSigned,
+        newSigned: 0,
+      );
+      if (result == BalanceCheckResult.insufficient) return result;
+      if (result == BalanceCheckResult.unavailable) sawUnavailable = true;
+    }
+
+    // Νέα χρέωση στον νέο λογαριασμό.
+    if (newSigned < 0) {
+      final result = await _checkFinalBalance(
+        userId: userId,
+        accountId: newAccId,
+        oldSigned: 0,
+        newSigned: newSigned,
+      );
+      if (result == BalanceCheckResult.insufficient) return result;
+      if (result == BalanceCheckResult.unavailable) sawUnavailable = true;
+    }
+
+    return sawUnavailable
+        ? BalanceCheckResult.unavailable
+        : BalanceCheckResult.ok;
+  }
+
+  /// Μεταφορά: το επεξεργαζόμενο σκέλος και το peer κινούνται αντίθετα.
+  /// Ελέγχεται το σκέλος που χρεώνεται (ποτέ και τα δύο μαζί).
+  Future<BalanceCheckResult> _checkTransferEdit({
+    required String userId,
+    required Map<String, dynamic> editTx,
+    required String oldAccId,
+    required double oldSigned,
+    required double newSigned,
+  }) async {
+    final deltaThis = newSigned - oldSigned;
+    if (deltaThis == 0) return BalanceCheckResult.ok;
+
+    if (deltaThis < 0) {
+      // Το επεξεργαζόμενο σκέλος χρεώνεται· το peer πιστώνεται.
+      return _checkFinalBalance(
+        userId: userId,
+        accountId: oldAccId,
+        oldSigned: oldSigned,
+        newSigned: newSigned,
+      );
+    }
+
+    // Το επεξεργαζόμενο σκέλος πιστώνεται· το peer χρεώνεται.
+    final peer = await _readTransferPeer(userId, editTx);
+    if (peer == null) return BalanceCheckResult.unavailable;
+
+    final peerNewSigned =
+        peer.oldSigned >= 0 ? newSigned.abs() : -newSigned.abs();
+    if (peerNewSigned >= peer.oldSigned) return BalanceCheckResult.ok;
+    return _checkFinalBalance(
+      userId: userId,
+      accountId: peer.accountId,
+      oldSigned: peer.oldSigned,
+      newSigned: peerNewSigned,
+    );
+  }
+
+  /// Peer σκέλους μεταφοράς: πρώτα `transfer_peer_uuid`, αλλιώς query στο
+  /// `transfer_group_id`. `null` = cache/timeout/σφάλμα/ελλιπές δεδομένο.
+  Future<_TransferPeer?> _readTransferPeer(
+    String userId,
+    Map<String, dynamic> editTx,
+  ) async {
+    final peerUuid = (editTx['transfer_peer_uuid'] as String?)?.trim() ?? '';
+
+    if (peerUuid.isNotEmpty) {
+      try {
+        final snap = await _getDocWithCacheFallback(
+          _db
+              .collection('users')
+              .doc(userId)
+              .collection('transactions')
+              .doc(peerUuid),
+        ).timeout(const Duration(seconds: 5));
+        if (snap.metadata.isFromCache) return null;
+        final data = snap.data();
+        if (data == null || (data['deleted'] as bool? ?? false)) return null;
+        final accountId = (data['account_id'] as String?)?.trim() ?? '';
+        if (accountId.isEmpty) return null;
+        return _TransferPeer(
+          accountId: accountId,
+          oldSigned: (data['amount'] as num?)?.toDouble() ?? 0.0,
+        );
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final groupId = (editTx['transfer_group_id'] as String?)?.trim() ?? '';
+    final txUuid = (editTx['uuid'] as String?)?.trim() ?? '';
+    if (groupId.isEmpty || txUuid.isEmpty) return null;
+
+    try {
+      final snap = await _getQueryWithCacheFallback(
+        _db
+            .collection('users')
+            .doc(userId)
+            .collection('transactions')
+            .where('transfer_group_id', isEqualTo: groupId)
+            .where('deleted', isEqualTo: false),
+      ).timeout(const Duration(seconds: 5));
+      if (snap.metadata.isFromCache) return null;
+
+      for (final doc in snap.docs) {
+        if (doc.id == txUuid) continue;
+        final data = doc.data();
+        final accountId = (data['account_id'] as String?)?.trim() ?? '';
+        if (accountId.isEmpty) continue;
+        return _TransferPeer(
+          accountId: accountId,
+          oldSigned: (data['amount'] as num?)?.toDouble() ?? 0.0,
+        );
+      }
+    } catch (_) {
+      return null;
+    }
+
+    return null;
+  }
+
+  Future<BalanceCheckResult> _checkFinalBalance({
+    required String userId,
+    required String accountId,
+    required double oldSigned,
+    required double newSigned,
+  }) async {
+    final balance = await _readFreshBalance(userId, accountId);
+    if (balance == null) return BalanceCheckResult.unavailable;
+    return AccountBalanceRules.blocksEdit(
+      balance: balance,
+      oldSignedAmount: oldSigned,
+      newSignedAmount: newSigned,
+    )
+        ? BalanceCheckResult.insufficient
+        : BalanceCheckResult.ok;
+  }
+
+  /// `current_balance` από ανάγνωση serverAndCache· `null` = cache/timeout/σφάλμα.
+  Future<double?> _readFreshBalance(String userId, String accountId) async {
+    final uid = userId.trim();
+    final accId = accountId.trim();
+    if (uid.isEmpty || accId.isEmpty) return null;
+
+    try {
+      final snap = await _getDocWithCacheFallback(_accountRef(uid, accId))
+          .timeout(const Duration(seconds: 5));
+      if (snap.metadata.isFromCache) return null;
+      final data = snap.data();
+      if (data == null || (data['deleted'] as bool? ?? false)) return null;
+      final raw = data['current_balance'];
+      return raw is num ? raw.toDouble() : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<DocumentSnapshot<Map<String, dynamic>>> _getDocWithCacheFallback(
       DocumentReference<Map<String, dynamic>> ref) async {
     return await ref.get();
   }
 
+}
+
+class _TransferPeer {
+  const _TransferPeer({required this.accountId, required this.oldSigned});
+
+  final String accountId;
+  final double oldSigned;
 }

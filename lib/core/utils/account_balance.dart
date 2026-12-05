@@ -50,6 +50,33 @@ class AccountBalanceRules {
     return (value * 100).round();
   }
 
+  /// Νέα χρέωση (έξοδος/μεταφορά): `true` όταν το [balance] δεν καλύπτει
+  /// το [amountAbs].
+  ///
+  /// Η σύγκριση γίνεται σε cents μέσω του `CurrencyFormatter.covers`, ώστε
+  /// το float dust από τα `FieldValue.increment` να μην αλλάζει την απόφαση.
+  static bool blocksNewDebit({
+    required double balance,
+    required double amountAbs,
+  }) =>
+      !CurrencyFormatter.covers(balance, amountAbs.abs());
+
+  /// Επεξεργασία κίνησης: `true` όταν το νέο υπόλοιπο γίνεται αρνητικό.
+  ///
+  /// [oldSignedAmount]/[newSignedAmount] είναι τα υπογεγραμμένα ποσά της
+  /// ίδιας κίνησης (αρνητικό = χρέωση). Ο υπολογισμός γίνεται σε cents,
+  /// ώστε το float dust να μην αλλάζει την απόφαση.
+  static bool blocksEdit({
+    required double balance,
+    required double oldSignedAmount,
+    required double newSignedAmount,
+  }) {
+    final newBalanceCents = centsOf(balance) +
+        centsOf(newSignedAmount) -
+        centsOf(oldSignedAmount);
+    return newBalanceCents < 0;
+  }
+
   /// `initial_balance + Σ (ποσά κινήσεων που μετράνε)`.
   ///
   /// Το άθροισμα γίνεται σε cents· στρογγυλοποίηση μία φορά στο τέλος.
