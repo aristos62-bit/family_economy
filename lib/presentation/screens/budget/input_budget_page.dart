@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:provider/provider.dart';
 
+import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/icon_mapper.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
@@ -73,6 +74,12 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
   final Map<String, TextEditingController> _subAmountControllers = {};
 
   final Map<String, bool> _categoryManual = {};
+
+  /// AUD-036: σφάλματα μορφής ανά πεδίο (εμφανίζονται μετά την αποθήκευση).
+  final Map<String, String> _amountErrors = {};
+
+  /// Keys για scroll στο πρώτο μη έγκυρο πεδίο.
+  final Map<String, GlobalKey> _categoryKeys = {};
 
   String? _errorMessage;
 
@@ -195,7 +202,9 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
         catId,
         () => TextEditingController(),
       );
-      catController.text = catAmount > 0 ? catAmount.toStringAsFixed(2) : '';
+      catController.text = catAmount > 0
+          ? CurrencyFormatter.formatForInput(catAmount)
+          : '';
 
       _categoryManual[catId] = subcats.isEmpty
           ? true
@@ -211,7 +220,7 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
           () => TextEditingController(),
         );
         subController.text = subAmount > 0
-            ? subAmount.toStringAsFixed(2)
+            ? CurrencyFormatter.formatForInput(subAmount)
             : '';
 
         if (subAmount > 0) {
@@ -235,7 +244,9 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
     return _amountControllers.putIfAbsent(catId, () {
       final controller = TextEditingController();
       final amount = _categoryAmounts[catId] ?? 0.0;
-      if (amount > 0) controller.text = amount.toStringAsFixed(2);
+      if (amount > 0) {
+        controller.text = CurrencyFormatter.formatForInput(amount);
+      }
       return controller;
     });
   }
@@ -244,10 +255,15 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
     return _subAmountControllers.putIfAbsent(subId, () {
       final controller = TextEditingController();
       final amount = _subcategoryAmounts[subId] ?? 0.0;
-      if (amount > 0) controller.text = amount.toStringAsFixed(2);
+      if (amount > 0) {
+        controller.text = CurrencyFormatter.formatForInput(amount);
+      }
       return controller;
     });
   }
+
+  GlobalKey _categoryKey(String catId) =>
+      _categoryKeys.putIfAbsent(catId, () => GlobalKey());
 
   /// E106: γεμίζει ποσά για γραμμές που εμφανίστηκαν μετά το init
   /// (π.χ. υποκατηγορίες που ήρθαν αργότερα). Δεν αγγίζει controllers.
@@ -562,6 +578,77 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
   // SAVE (BUDGETS PROVIDER) - OFFLINE SAFE
   // ============================================================
 
+  /// AUD-036: ελέγχει **όλα** τα πεδία (και τα κρυφά), ανοίγει την πρώτη
+  /// κατηγορία με σφάλμα και κάνει scroll σε αυτή.
+  bool _validateAmountFields(CategoriesProvider categoriesP) {
+    _amountErrors.clear();
+    String? firstCategoryId;
+    String? firstMessage;
+
+    void check(String id, String text, String label, String? categoryId) {
+      final trimmed = text.trim();
+      if (trimmed.isEmpty) return;
+
+      final result = validateAmountInput(trimmed, AmountFieldPolicy.budget);
+      if (result is AmountValid) return;
+
+      final message = MessagePolicy.amountError(
+        result,
+        AmountFieldPolicy.budget,
+      );
+      _amountErrors[id] = message;
+      if (firstMessage == null) {
+        firstMessage = '$label: $message';
+        firstCategoryId = categoryId;
+      }
+    }
+
+    for (final cat in categoriesP.getCategoriesByType('expense')) {
+      final catController = _amountControllers[cat.uuid];
+      if (catController != null) {
+        check(cat.uuid, catController.text, '«${cat.name}»', cat.uuid);
+      }
+
+      for (final sub in categoriesP.getSubcategoriesForCategory(cat.uuid)) {
+        final subController = _subAmountControllers[sub.uuid];
+        if (subController != null) {
+          check(
+            sub.uuid,
+            subController.text,
+            '«${cat.name} → ${sub.name}»',
+            cat.uuid,
+          );
+        }
+      }
+    }
+
+    final message = firstMessage;
+    if (message == null) {
+      setState(() {});
+      return true;
+    }
+
+    final catId = firstCategoryId;
+    setState(() {
+      _selectedCategoryFilter = '-1';
+      if (catId != null) _expandedCategories.add(catId);
+    });
+
+    final key = catId == null ? null : _categoryKeys[catId];
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = key?.currentContext;
+      if (target == null) return;
+      Scrollable.ensureVisible(
+        target,
+        duration: const Duration(milliseconds: 250),
+        alignment: 0.1,
+      );
+    });
+
+    AppMessenger.error(context, message);
+    return false;
+  }
+
   Future<void> _saveBudget({
     required BudgetsProvider budgetsP,
     required CategoriesProvider categoriesP,
@@ -572,6 +659,9 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
       AppMessenger.error(context, MessagePolicy.budgetNothingToSave);
       return;
     }
+
+    FocusScope.of(context).unfocus();
+    if (!_validateAmountFields(categoriesP)) return;
 
     final categories = <BudgetEditCategoryInput>[
       for (final cat in categoriesP.getCategoriesByType('expense'))
@@ -769,21 +859,19 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
     required BuildContext context,
     required TextEditingController controller,
     required bool enabled,
-    required void Function(double? amount) onChanged,
+    required ValueChanged<AmountParseResult> onResult,
+    String? errorText,
   }) {
-    return SizedBox(
-      height: 72, // χώρος για label/error
-      child: CustomCurrencyField(
-        compact: true,
-        controller: controller,
-        label: 'Ποσό',
-        hint: '0,00',
-        enabled: enabled,
-        required: false,
-        allowNegative: false,
-        textInputAction: TextInputAction.done,
-        onChanged: onChanged, // ✅ double?
-      ),
+    return CustomCurrencyField(
+      compact: true,
+      controller: controller,
+      label: 'Ποσό',
+      hint: '0,00',
+      enabled: enabled,
+      policy: AmountFieldPolicy.budget,
+      externalErrorText: errorText,
+      textInputAction: TextInputAction.done,
+      onResult: onResult,
     );
   }
 
@@ -1188,6 +1276,7 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                             );
 
                             return Container(
+                              key: _categoryKey(catId),
                               margin: const EdgeInsets.only(bottom: 16),
                               decoration: BoxDecoration(
                                 color: context.cSurface,
@@ -1273,12 +1362,21 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                                               enabled:
                                                   !hasSubcats ||
                                                   subTotal == 0.0,
-                                              onChanged: (amount) {
+                                              errorText: _amountErrors[catId],
+                                              onResult: (result) {
                                                 if (_isUpdatingFromSubcategory) {
                                                   return;
                                                 }
 
-                                                final v = amount ?? 0.0;
+                                                if (result is AmountInvalid) {
+                                                  setState(() {});
+                                                  _checkTotalLimit(income);
+                                                  return;
+                                                }
+
+                                                _amountErrors.remove(catId);
+                                                final v =
+                                                    result.valueOrNull ?? 0.0;
                                                 _categoryAmounts[catId] = v;
 
                                                 if (v > 0) {
@@ -1287,6 +1385,9 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                                                     _subcategoryAmounts[sc
                                                             .uuid] =
                                                         0.0;
+                                                    _amountErrors.remove(
+                                                      sc.uuid,
+                                                    );
                                                     _subAmountControllers[sc
                                                                 .uuid]
                                                             ?.text =
@@ -1370,8 +1471,22 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                                                   enabled:
                                                       !(_categoryManual[catId] ??
                                                           false),
-                                                  onChanged: (amount) {
-                                                    final v = amount ?? 0.0;
+                                                  errorText:
+                                                      _amountErrors[subId],
+                                                  onResult: (result) {
+                                                    if (result
+                                                        is AmountInvalid) {
+                                                      setState(() {});
+                                                      _checkTotalLimit(
+                                                        income,
+                                                      );
+                                                      return;
+                                                    }
+
+                                                    _amountErrors.remove(subId);
+                                                    final v =
+                                                        result.valueOrNull ??
+                                                        0.0;
                                                     _subcategoryAmounts[subId] =
                                                         v;
 
@@ -1388,12 +1503,16 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
 
                                                     _categoryAmounts[catId] =
                                                         sum;
+                                                    _amountErrors.remove(catId);
 
                                                     _isUpdatingFromSubcategory =
                                                         true;
                                                     _amountControllers[catId]
                                                         ?.text = sum > 0
-                                                        ? sum.toStringAsFixed(2)
+                                                        ? CurrencyFormatter
+                                                              .formatForInput(
+                                                                sum,
+                                                              )
                                                         : '';
                                                     _isUpdatingFromSubcategory =
                                                         false;

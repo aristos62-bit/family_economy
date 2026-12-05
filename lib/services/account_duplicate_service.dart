@@ -14,7 +14,9 @@ import 'package:family_economy/providers/accounts_provider.dart';
 import 'package:family_economy/core/services/account_restore_service.dart';
 import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/utils/account_restore_policy.dart';
+import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/session/session_scope.dart';
@@ -210,11 +212,7 @@ class AccountDuplicateService {
     return const CreateAccountCheck(outcome: CreateAccountOutcome.proceed);
   }
 
-  static double _amountOf(dynamic value) {
-    if (value is num) return value.toDouble();
-    if (value is String) return CurrencyFormatter.parseInput(value) ?? 0.0;
-    return 0.0;
-  }
+  static double _amountOf(dynamic value) => parseStoredAmount(value) ?? 0.0;
 }
 
 // ============================================================
@@ -305,6 +303,8 @@ class _RestoreAccountDialogState extends State<_RestoreAccountDialog> {
         return 'Ο λογαριασμός είναι ήδη ενεργός.';
       case AccountRestoreFailure.readFailed:
         return 'Σφάλμα ανάγνωσης ιστορικού. Δεν άλλαξε τίποτα.';
+      case AccountRestoreFailure.unreadableAmount:
+        return MessagePolicy.restoreUnreadableAmount;
       case AccountRestoreFailure.none:
       case AccountRestoreFailure.changed:
       case AccountRestoreFailure.writeFailed:

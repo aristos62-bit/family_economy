@@ -13,6 +13,7 @@ import 'package:family_economy/presentation/screens/transactions/transaction_ent
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
+import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/icon_mapper.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/providers/categories_provider.dart';
@@ -517,8 +518,8 @@ class _AmountFieldState extends State<_AmountField> {
     final state = context.watch<TransactionEntryState>();
     final brightness = Theme.of(context).brightness;
 
-    // ✅ Sync UI όταν γίνει resetAll
-    if (state.amount == null && _controller.text.isNotEmpty) {
+    // ✅ Sync UI όταν γίνει resetAll (κενό state, όχι απλώς null τιμή)
+    if (state.amountText.isEmpty && _controller.text.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         _controller.clear();
@@ -535,12 +536,11 @@ class _AmountFieldState extends State<_AmountField> {
           controller: _controller,
           label: null,
           hint: '0,00',
-          required: true,
-          allowNegative: false,
+          policy: AmountFieldPolicy.moneyRequired,
 
-          // ✅ Το state ενημερώνεται από το field
-          onChanged: (value) {
-            state.amount = value;
+          // ✅ Το state κρατά και το κείμενο και την τριπλή κατάσταση
+          onResult: (result) {
+            state.setAmountInput(_controller.text, result);
           },
 
           textInputAction: TextInputAction.done,
@@ -640,8 +640,18 @@ class _SaveButtonState extends State<_SaveButton> {
                   // ============================================================
                   // VALIDATION
                   // ============================================================
-                  if (state.amount == null || state.amount! <= 0) {
-                    AppMessenger.error(context, 'Παρακαλώ συμπληρώστε το ποσό');
+                  final amountCheck = validateAmountInput(
+                    state.amountText,
+                    AmountFieldPolicy.moneyRequired,
+                  );
+                  if (amountCheck is! AmountValid) {
+                    AppMessenger.error(
+                      context,
+                      MessagePolicy.amountError(
+                        amountCheck,
+                        AmountFieldPolicy.moneyRequired,
+                      ),
+                    );
                     return;
                   }
 
@@ -668,7 +678,7 @@ class _SaveButtonState extends State<_SaveButton> {
                   final targetAccountUuidSnap = state.selectedTargetAccountUuid;
                   final categoryUuidSnap = state.selectedCategoryUuid;
                   final subcategoryUuidSnap = state.selectedSubcategoryUuid;
-                  final amountSnap = state.amount!;
+                  final amountSnap = amountCheck.value;
                   final dateSnap = state.selectedDate;
                   final notesSnap = state.notes;
                   final tagIdsSnap = List<String>.from(state.selectedTagIds);
@@ -1024,7 +1034,7 @@ Future<ScheduleChoice?> _showScheduleTransactionDialog(
                             ),
                             const SizedBox(height: 4),
                             Text(
-                              '€${amount.toStringAsFixed(2)}',
+                              CurrencyFormatter.format(amount),
                               style: TextStyle(
                                 fontSize: 22,
                                 fontWeight: FontWeight.bold,

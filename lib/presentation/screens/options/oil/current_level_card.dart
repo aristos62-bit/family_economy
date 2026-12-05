@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
+import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/number_display.dart';
 import 'tank_type.dart';
 import 'utils.dart' as oil_utils;
 
@@ -34,14 +36,20 @@ class _CurrentLevelCardState extends State<CurrentLevelCard> {
   @override
   void initState() {
     super.initState();
-    _heightCtrl.text = widget.currentHeight.toStringAsFixed(1);
+    _heightCtrl.text = CurrencyFormatter.formatForInput(
+      widget.currentHeight,
+      trimTrailingZeros: true,
+    );
   }
 
   @override
   void didUpdateWidget(covariant CurrentLevelCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.currentHeight != widget.currentHeight) {
-      _heightCtrl.text = widget.currentHeight.toStringAsFixed(1);
+      _heightCtrl.text = CurrencyFormatter.formatForInput(
+        widget.currentHeight,
+        trimTrailingZeros: true,
+      );
     }
   }
 
@@ -89,7 +97,10 @@ class _CurrentLevelCardState extends State<CurrentLevelCard> {
                   icon: const Icon(Icons.edit),
                   tooltip: 'Εισαγωγή ύψους από πληκτρολόγιο',
                   onPressed: () async {
-                    _heightCtrl.text = widget.currentHeight.toStringAsFixed(1);
+                    _heightCtrl.text = CurrencyFormatter.formatForInput(
+                      widget.currentHeight,
+                      trimTrailingZeros: true,
+                    );
                     final result = await showDialog<double>(
                       context: context,
                       builder: (ctx) {
@@ -124,10 +135,10 @@ class _CurrentLevelCardState extends State<CurrentLevelCard> {
                                 ),
                                 FilledButton(
                                   onPressed: () {
-                                    final value = oil_utils.parseDouble(
+                                    final value = oil_utils.parseOilDimension(
                                       _heightCtrl.text,
                                     );
-                                    if (value == null || value < 0) {
+                                    if (value == null) {
                                       const message =
                                           'Δώστε έγκυρο αριθμό πόντων.';
                                       setDialogState(
@@ -157,7 +168,8 @@ class _CurrentLevelCardState extends State<CurrentLevelCard> {
                     if (result != null) {
                       widget.onHeightChanged(result);
                       AccessibilityService.announceLiveRegion(
-                        'Τρέχον ύψος ${result.toStringAsFixed(0)} πόντοι',
+                        'Τρέχον ύψος '
+                        '${NumberDisplay.quantity(result, decimals: 1, unit: 'πόντοι')}',
                       );
                     }
                   },
@@ -174,19 +186,25 @@ class _CurrentLevelCardState extends State<CurrentLevelCard> {
               min: 0,
               max: maxForSlider,
               divisions: divisions,
-              label: '${widget.currentHeight.toStringAsFixed(0)} πόντοι',
+              label: NumberDisplay.quantity(
+                widget.currentHeight,
+                decimals: 0,
+                unit: 'πόντοι',
+              ),
               onChanged: (value) {
                 widget.onHeightChanged(value);
               },
               onChangeEnd: (value) {
                 AccessibilityService.announceLiveRegion(
-                  'Τρέχον ύψος ${value.toStringAsFixed(0)} πόντοι',
+                  'Τρέχον ύψος '
+                  '${NumberDisplay.quantity(value, decimals: 0, unit: 'πόντοι')}',
                 );
               },
             ),
             const SizedBox(height: 8),
             Text(
-              'Τρέχον ποσό: ${widget.currentLiters.toStringAsFixed(1)} λίτρα',
+              'Τρέχον ποσό: '
+              '${NumberDisplay.quantity(widget.currentLiters, decimals: 1, unit: 'λίτρα')}',
               style: TypographyUI.bodyMedium(brightness),
             ),
           ],

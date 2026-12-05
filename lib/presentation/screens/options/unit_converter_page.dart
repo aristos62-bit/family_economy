@@ -19,7 +19,9 @@ import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
+import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/number_display.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // ──────────────────Fvoid initState() {───────────────────────────────────────────
@@ -351,59 +353,69 @@ class _ConverterPageState extends State<ConverterPage>
 
   // ── Conversion helpers ────────────────────────
 
+  /// AUD-034: ενιαία ανάγνωση — άκυρο/κενό → null (όχι 0).
+  double? _parseAmount(String text) =>
+      validateAmountInput(text, AmountFieldPolicy.converter).valueOrNull;
+
   double _convert(double value, _Unit from, _Unit to) {
     final inBase = value * from.toBase;
     return inBase / to.toBase;
   }
 
   String _fmt(double v) {
+    if (!v.isFinite) return '—';
     if (v == 0) return '0';
-    if (v.abs() >= 1e10 || (v.abs() < 1e-6 && v != 0)) {
-      return v.toStringAsExponential(6);
-    }
-    // Smart precision
-    final s = v
-        .toStringAsFixed(10)
-        .replaceAll(RegExp(r'0+$'), '')
-        .replaceAll(RegExp(r'\.$'), '');
-    // Max 10 digits shown
-    final parts = s.split('.');
-    if (parts.length == 1) return parts[0];
-    return '${parts[0]}.${parts[1].substring(0, parts[1].length.clamp(0, 8))}';
+    return NumberDisplay.decimal(v, maxDecimals: 10);
   }
 
   void _calcLength() {
-    final val = double.tryParse(_fromLengthCtrl.text.replaceAll(',', '.')) ?? 0;
-    _toLengthCtrl.text = _fmt(_convert(val, _fromLength, _toLength));
+    final val = _parseAmount(_fromLengthCtrl.text);
+    _toLengthCtrl.text = val == null
+        ? '—'
+        : _fmt(_convert(val, _fromLength, _toLength));
   }
 
   void _calcLengthReverse() {
-    final val = double.tryParse(_toLengthCtrl.text.replaceAll(',', '.')) ?? 0;
-    _fromLengthCtrl.text = _fmt(_convert(val, _toLength, _fromLength));
+    final val = _parseAmount(_toLengthCtrl.text);
+    _fromLengthCtrl.text = val == null
+        ? '—'
+        : _fmt(_convert(val, _toLength, _fromLength));
   }
 
   void _calcWeight() {
-    final val = double.tryParse(_fromWeightCtrl.text.replaceAll(',', '.')) ?? 0;
-    _toWeightCtrl.text = _fmt(_convert(val, _fromWeight, _toWeight));
+    final val = _parseAmount(_fromWeightCtrl.text);
+    _toWeightCtrl.text = val == null
+        ? '—'
+        : _fmt(_convert(val, _fromWeight, _toWeight));
   }
 
   void _calcWeightReverse() {
-    final val = double.tryParse(_toWeightCtrl.text.replaceAll(',', '.')) ?? 0;
-    _fromWeightCtrl.text = _fmt(_convert(val, _toWeight, _fromWeight));
+    final val = _parseAmount(_toWeightCtrl.text);
+    _fromWeightCtrl.text = val == null
+        ? '—'
+        : _fmt(_convert(val, _toWeight, _fromWeight));
   }
 
   void _calcVolume() {
-    final val = double.tryParse(_fromVolCtrl.text.replaceAll(',', '.')) ?? 0;
-    _toVolCtrl.text = _fmt(_convert(val, _fromVol, _toVol));
+    final val = _parseAmount(_fromVolCtrl.text);
+    _toVolCtrl.text = val == null
+        ? '—'
+        : _fmt(_convert(val, _fromVol, _toVol));
   }
 
   void _calcVolumeReverse() {
-    final val = double.tryParse(_toVolCtrl.text.replaceAll(',', '.')) ?? 0;
-    _fromVolCtrl.text = _fmt(_convert(val, _toVol, _fromVol));
+    final val = _parseAmount(_toVolCtrl.text);
+    _fromVolCtrl.text = val == null
+        ? '—'
+        : _fmt(_convert(val, _toVol, _fromVol));
   }
 
   void _calcCross() {
-    final val = double.tryParse(_crossFromCtrl.text.replaceAll(',', '.')) ?? 0;
+    final val = _parseAmount(_crossFromCtrl.text);
+    if (val == null) {
+      _crossToCtrl.text = '—';
+      return;
+    }
     if (_crossFromWeight) {
       // kg → L: litres = grams / (density * 1000) → kg / density
       final grams = val * _crossWeightUnit.toBase; // in grams
@@ -424,13 +436,21 @@ class _ConverterPageState extends State<ConverterPage>
   void _calcCurrency() {
     if (_currencyRates == null) return;
     if (_currFromFocus) {
-      final val = double.tryParse(_fromCurrCtrl.text.replaceAll(',', '.')) ?? 0;
+      final val = _parseAmount(_fromCurrCtrl.text);
+      if (val == null) {
+        _toCurrCtrl.text = '—';
+        return;
+      }
       final rateFrom = _currencyRates![_fromCurrency] ?? 1.0;
       final rateTo = _currencyRates![_toCurrency] ?? 1.0;
       final eur = val / rateFrom;
       _toCurrCtrl.text = _fmt(eur * rateTo);
     } else {
-      final val = double.tryParse(_toCurrCtrl.text.replaceAll(',', '.')) ?? 0;
+      final val = _parseAmount(_toCurrCtrl.text);
+      if (val == null) {
+        _fromCurrCtrl.text = '—';
+        return;
+      }
       final rateFrom = _currencyRates![_fromCurrency] ?? 1.0;
       final rateTo = _currencyRates![_toCurrency] ?? 1.0;
       final eur = val / rateTo;
@@ -677,8 +697,8 @@ class _ConverterPageState extends State<ConverterPage>
   // Μετατροπή crypto
   // Πάντα σε τεμάχια (TO crypto ή EUR)
   String _calcConversion() {
-    final amt = double.tryParse(_convAmtCtrl.text.replaceAll(',', '.')) ?? 0;
-    if (amt <= 0) return '0';
+    final amt = _parseAmount(_convAmtCtrl.text);
+    if (amt == null || amt <= 0) return '—';
 
     final fromItem = _convFromId != null ? _watchedData[_convFromId] : null;
     final toItem = _convToId != null ? _watchedData[_convToId] : null;
@@ -708,8 +728,8 @@ class _ConverterPageState extends State<ConverterPage>
   // Αξία σε € — εμφανίζεται ΜΟΝΟ στο crypto→crypto σαν δεύτερη γραμμή
   // Επιστρέφει null αν δεν χρειάζεται
   String? _calcEurValue() {
-    final amt = double.tryParse(_convAmtCtrl.text.replaceAll(',', '.')) ?? 0;
-    if (amt <= 0) return null;
+    final amt = _parseAmount(_convAmtCtrl.text);
+    if (amt == null || amt <= 0) return null;
     if (_convFromId == null || _convToId == null) return null;
 
     final fromItem = _watchedData[_convFromId];
@@ -724,22 +744,20 @@ class _ConverterPageState extends State<ConverterPage>
   }
 
   String _fmtCrypto(double v) {
+    if (!v.isFinite) return '—';
     if (v <= 0) return '0';
-    if (v >= 1000) return NumberFormat('#,##0.00', 'el_GR').format(v);
-    if (v >= 1) return NumberFormat('#,##0.0000', 'el_GR').format(v);
-    // μικρές τιμές — έως 8 δεκαδικά
-    final s = v.toStringAsFixed(10);
-    final trimmed = s
-        .replaceAll(RegExp(r'0+\$'), '')
-        .replaceAll(RegExp(r'\.\$'), '');
-    final dot = trimmed.indexOf('.');
-    if (dot == -1) return trimmed;
-    final dec = trimmed.substring(dot + 1);
-    return '${trimmed.substring(0, dot + 1)}${dec.substring(0, dec.length.clamp(0, 8))}';
+    if (v >= 1000) {
+      return NumberDisplay.decimal(v, minDecimals: 2, maxDecimals: 2);
+    }
+    if (v >= 1) {
+      return NumberDisplay.decimal(v, minDecimals: 4, maxDecimals: 4);
+    }
+    // μικρές τιμές — έως 8 δεκαδικά, χωρίς εκθετική μορφή
+    return NumberDisplay.decimal(v, maxDecimals: 8);
   }
 
   String _fmtCurrency(double v) {
-    return NumberFormat('#,##0.00', 'el_GR').format(v);
+    return NumberDisplay.decimal(v, minDecimals: 2, maxDecimals: 2);
   }
 
   // ═══════════════════════════════════════════════
@@ -2289,7 +2307,7 @@ class _UnitField extends StatelessWidget {
                     decimal: true,
                   ),
                   inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[\d.,\-eE]')),
+                    FilteringTextInputFormatter.allow(RegExp(r'[\d.,\-]')),
                   ],
                   decoration: InputDecoration(
                     filled: true,
@@ -2874,13 +2892,15 @@ class _WatchedCryptoCard extends StatelessWidget {
   });
 
   String _fmtPrice(double v) {
-    if (v >= 1000) return NumberFormat('#,##0.00', 'el_GR').format(v);
-    if (v >= 1) return NumberFormat('#,##0.0000', 'el_GR').format(v);
+    if (!v.isFinite) return '—';
     if (v <= 0) return '0';
-    final s = v.toStringAsFixed(10).replaceAll(RegExp(r'0+$'), '');
-    final dot = s.indexOf('.');
-    if (dot == -1) return s;
-    return '${s.substring(0, dot + 1)}${s.substring(dot + 1, (dot + 9).clamp(0, s.length))}';
+    if (v >= 1000) {
+      return NumberDisplay.decimal(v, minDecimals: 2, maxDecimals: 2);
+    }
+    if (v >= 1) {
+      return NumberDisplay.decimal(v, minDecimals: 4, maxDecimals: 4);
+    }
+    return NumberDisplay.decimal(v, maxDecimals: 8);
   }
 
   @override
@@ -2994,7 +3014,10 @@ class _WatchedCryptoCard extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          '${item!.change24h.abs().toStringAsFixed(2)}%',
+                          NumberDisplay.percent(
+                            item!.change24h.abs(),
+                            decimals: 2,
+                          ),
                           style: TextStyle(
                             color: chColor,
                             fontSize: 11,

@@ -30,14 +30,31 @@ void main() {
     });
   });
 
-  group('CurrencyFormatter.parseAmount', () {
-    test('parses European format', () {
-      expect(CurrencyFormatter.parseAmount('1.500,50'), 1500.5);
+  group('CurrencyFormatter.formatForInput', () {
+    test('formats Greek input with fixed decimals', () {
+      expect(CurrencyFormatter.formatForInput(1500.5), '1.500,50');
     });
 
-    test('returns null for empty/garbage', () {
-      expect(CurrencyFormatter.parseAmount(''), isNull);
-      expect(CurrencyFormatter.parseAmount('abc'), isNull);
+    test('trims trailing zeros on demand', () {
+      expect(
+        CurrencyFormatter.formatForInput(1500.5, trimTrailingZeros: true),
+        '1.500,5',
+      );
+      expect(
+        CurrencyFormatter.formatForInput(1500, trimTrailingZeros: true),
+        '1.500',
+      );
+    });
+
+    test('supports three decimals and negatives', () {
+      expect(
+        CurrencyFormatter.formatForInput(
+          -1.2,
+          decimalDigits: 3,
+          trimTrailingZeros: true,
+        ),
+        '-1,2',
+      );
     });
   });
 

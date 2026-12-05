@@ -2,7 +2,9 @@
 // Chart Helpers - Currency & Number Formatting
 // Location: lib/core/utils/chart_helpers.dart
 // ============================================================
+import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/number_display.dart';
 
 class ChartHelpers {
   /// Format amount as currency (Greek style: 1.234,56 €)
@@ -11,49 +13,22 @@ class ChartHelpers {
     return CurrencyFormatter.format(amount, decimalDigits: 2);
   }
 
-  /// Format amount as compact (1.2K, 1.2M)
+  /// Format amount as compact (1,2 χιλ. €, 1,2 εκ. €)
   static String formatCompact(double amount) {
-    final absAmount = amount.abs();
-    final isNegative = amount < 0;
-    final sign = isNegative ? '-' : '';
-
-    if (absAmount >= 1000000) {
-      return '$sign${(absAmount / 1000000).toStringAsFixed(1)}M €';
-    } else if (absAmount >= 1000) {
-      return '$sign${(absAmount / 1000).toStringAsFixed(1)}K €';
-    } else {
-      return formatMoney(amount);
-    }
+    if (amount.abs() < 1000) return formatMoney(amount);
+    return NumberDisplay.compact(amount);
   }
 
-  /// Format percentage (e.g., 75.5%)
+  /// Format percentage (e.g., 75,5%)
   static String formatPercent(double value, {int decimals = 1}) {
-    return '${value.toStringAsFixed(decimals)}%';
+    return NumberDisplay.percent(value, decimals: decimals);
   }
 
   /// Parse Greek-style number back to double
   /// Example: "1.234,56" → 1234.56
   static double? parseAmount(String text) {
-    if (text.isEmpty) return null;
-
-    try {
-      // Remove currency symbols and spaces
-      String clean = text
-          .replaceAll('€', '')
-          .replaceAll(' ', '')
-          .trim();
-
-      // Replace Greek decimal separator (,) with standard (.)
-      // But first, remove thousands separators (.)
-      if (clean.contains(',')) {
-        clean = clean.replaceAll('.', ''); // Remove thousands separator
-        clean = clean.replaceAll(',', '.'); // Replace decimal separator
-      }
-
-      return double.parse(clean);
-    } catch (e) {
-      return null;
-    }
+    final result = validateAmountInput(text, AmountFieldPolicy.converter);
+    return result.valueOrNull;
   }
 
   /// Get date range from period string

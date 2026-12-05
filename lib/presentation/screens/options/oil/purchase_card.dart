@@ -5,7 +5,10 @@ import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
+import 'package:family_economy/core/utils/amount_parser.dart';
+import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
+import 'package:family_economy/core/utils/number_display.dart';
 import 'tank_type.dart';
 import 'tank_calculations.dart';
 import 'utils.dart' as oil_utils;
@@ -67,14 +70,14 @@ class _PurchaseCardState extends State<PurchaseCard> {
       Duration.zero,
     ); // δίνουμε χρόνο να ολοκληρωθεί το unfocus
 
-    final liters = oil_utils.parseDouble(_litersCtrl.text) ?? 0;
-    final price = oil_utils.parseDouble(_priceCtrl.text) ?? 0;
+    final liters = oil_utils.parseOilLiters(_litersCtrl.text);
+    final price = oil_utils.parseOilPrice(_priceCtrl.text);
 
-    if (liters <= 0 || price <= 0) {
+    if (liters == null || price == null) {
       if (!mounted) return;
       AppMessenger.warning(
         context,
-        'Συμπληρώστε τιμή ανά λίτρο και λίτρα αγοράς.',
+        'Συμπληρώστε έγκυρη τιμή ανά λίτρο και λίτρα αγοράς.',
       );
       return;
     }
@@ -95,9 +98,22 @@ class _PurchaseCardState extends State<PurchaseCard> {
       final oldLiters = currentLiters;
       final totalLiters = oldLiters + liters;
 
+      final existingText = _existingPriceCtrl.text.trim();
+      final existingParsed = existingText.isEmpty
+          ? 0.0
+          : oil_utils.parseOilPrice(existingText);
+      if (existingParsed == null) {
+        if (!mounted) return;
+        AppMessenger.warning(
+          context,
+          'Συμπληρώστε έγκυρη τιμή για το υπάρχον απόθεμα.',
+        );
+        return;
+      }
+
       final existingPrice = widget.settings.avgCostPerLiter > 0
           ? widget.settings.avgCostPerLiter
-          : (oil_utils.parseDouble(_existingPriceCtrl.text) ?? 0);
+          : existingParsed;
 
       final newAvgCost = totalLiters > 0
           ? (oldLiters * existingPrice + liters * price) / totalLiters
@@ -157,8 +173,9 @@ class _PurchaseCardState extends State<PurchaseCard> {
       AppMessenger.success(
         context,
         'Αγορά καταχωρήθηκε! '
-        '${cappedTotal.toStringAsFixed(1)} λίτρα στη δεξαμενή | '
-        '${newAvgCost.toStringAsFixed(3)} €/λίτρο (μέσο)',
+        '${NumberDisplay.quantity(cappedTotal, decimals: 1, unit: 'λίτρα')} '
+        'στη δεξαμενή | '
+        '${NumberDisplay.rate(newAvgCost, decimals: 3, unit: '€/λίτρο')} (μέσο)',
       );
     } catch (e) {
       if (!mounted) return;
@@ -178,7 +195,7 @@ class _PurchaseCardState extends State<PurchaseCard> {
     final connectivity = context.watch<ConnectivityService>();
 
     final previewLiters =
-        currentLiters + (oil_utils.parseDouble(_litersCtrl.text) ?? 0);
+        currentLiters + (oil_utils.parseOilLiters(_litersCtrl.text) ?? 0);
     final capped = tankCapacity > 0
         ? previewLiters.clamp(0.0, tankCapacity)
         : previewLiters;
@@ -232,8 +249,8 @@ class _PurchaseCardState extends State<PurchaseCard> {
                 label: 'Τιμή υπάρχοντος αποθέματος (€/λίτρο)',
                 controller: _existingPriceCtrl,
                 icon: Icons.history_rounded,
+                policy: AmountFieldPolicy.pricePerLiter,
                 onEditingComplete: () => setState(() {}),
-                brightness: brightness,
               ),
             ],
 
@@ -241,8 +258,8 @@ class _PurchaseCardState extends State<PurchaseCard> {
               label: 'Τιμή αγοράς ανά λίτρο (€)',
               controller: _priceCtrl,
               icon: Icons.euro_rounded,
+              policy: AmountFieldPolicy.pricePerLiter,
               onEditingComplete: () => setState(() {}),
-              brightness: brightness,
             ),
             const SizedBox(height: 8),
 
@@ -250,13 +267,12 @@ class _PurchaseCardState extends State<PurchaseCard> {
               label: 'Λίτρα που βάλατε',
               controller: _litersCtrl,
               icon: Icons.local_gas_station_rounded,
+              policy: AmountFieldPolicy.liters,
               onEditingComplete: () => setState(() {}),
-              brightness: brightness,
             ),
             const SizedBox(height: 12),
 
-            if (hasDims &&
-                (oil_utils.parseDouble(_litersCtrl.text) ?? 0) > 0) ...[
+            if (hasDims && (oil_utils.parseOilLiters(_litersCtrl.text) ?? 0) > 0) ...[
               _buildPreview(brightness, previewLiters, capped),
               const SizedBox(height: 12),
             ],
@@ -395,8 +411,10 @@ class _PurchaseCardState extends State<PurchaseCard> {
             const SizedBox(width: 8),
             Expanded(
               child: Text(
-                'Υπάρχει ήδη ${currentLiters.toStringAsFixed(1)} λίτρα στη δεξαμενή. '
-                'Συμπληρώστε την τιμή αγοράς τους για σωστό υπολογισμό μέσου κόστους.',
+                'Υπάρχει ήδη '
+                '${NumberDisplay.quantity(currentLiters, decimals: 1, unit: 'λίτρα')} '
+                'στη δεξαμενή. Συμπληρώστε την τιμή αγοράς τους για σωστό '
+                'υπολογισμό μέσου κόστους.',
                 style: TypographyUI.bodySmall(
                   brightness,
                 ).copyWith(color: ColorsUI.getWarning(brightness)),
@@ -427,18 +445,18 @@ class _PurchaseCardState extends State<PurchaseCard> {
           _previewRow(
             brightness,
             'Τρέχουσα ποσότητα:',
-            '${currentLiters.toStringAsFixed(1)} λίτρα',
+            NumberDisplay.quantity(currentLiters, decimals: 1, unit: 'λίτρα'),
           ),
           _previewRow(
             brightness,
             'Προστίθενται:',
-            '+ ${(oil_utils.parseDouble(_litersCtrl.text) ?? 0).toStringAsFixed(1)} λίτρα',
+            '+ ${NumberDisplay.quantity(previewLiters - currentLiters, decimals: 1, unit: 'λίτρα')}',
           ),
           const Divider(height: 16),
           _previewRow(
             brightness,
             'Νέα ποσότητα:',
-            '${capped.toStringAsFixed(1)} λίτρα',
+            NumberDisplay.quantity(capped, decimals: 1, unit: 'λίτρα'),
             bold: true,
           ),
           if (tankCapacity > 0 && previewLiters > tankCapacity)
@@ -447,19 +465,23 @@ class _PurchaseCardState extends State<PurchaseCard> {
               child: Semantics(
                 liveRegion: true,
                 child: Text(
-                  '⚠ Υπέρβαση χωρητικότητας — περικόπτεται στα ${tankCapacity.toStringAsFixed(1)} λίτρα',
+                  '⚠ Υπέρβαση χωρητικότητας — περικόπτεται στα '
+                  '${NumberDisplay.quantity(tankCapacity, decimals: 1, unit: 'λίτρα')}',
                   style: TypographyUI.bodySmall(
                     brightness,
                   ).copyWith(color: ColorsUI.getWarning(brightness)),
                 ),
               ),
             ),
-          if ((oil_utils.parseDouble(_priceCtrl.text) ?? 0) > 0) ...[
+          if ((oil_utils.parseOilPrice(_priceCtrl.text) ?? 0) > 0) ...[
             const SizedBox(height: 4),
             _previewRow(
               brightness,
               'Κόστος αγοράς:',
-              '${((oil_utils.parseDouble(_priceCtrl.text) ?? 0) * (oil_utils.parseDouble(_litersCtrl.text) ?? 0)).toStringAsFixed(2)} €',
+              CurrencyFormatter.format(
+                (oil_utils.parseOilPrice(_priceCtrl.text) ?? 0) *
+                    (oil_utils.parseOilLiters(_litersCtrl.text) ?? 0),
+              ),
             ),
             if (widget.settings.currentHeight > 0) ...[
               const SizedBox(height: 8),
@@ -467,7 +489,11 @@ class _PurchaseCardState extends State<PurchaseCard> {
                 _previewRow(
                   brightness,
                   'Κόστος παλιού αποθέματος:',
-                  '${widget.settings.avgCostPerLiter.toStringAsFixed(3)} €/λίτρο',
+                  NumberDisplay.rate(
+                    widget.settings.avgCostPerLiter,
+                    decimals: 3,
+                    unit: '€/λίτρο',
+                  ),
                 )
               else
                 Text(
@@ -491,18 +517,18 @@ class _PurchaseCardState extends State<PurchaseCard> {
 
   String _calculateNewAvgCost(Brightness brightness) {
     final ol = currentLiters;
-    final nl = oil_utils.parseDouble(_litersCtrl.text) ?? 0;
-    final np = oil_utils.parseDouble(_priceCtrl.text) ?? 0;
+    final nl = oil_utils.parseOilLiters(_litersCtrl.text) ?? 0;
+    final np = oil_utils.parseOilPrice(_priceCtrl.text) ?? 0;
     final tot = ol + nl;
     if (tot <= 0) return '—';
     final existingPrice = widget.settings.avgCostPerLiter > 0
         ? widget.settings.avgCostPerLiter
-        : (oil_utils.parseDouble(_existingPriceCtrl.text) ?? 0);
+        : (oil_utils.parseOilPrice(_existingPriceCtrl.text) ?? 0);
     if (existingPrice <= 0 && ol > 0) {
       return '⚠ Λείπει παλιά τιμή';
     }
     final avg = (ol * existingPrice + nl * np) / tot;
-    return '${avg.toStringAsFixed(3)} €';
+    return NumberDisplay.rate(avg, decimals: 3, unit: '€');
   }
 
   Widget _previewRow(

@@ -5,6 +5,7 @@
 // ============================================================
 
 import 'package:flutter/foundation.dart';
+import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 
 enum TransactionKind {
@@ -62,7 +63,28 @@ class TransactionEntryState extends ChangeNotifier {
   }
 
   String? notes;
+
+  /// Το ωμό κείμενο του πεδίου ποσού (για επαναφορά/έλεγχο).
+  String amountText = '';
+
+  /// Η τριπλή κατάσταση του πεδίου (κενό / έγκυρο / μη έγκυρο).
+  AmountParseResult amountResult = const AmountEmpty();
+
+  /// Η έγκυρη τιμή (null όταν κενό ή μη έγκυρο) — συμβατό API.
   double? amount;
+
+  void setAmountInput(String text, AmountParseResult result) {
+    amountText = text;
+    amountResult = result;
+    amount = result.valueOrNull;
+    notifyListeners();
+  }
+
+  void clearAmount() {
+    amountText = '';
+    amountResult = const AmountEmpty();
+    amount = null;
+  }
 
   // ─── TAGS ──────────────────────────────────────────────
   List<String> selectedTagIds = [];
@@ -162,7 +184,7 @@ class TransactionEntryState extends ChangeNotifier {
     selectedSubcategoryUuid = null;
     selectedSubcategoryName = null;
 
-    amount = null;
+    clearAmount();
     notes = null;
     _selectedDate = DateTime.now();
 
@@ -190,7 +212,7 @@ class TransactionEntryState extends ChangeNotifier {
     selectedSubcategoryUuid = null;
     selectedSubcategoryName = null;
 
-    amount = null;
+    clearAmount();
     notes = null;
     _selectedDate = DateTime.now();
     selectedTagIds = [];
@@ -223,7 +245,7 @@ class TransactionEntryState extends ChangeNotifier {
   }
 
   void _clearAfterSubcategory() {
-    amount = null;
+    clearAmount();
     notes = null;
     _selectedDate = DateTime.now();
     selectedTagIds = [];

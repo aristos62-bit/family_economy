@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
+import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/number_display.dart';
 import 'tank_settings.dart';
 import 'tank_calculations.dart';
 
@@ -80,20 +82,20 @@ class ConsumptionCard extends StatelessWidget {
             ] else ...[
               _statRow(brightness, icon: Icons.calendar_today_rounded, label: 'Τελευταία αγορά', value: fmt.format(settings.lastPurchaseDate!)),
               _divider(brightness),
-              _statRow(brightness, icon: Icons.water_drop_rounded, label: 'Λίτρα μετά αγορά', value: '${settings.litersAtLastPurchase.toStringAsFixed(1)} λίτρα'),
+              _statRow(brightness, icon: Icons.water_drop_rounded, label: 'Λίτρα μετά αγορά', value: NumberDisplay.quantity(settings.litersAtLastPurchase, decimals: 1, unit: 'λίτρα')),
               _divider(brightness),
-              _statRow(brightness, icon: Icons.arrow_downward_rounded, label: 'Τρέχοντα λίτρα (slider)', value: '${currentLiters.toStringAsFixed(1)} λίτρα'),
+              _statRow(brightness, icon: Icons.arrow_downward_rounded, label: 'Τρέχοντα λίτρα (slider)', value: NumberDisplay.quantity(currentLiters, decimals: 1, unit: 'λίτρα')),
               _divider(brightness),
-              _statRow(brightness, icon: Icons.local_fire_department_rounded, label: 'Συνολική κατανάλωση', value: '${consumedLiters.toStringAsFixed(1)} λίτρα', highlight: true),
+              _statRow(brightness, icon: Icons.local_fire_department_rounded, label: 'Συνολική κατανάλωση', value: NumberDisplay.quantity(consumedLiters, decimals: 1, unit: 'λίτρα'), highlight: true),
               _divider(brightness),
-              _statRow(brightness, icon: Icons.euro_rounded, label: 'Συνολικό κόστος', value: '${consumedCost.toStringAsFixed(2)} €', highlight: true),
+              _statRow(brightness, icon: Icons.euro_rounded, label: 'Συνολικό κόστος', value: CurrencyFormatter.format(consumedCost), highlight: true),
               _divider(brightness),
               _statRow(brightness, icon: Icons.schedule_rounded, label: 'Ενεργές ημέρες θέρμανσης', value: '$activeHeatingDays ημ.'),
-              _statRow(brightness, icon: Icons.price_change_rounded, label: 'Μέσο κόστος/λίτρο', value: '${settings.avgCostPerLiter.toStringAsFixed(3)} €'),
+              _statRow(brightness, icon: Icons.price_change_rounded, label: 'Μέσο κόστος/λίτρο', value: NumberDisplay.rate(settings.avgCostPerLiter, decimals: 3, unit: '€')),
               _divider(brightness),
-              _statRow(brightness, icon: Icons.trending_down_rounded, label: 'Ημερήσια κατανάλωση', value: '${dailyConsumption.toStringAsFixed(2)} λίτρα/ημ'),
+              _statRow(brightness, icon: Icons.trending_down_rounded, label: 'Ημερήσια κατανάλωση', value: NumberDisplay.quantity(dailyConsumption, decimals: 2, unit: 'λίτρα/ημ')),
               _divider(brightness),
-              _statRow(brightness, icon: Icons.payments_rounded, label: 'Ημερήσιο κόστος', value: '${dailyCost.toStringAsFixed(2)} €/ημ', highlight: true),
+              _statRow(brightness, icon: Icons.payments_rounded, label: 'Ημερήσιο κόστος', value: '${NumberDisplay.decimal(dailyCost, minDecimals: 2, maxDecimals: 2)} €/ημ', highlight: true),
               const SizedBox(height: 12),
             ],
           ],

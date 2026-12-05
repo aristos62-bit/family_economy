@@ -4,6 +4,9 @@ import 'package:intl/intl.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
+import 'package:family_economy/core/utils/amount_parser.dart';
+import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/number_display.dart';
 import 'utils.dart' as oil_utils;
 
 class PurchaseHistorySheet extends StatelessWidget {
@@ -140,7 +143,9 @@ class PurchaseHistorySheet extends StatelessWidget {
 
                       return Semantics(
                         label:
-                            '${fmt.format(date.toLocal())}, ${liters.toStringAsFixed(1)} λίτρα, ${price.toStringAsFixed(3)} ευρώ ανά λίτρο',
+                            '${fmt.format(date.toLocal())}, '
+                            '${NumberDisplay.quantity(liters, decimals: 1, unit: 'λίτρα')}, '
+                            '${NumberDisplay.rate(price, decimals: 3, unit: 'ευρώ ανά λίτρο')}',
                         child: Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
@@ -172,7 +177,11 @@ class PurchaseHistorySheet extends StatelessWidget {
                                     ),
                                     const SizedBox(height: 2),
                                     Text(
-                                      '${liters.toStringAsFixed(1)} λίτρα  •  ${price.toStringAsFixed(3)} €/λίτρο  •  ${(liters * price).toStringAsFixed(2)} €',
+                                      '${NumberDisplay.quantity(liters, decimals: 1, unit: 'λίτρα')}'
+                                      '  •  '
+                                      '${NumberDisplay.rate(price, decimals: 3, unit: '€/λίτρο')}'
+                                      '  •  '
+                                      '${CurrencyFormatter.format(liters * price)}',
                                       style: TypographyUI.bodySmall(brightness)
                                           .copyWith(
                                             color: ColorsUI.getTextSecondary(
@@ -245,10 +254,18 @@ class PurchaseHistorySheet extends StatelessWidget {
     final brightness = context.brightness;
     final fmt = DateFormat('dd/MM/yyyy');
     final priceCtrl = TextEditingController(
-      text: currentPrice.toStringAsFixed(4),
+      text: CurrencyFormatter.formatForInput(
+        currentPrice,
+        decimalDigits: 3,
+        trimTrailingZeros: true,
+      ),
     );
     final litersCtrl = TextEditingController(
-      text: currentLiters.toStringAsFixed(1),
+      text: CurrencyFormatter.formatForInput(
+        currentLiters,
+        decimalDigits: 3,
+        trimTrailingZeros: true,
+      ),
     );
     DateTime editDate = currentDate;
     bool isSaving = false;
@@ -330,16 +347,16 @@ class PurchaseHistorySheet extends StatelessWidget {
                       label: 'Τιμή (€/λίτρο)',
                       controller: priceCtrl,
                       icon: Icons.euro_rounded,
+                      policy: AmountFieldPolicy.pricePerLiter,
                       onEditingComplete: () => {},
-                      brightness: brightness,
                     ),
                     const SizedBox(height: 12),
                     oil_utils.buildNumberField(
                       label: 'Λίτρα',
                       controller: litersCtrl,
                       icon: Icons.local_gas_station_rounded,
+                      policy: AmountFieldPolicy.liters,
                       onEditingComplete: () => {},
-                      brightness: brightness,
                     ),
                   ],
                 ),
@@ -353,11 +370,19 @@ class PurchaseHistorySheet extends StatelessWidget {
                   onPressed: isSaving
                       ? null
                       : () async {
-                          final newPrice =
-                              oil_utils.parseDouble(priceCtrl.text) ?? 0;
-                          final newLiters =
-                              oil_utils.parseDouble(litersCtrl.text) ?? 0;
-                          if (newPrice <= 0 || newLiters <= 0) return;
+                          final newPrice = oil_utils.parseOilPrice(
+                            priceCtrl.text,
+                          );
+                          final newLiters = oil_utils.parseOilLiters(
+                            litersCtrl.text,
+                          );
+                          if (newPrice == null || newLiters == null) {
+                            AppMessenger.warning(
+                              dialogCtx,
+                              'Συμπληρώστε έγκυρη τιμή και λίτρα.',
+                            );
+                            return;
+                          }
 
                           setDialogState(() => isSaving = true);
                           try {

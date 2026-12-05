@@ -690,6 +690,26 @@ lib/
 | UI | `PopScope` + κλείδωμα κουμπιών κατά την εκτέλεση· κανένα raw σφάλμα (L11) |
 | Γνωστός περιορισμός | Cache-first (E64): αν το marker γράφτηκε σε **άλλη** συσκευή, η ανίχνευση του resume γίνεται στον επόμενο server read· ο guard SEC-006a κλείνει το παράθυρο εγγραφών περιμένοντας **server-confirmed** snapshot (η cache αγνοείται) |
 
+### 5.16 Αριθμοί & ποσά (AUD-034…037)
+
+**Μία κεντρική γραμματική — κανένας τοπικός parser.** Η είσοδος χρήστη
+χρησιμοποιεί κόμμα δεκαδικών και τελεία χιλιάδων· τα αποθηκευμένα διαβάζονται
+machine-first, ώστε το `1.500` σε String του Firestore να σημαίνει 1,5.
+
+| Στοιχείο | Ρόλος |
+|---|---|
+| `core/utils/amount_parser.dart` | `AmountParseResult` (`AmountValid`/`AmountEmpty`/`AmountInvalid`), `AmountFieldPolicy` (money/budget/initialBalance/pricePerLiter/liters/dimension/percentage/converter), `parseAmountInput`, `validateAmountInput`, machine-first `parseStoredAmount`· όριο **1 δισ.**· μη αναγνώσιμο → `null` |
+| `core/widgets/custom_currency_field.dart` | Policy-driven πεδίο με tri-state `onResult`, `externalErrorText` και blur formatting **μόνο** σε έγκυρη τιμή |
+| `core/utils/number_display.dart` | `decimal` / `percent` / `quantity` / `rate` / `compact` με `el_GR`· ποτέ εκθετική μορφή |
+| `core/utils/currency_formatter.dart` | `formatForInput` για prefill — ελληνική μορφή χωρίς σύμβολο νομίσματος |
+| Save gates | Κίνηση, προϋπολογισμός (σάρωση όλων των controllers + expand/scroll στην πρώτη κατηγορία) και αρχικό υπόλοιπο λογαριασμού ελέγχουν πριν από την εγγραφή |
+| Restore/duplicate | `AccountRestoreFailure.unreadableAmount`: μη αναγνώσιμο αποθηκευμένο ποσό → ματαίωση πριν από κάθε γραφή· επανέλεγχος και του fresh plan |
+| Oil / converter / stats4 | Τιμή/λίτρα έως 3 δεκαδικά, διαστάσεις έως 2· converter χωρίς όριο 1 δισ. και με 10 δεκαδικά· ποσοστό στόχου ακέραιο 1–50 |
+
+**Κανόνας:** νέα πεδία ποσού χρησιμοποιούν `CustomCurrencyField` + policy· νέες
+εμφανίσεις χρησιμοποιούν `NumberDisplay`/`CurrencyFormatter` — όχι
+`double.parse`, `toStringAsFixed` ή τοπικά `tryParse`.
+
 ---
 
 ## 6. Firestore μοντέλο
@@ -992,6 +1012,25 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 - Το `trim()` επιτρέπεται **μόνο** για τον έλεγχο «μόνο κενά»· το μήκος ≥6 μετριέται στο raw.
 - Ενιαίοι κανόνες/μηνύματα: `PasswordChangePolicy` (`core/utils/password_change_policy.dart`, καθαρό Dart) για login, εγγραφή και αλλαγή κωδικού.
 
+### 8.12 Αριθμοί & ποσά (AUD-034…037)
+
+- **Είσοδος:** κόμμα δεκαδικών, τελεία χιλιάδων. Το `1.5` είναι **μη έγκυρο**
+  (μήνυμα «Χρησιμοποιήστε κόμμα»)· το `1.500` στην είσοδο σημαίνει 1500.
+- **Αποθηκευμένα:** machine-first (`1.500` → 1,5), αλλιώς ελληνική γραμματική.
+  Τιμή εκτός ορίου 1 δισ. ή μη αναγνώσιμη → `null` — ποτέ σιωπηλό `0.0`.
+- **Τριπλή κατάσταση:** `AmountValid` / `AmountEmpty` / `AmountInvalid` με
+  `AmountError` (required/format/decimals/negative/zero/min/max) και ενιαία
+  μηνύματα από `MessagePolicy`.
+- **Policies:** moneyRequired (>0), budget (κενό/μηδέν = αφαίρεση), initialBalance,
+  pricePerLiter/liters (έως 3 δεκαδικά), dimension (έως 2), percentage (ακέραιο
+  1–50), converter (χωρίς όριο 1 δισ., έως 10 δεκαδικά).
+- **Εμφάνιση:** `NumberDisplay` (`decimal`/`percent`/`quantity`/`rate`/`compact`)
+  και `CurrencyFormatter.format`/`formatForInput`· απαγορεύεται τοπικό
+  `toStringAsFixed` ή εκθετική μορφή σε ποσά/ποσοστά.
+- **Αποθήκευση:** καμία ροή δεν γράφει πριν ελέγξει την policy· το restore/
+  duplicate ματαιώνεται ολόκληρο αν έστω ένα αποθηκευμένο ποσό είναι μη
+  αναγνώσιμο.
+
 ---
 
 ## 10. Tooling & repo hygiene
@@ -1088,6 +1127,7 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 | L39 | **Windows at-rest (AUD-014, AUD-016):** το Firestore cache είναι unencrypted at rest· προστασία μόνο με BitLocker/Device Encryption. Το cache καθαρίζεται στην επόμενη ψυχρή εκκίνηση (deferred) και το `clearPersistence()` δεν είναι secure erase | §7.3 |
 | L40 | **Scheduled execution (AUD-022):** offline δεν εκτελείται ούτε ακυρώνεται καμία προγραμματισμένη κίνηση — αναβάλλεται στον επόμενο online έλεγχο (χωρίς offline ουρά)· η ημερομηνία εκτέλεσης επικυρώνεται με `request.time` στον server | §5.11 |
 | L41 | **Έλεγχος υπολοίπου (AUD-023):** η απόφαση «επαρκεί;» γίνεται με φρέσκια ανάγνωση πριν το batch, αλλά το παράθυρο read→write παραμένει (κίνηση άλλης συσκευής ανάμεσα στην ανάγνωση και το commit)· offline/cache/timeout → `unavailable` → η κίνηση επιτρέπεται· Web memory-only cache· **δεν** υπάρχει server-side κανόνας `current_balance >= 0` (απόφαση 4Α) | §5.3, §5.4 |
+| L42 | **Ποσά (AUD-034…037):** η γραμματική εισόδου είναι αυστηρή (`1.5` μη έγκυρο)· τα αποθηκευμένα ≥1 δισ. ή μη αναγνώσιμα γίνονται `null` και ματαιώνουν restore/duplicate· δεν υπάρχει server-side έλεγχος μορφής πέρα από τα όρια των `firestore.rules`· στη Δεξαμενή Πετρελαίου μια μη έγκυρη διάσταση δεν αποθηκεύεται, αλλά η σελίδα μπορεί να εμφανίσει success για τις υπόλοιπες (AUD-038) | §5.16, §8.12 |
 
 ---
 

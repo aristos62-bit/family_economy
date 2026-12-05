@@ -28,16 +28,22 @@ void main() {
       expect(ChartHelpers.formatMoney(1500.5).contains('1.500'), isTrue);
     });
 
-    test('formatPercent defaults to 1 decimal', () {
-      expect(ChartHelpers.formatPercent(75.5), '75.5%');
+    test('formatPercent uses Greek decimal comma', () {
+      expect(ChartHelpers.formatPercent(75.5), '75,5%');
+    });
+
+    test('formatCompact uses Greek units', () {
+      expect(ChartHelpers.formatCompact(1500), contains('χιλ.'));
     });
 
     test('parseAmount handles Greek decimals', () {
       expect(ChartHelpers.parseAmount('1.234,56'), 1234.56);
     });
 
-    test('parseAmount returns null for empty', () {
+    test('parseAmount returns null for empty/garbage/strict-dot', () {
       expect(ChartHelpers.parseAmount(''), isNull);
+      expect(ChartHelpers.parseAmount('abc'), isNull);
+      expect(ChartHelpers.parseAmount('1.5'), isNull);
     });
   });
 

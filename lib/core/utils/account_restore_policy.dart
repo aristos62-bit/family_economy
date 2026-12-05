@@ -11,6 +11,7 @@
 
 import 'package:family_economy/core/utils/account_balance.dart';
 import 'package:family_economy/core/utils/account_delete_guard.dart';
+import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 
 /// Ένα chunk επαναφοράς: ζεύγη + τα deltas **μόνο αυτών** των ζευγών.
@@ -48,6 +49,7 @@ class AccountRestorePlan {
     required this.peerNames,
     required this.chunks,
     required this.fingerprint,
+    this.hasUnreadableAmounts = false,
   });
 
   final String accountUuid;
@@ -68,6 +70,10 @@ class AccountRestorePlan {
   final List<String> peerNames;
   final List<AccountRestoreChunk> chunks;
   final String fingerprint;
+
+  /// AUD-034: υπάρχει αποθηκευμένο ποσό που δεν μπορεί να διαβαστεί.
+  /// Το preview πρέπει να ματαιωθεί — ποτέ σιωπηλό 0.0.
+  final bool hasUnreadableAmounts;
 
   bool get hasHistory => restorablePairs > 0;
 
@@ -213,6 +219,11 @@ class AccountRestorePolicy {
     );
     final initialBalance = _amount(accountData['initial_balance']);
     final storedBalance = _amount(accountData['current_balance']);
+    final unreadable = hasUnreadableAmounts(
+      accountData: accountData,
+      ownTransactions: ownTransactions,
+      markedLegs: markedLegs,
+    );
 
     final units = AccountDeleteGuard.buildRestoreUnits(
       accountUuid: accountUuid,
@@ -319,6 +330,7 @@ class AccountRestorePolicy {
         targetCents: AccountBalanceRules.centsOf(balance.newBalance),
         peerDeltas: peerDeltas,
       ),
+      hasUnreadableAmounts: unreadable,
     );
   }
 
@@ -403,11 +415,28 @@ class AccountRestorePolicy {
     return fallback;
   }
 
-  static double _amount(dynamic value) {
-    if (value is num) return value.toDouble();
-    if (value is String) {
-      return CurrencyFormatter.parseInput(value) ?? 0.0;
+  /// AUD-034: ελέγχει αν υπάρχει **παρόν** αλλά μη αναγνώσιμο ποσό.
+  /// Απουσία πεδίου (legacy) δεν θεωρείται σφάλμα.
+  static bool hasUnreadableAmounts({
+    required Map<String, dynamic> accountData,
+    required List<Map<String, dynamic>> ownTransactions,
+    required List<Map<String, dynamic>> markedLegs,
+  }) {
+    for (final key in const ['initial_balance', 'current_balance']) {
+      final value = accountData[key];
+      if (value != null && parseStoredAmount(value) == null) return true;
     }
-    return 0.0;
+
+    for (final tx in <Map<String, dynamic>>[
+      ...ownTransactions,
+      ...markedLegs,
+    ]) {
+      final value = tx['amount'];
+      if (value != null && parseStoredAmount(value) == null) return true;
+    }
+
+    return false;
   }
+
+  static double _amount(dynamic value) => parseStoredAmount(value) ?? 0.0;
 }

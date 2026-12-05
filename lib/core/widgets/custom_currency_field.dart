@@ -1,56 +1,82 @@
+// ============================================================
+// FILE: custom_currency_field.dart
+// Path: lib/core/widgets/custom_currency_field.dart
+// Ρόλος: ΕΝΑ κεντρικό πεδίο αριθμού/ποσού (AUD-034/AUD-035).
+// - Ελληνική γραμματική μέσω `AmountFieldPolicy`
+// - Τριπλή κατάσταση: κενό / έγκυρο / μη έγκυρο (`onResult`)
+// - Μορφοποίηση μόνο σε έγκυρη τιμή (στο blur), όχι βίαιο 0.0
+// ============================================================
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import '../utils/currency_formatter.dart';
-import 'package:family_economy/core/theme/ui_tokens.dart';
+
 import '../accessibility/accessibility_service.dart';
+import '../theme/ui_tokens.dart';
+import '../utils/amount_parser.dart';
+import '../utils/currency_formatter.dart';
+import '../utils/message_policy.dart';
 
-/// Custom Currency Input Field
-/// Formats input as € 1.500,20 with full validation and accessibility
 class CustomCurrencyField extends StatefulWidget {
-  final TextEditingController? controller;
-  final String? label;
-  final String? hint;
-  final String? helperText;
-  final double? initialValue;
-  final ValueChanged<double?>? onChanged;
-  final FormFieldValidator<String>? validator;
-  final bool compact;
-  final bool required;
-  final double? minValue;
-  final double? maxValue;
-  final bool allowNegative;
-  final bool enabled;
-  final FocusNode? focusNode;
-  final TextInputAction? textInputAction;
-  final VoidCallback? onEditingComplete;
-  final String currency;
-  final IconData? prefixIcon;
-  final IconData? suffixIcon;
-  final VoidCallback? onSuffixIconPressed;
-
   const CustomCurrencyField({
     super.key,
     this.controller,
+    this.focusNode,
     this.label,
     this.hint,
     this.helperText,
+    this.externalErrorText,
     this.initialValue,
+    this.policy = AmountFieldPolicy.moneyRequired,
+    this.trimTrailingZeros = false,
     this.onChanged,
+    this.onResult,
     this.validator,
-    this.required = false,
-    this.minValue,
-    this.maxValue,
-    this.allowNegative = false,
-    this.enabled = true,
     this.compact = false,
-    this.focusNode,
-    this.textInputAction,
-    this.onEditingComplete,
+    this.showCurrency = true,
+    this.showErrorText = true,
+    this.enabled = true,
     this.currency = CurrencyFormatter.defaultCurrency,
     this.prefixIcon,
     this.suffixIcon,
     this.onSuffixIconPressed,
+    this.textInputAction,
+    this.onEditingComplete,
   });
+
+  final TextEditingController? controller;
+  final FocusNode? focusNode;
+  final String? label;
+  final String? hint;
+  final String? helperText;
+
+  /// Σφάλμα από τον γονέα (π.χ. αποτυχία αποθήκευσης).
+  final String? externalErrorText;
+
+  /// Χρησιμοποιείται μόνο όταν δεν δίνεται [controller].
+  final double? initialValue;
+
+  final AmountFieldPolicy policy;
+
+  /// Π.χ. για τον μετατροπέα: `1.500` αντί για `1.500,0000000000`.
+  final bool trimTrailingZeros;
+
+  /// Καλείται μόνο με έγκυρη τιμή (ή null για κενό).
+  final ValueChanged<double?>? onChanged;
+
+  /// Καλείται σε κάθε αλλαγή με πλήρη τριπλή κατάσταση.
+  final ValueChanged<AmountParseResult>? onResult;
+
+  final FormFieldValidator<String>? validator;
+  final bool compact;
+  final bool showCurrency;
+  final bool showErrorText;
+  final bool enabled;
+  final String currency;
+  final IconData? prefixIcon;
+  final IconData? suffixIcon;
+  final VoidCallback? onSuffixIconPressed;
+  final TextInputAction? textInputAction;
+  final VoidCallback? onEditingComplete;
 
   @override
   State<CustomCurrencyField> createState() => _CustomCurrencyFieldState();
@@ -67,22 +93,17 @@ class _CustomCurrencyFieldState extends State<CustomCurrencyField> {
   void initState() {
     super.initState();
 
-    // Initialize controller
     if (widget.controller == null) {
       _controller = TextEditingController();
       _isInternalController = true;
-
-      // Set initial value if provided
-      if (widget.initialValue != null) {
-        _controller.text = CurrencyFormatter.formatWithoutSymbol(
-          widget.initialValue!,
-        );
+      final initial = widget.initialValue;
+      if (initial != null && initial.isFinite) {
+        _controller.text = _format(initial);
       }
     } else {
       _controller = widget.controller!;
     }
 
-    // Initialize focus node
     if (widget.focusNode == null) {
       _focusNode = FocusNode();
       _isInternalFocusNode = true;
@@ -90,7 +111,6 @@ class _CustomCurrencyFieldState extends State<CustomCurrencyField> {
       _focusNode = widget.focusNode!;
     }
 
-    // Add focus listener
     _focusNode.addListener(_onFocusChange);
   }
 
@@ -98,7 +118,6 @@ class _CustomCurrencyFieldState extends State<CustomCurrencyField> {
   void didUpdateWidget(covariant CustomCurrencyField oldWidget) {
     super.didUpdateWidget(oldWidget);
 
-    // ✅ Αν αλλάξει controller από parent, ανανεώνουμε την αναφορά
     if (widget.controller != oldWidget.controller) {
       if (_isInternalController) {
         _controller.dispose();
@@ -108,17 +127,17 @@ class _CustomCurrencyFieldState extends State<CustomCurrencyField> {
       _isInternalController = widget.controller == null;
     }
 
-    // ✅ Αν αλλάξει initialValue, συγχρονίζουμε το UI
-    if (oldWidget.initialValue != widget.initialValue) {
+    if (oldWidget.initialValue != widget.initialValue &&
+        widget.controller == null) {
       final newVal = widget.initialValue;
 
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
 
-        if (newVal == null) {
+        if (newVal == null || !newVal.isFinite) {
           _controller.clear();
         } else {
-          _controller.text = CurrencyFormatter.formatWithoutSymbol(newVal);
+          _controller.text = _format(newVal);
           _controller.selection = TextSelection.collapsed(
             offset: _controller.text.length,
           );
@@ -142,100 +161,106 @@ class _CustomCurrencyFieldState extends State<CustomCurrencyField> {
     super.dispose();
   }
 
+  String get _hint {
+    if (widget.hint != null) return widget.hint!;
+    if (widget.policy.maxDecimals <= 0) return '0';
+    if (widget.policy.maxDecimals == 2) return '0,00';
+    return '0,${'0' * widget.policy.maxDecimals}';
+  }
+
+  String _format(double value) => CurrencyFormatter.formatForInput(
+    value,
+    decimalDigits: widget.policy.maxDecimals,
+    trimTrailingZeros: widget.trimTrailingZeros,
+  );
+
+  AmountParseResult _validateText(String text) =>
+      validateAmountInput(text, widget.policy);
+
   void _onFocusChange() {
     final hasFocus = _focusNode.hasFocus;
-
     setState(() {});
 
     if (hasFocus) {
-      // ✅ ΠΑΝΤΑ καθάρισμα στο focus/tap
       _controller.selection = TextSelection(
         baseOffset: 0,
         extentOffset: _controller.text.length,
       );
 
       AccessibilityService.announcePolite(
-        '${widget.label ?? 'Ποσό'}. Εισάγετε ποσό σε ${widget.currency}.',
+        '${widget.label ?? 'Ποσό'}. '
+        'Εισάγετε αριθμό${widget.showCurrency ? ' σε ${widget.currency}' : ''}.',
       );
     } else {
-      // ✅ ΜΟΝΟ validation στο blur (χωρίς format)
-      _validate();
+      _commit();
     }
   }
 
-  void _formatInput() {
-    final text = _controller.text;
-    if (text.isEmpty) return;
+  void _commit() {
+    final text = _controller.text.trim();
+    final result = _validateText(text);
 
-    final amount = CurrencyFormatter.parseAmount(text);
-    if (amount != null) {
-      final formatted = CurrencyFormatter.formatWithoutSymbol(amount);
+    if (result is AmountValid) {
+      final formatted = _format(result.value);
+      if (formatted != _controller.text) {
+        _controller.text = formatted;
+        _controller.selection = TextSelection.collapsed(
+          offset: formatted.length,
+        );
+      }
+    }
 
-      // Update text
-      _controller.text = formatted;
+    _setError(_errorFor(result));
+    widget.onResult?.call(result);
+    widget.onChanged?.call(result.valueOrNull);
 
-      // Move cursor to end
-      _controller.selection = TextSelection.collapsed(offset: formatted.length);
+    if (result is AmountInvalid) {
+      final error = _errorFor(result);
+      if (error != null) AccessibilityService.announceError(error);
     }
   }
 
-  void _validate() {
-    String? error;
-
-    // Custom validator first (null-aware)
-    error = widget.validator?.call(_controller.text);
-
-    // Built-in validation only if no custom error
-    error ??= CurrencyFormatter.getValidationError(
-      _controller.text,
-      required: widget.required,
-      min: widget.minValue,
-      max: widget.maxValue,
-      allowNegative: widget.allowNegative,
-    );
-
-    setState(() {
-      _errorText = error;
-    });
-
-    // Announce error to screen reader
-    if (error != null) {
-      AccessibilityService.announceError(error);
-    }
+  String? _errorFor(AmountParseResult result) {
+    if (result is! AmountInvalid) return null;
+    final custom = widget.validator?.call(_controller.text);
+    if (custom != null && custom.isNotEmpty) return custom;
+    return MessagePolicy.amountError(result, widget.policy);
   }
 
-  void _onChanged(String value) {
-    // Notify parent
-    if (widget.onChanged != null) {
-      final amount = CurrencyFormatter.parseAmount(value);
-      widget.onChanged!(amount);
-    }
+  void _setError(String? error) {
+    if (_errorText == error) return;
+    setState(() => _errorText = error);
+  }
 
-    // Clear error when user types
+  void _onChanged(String text) {
+    final result = _validateText(text);
+
+    // Καθαρίζει το προηγούμενο σφάλμα όσο ο χρήστης διορθώνει.
     if (_errorText != null) {
-      setState(() {
-        _errorText = null;
-      });
+      setState(() => _errorText = null);
     }
+
+    widget.onResult?.call(result);
+    widget.onChanged?.call(result.valueOrNull);
   }
 
   @override
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
-    final isError = _errorText != null;
+    final effectiveError = _errorText ?? widget.externalErrorText;
+    final isError = effectiveError != null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        // Label
         if (!widget.compact && widget.label != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Row(
               children: [
                 Text(widget.label!, style: TypographyUI.labelLarge(brightness)),
-                if (widget.required)
+                if (widget.policy.required)
                   Text(
                     ' *',
                     style: TypographyUI.labelLarge(
@@ -246,72 +271,61 @@ class _CustomCurrencyFieldState extends State<CustomCurrencyField> {
             ),
           ),
 
-        // Input Field
         TextFormField(
           controller: _controller,
           focusNode: _focusNode,
           enabled: widget.enabled,
-          keyboardType: const TextInputType.numberWithOptions(
-            decimal: true,
-            signed: false,
+          keyboardType: TextInputType.numberWithOptions(
+            decimal: widget.policy.maxDecimals > 0,
+            signed: widget.policy.allowNegative,
           ),
           inputFormatters: [
-            // ✅ Επιτρέπουμε "-" μόνο αν allowNegative == true
             FilteringTextInputFormatter.allow(
-              widget.allowNegative ? RegExp(r'[0-9.,\-]') : RegExp(r'[0-9.,]'),
+              widget.policy.allowNegative
+                  ? RegExp(r'[0-9.,\-]')
+                  : RegExp(r'[0-9.,]'),
             ),
-
-            // Limit decimal places to 2
-            _DecimalTextInputFormatter(decimalRange: 2),
           ],
-
           textInputAction: widget.textInputAction ?? TextInputAction.done,
           onChanged: _onChanged,
           onEditingComplete: () {
-            _formatInput();
-            _validate();
+            _commit();
             widget.onEditingComplete?.call();
             FocusScope.of(context).unfocus();
           },
           style: TypographyUI.bodyLarge(brightness),
           decoration: InputDecoration(
-            // ✅ πιο “λεπτό”
             isDense: true,
             contentPadding: const EdgeInsets.symmetric(
               horizontal: 12,
               vertical: 10,
             ),
-
             labelText: widget.compact ? widget.label : null,
-
-            hintText: widget.hint ?? '0,00',
-
-            // ✅ ΣΤΑΘΕΡΟ ΥΨΟΣ: error εμφανίζεται στο helperText
-            helperText: _errorText ?? (widget.helperText ?? ' '),
+            hintText: _hint,
+            helperText: widget.showErrorText
+                ? (effectiveError ?? (widget.helperText ?? ' '))
+                : (widget.helperText ?? ' '),
             errorText: null,
             errorStyle: const TextStyle(height: 0, fontSize: 0),
-
             helperStyle: TypographyUI.labelMedium(brightness).copyWith(
-              color: _errorText != null
+              color: isError && widget.showErrorText
                   ? ColorsUI.getError(brightness)
                   : ColorsUI.getTextSecondary(brightness),
             ),
-
-            // Prefix (currency symbol)
             prefixIcon: widget.prefixIcon != null
                 ? ExcludeSemantics(child: Icon(widget.prefixIcon))
                 : null,
-            prefix: Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: Text(
-                widget.currency,
-                style: TypographyUI.bodyLarge(
-                  brightness,
-                ).copyWith(color: ColorsUI.getTextSecondary(brightness)),
-              ),
-            ),
-
-            // Suffix (optional icon)
+            prefix: widget.showCurrency
+                ? Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Text(
+                      widget.currency,
+                      style: TypographyUI.bodyLarge(
+                        brightness,
+                      ).copyWith(color: ColorsUI.getTextSecondary(brightness)),
+                    ),
+                  )
+                : null,
             suffixIcon: widget.suffixIcon != null
                 ? IconButton(
                     tooltip: 'Ενέργεια',
@@ -319,8 +333,6 @@ class _CustomCurrencyFieldState extends State<CustomCurrencyField> {
                     onPressed: widget.onSuffixIconPressed,
                   )
                 : null,
-
-            // Borders
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: BorderSide(
@@ -353,83 +365,7 @@ class _CustomCurrencyFieldState extends State<CustomCurrencyField> {
             ),
           ),
         ),
-
-        // Min/Max hint
-        if (widget.minValue != null || widget.maxValue != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 4, left: 12),
-            child: Text(
-              _getRangeText(),
-              style: TypographyUI.labelMedium(context.brightness),
-            ),
-          ),
       ],
     );
-  }
-
-  String _getRangeText() {
-    if (widget.minValue != null && widget.maxValue != null) {
-      return 'Εύρος: ${CurrencyFormatter.format(widget.minValue!)} - ${CurrencyFormatter.format(widget.maxValue!)}';
-    } else if (widget.minValue != null) {
-      return 'Ελάχιστο: ${CurrencyFormatter.format(widget.minValue!)}';
-    } else if (widget.maxValue != null) {
-      return 'Μέγιστο: ${CurrencyFormatter.format(widget.maxValue!)}';
-    }
-    return '';
-  }
-}
-
-/// Custom formatter to limit decimal places
-class _DecimalTextInputFormatter extends TextInputFormatter {
-  final int decimalRange;
-
-  _DecimalTextInputFormatter({required this.decimalRange});
-
-  @override
-  TextEditingValue formatEditUpdate(
-    TextEditingValue oldValue,
-    TextEditingValue newValue,
-  ) {
-    // Allow empty
-    if (newValue.text.isEmpty) {
-      return newValue;
-    }
-
-    // Check for decimal separator (, or .)
-    final separators = [',', '.'];
-    String text = newValue.text;
-
-    for (var sep in separators) {
-      if (text.contains(sep)) {
-        final parts = text.split(sep);
-
-        // Only one separator allowed
-        if (parts.length > 2) {
-          return oldValue;
-        }
-
-        // Limit decimal places
-        if (parts.length == 2 && parts[1].length > decimalRange) {
-          return oldValue;
-        }
-      }
-    }
-
-    return newValue;
-  }
-}
-
-/// Helper extension
-extension CurrencyFieldExtension on TextEditingController {
-  /// Get amount as double
-  double? get amount => CurrencyFormatter.parseAmount(text);
-
-  /// Set amount
-  set amount(double? value) {
-    if (value == null) {
-      text = '';
-    } else {
-      text = CurrencyFormatter.formatWithoutSymbol(value);
-    }
   }
 }

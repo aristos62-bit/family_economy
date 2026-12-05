@@ -12,6 +12,8 @@ import 'package:family_economy/presentation/screens/accounts/accounts_page.dart'
 import 'package:family_economy/presentation/screens/scheduled/scheduled_transactions_page.dart';
 import 'package:family_economy/presentation/screens/budget/budget_page.dart';
 import 'package:family_economy/services/scheduled_transactions_service.dart';
+import 'package:family_economy/core/utils/amount_parser.dart';
+import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/presentation/screens/charts/chart_layout_prefs.dart';
 import 'package:family_economy/presentation/screens/charts/general_view_page.dart';
@@ -199,7 +201,7 @@ class _HomePageState extends State<HomePage> {
     Map<String, dynamic> tx,
   ) async {
     final type = tx['type'] as String;
-    final amount = tx['amount'] as double;
+    final amount = parseStoredAmount(tx['amount']) ?? 0.0;
     final date = tx['date'] as DateTime;
     final accountName = await service.getAccountName(
       userId,
@@ -210,7 +212,7 @@ class _HomePageState extends State<HomePage> {
     final typeLabel = type == 'transfer' ? 'Η μεταφορά' : 'Το έξοδο';
     final dateStr = '${date.day}/${date.month}/${date.year}';
     final message =
-        '$typeLabel €${amount.toStringAsFixed(2)} από «$accountName» με '
+        '$typeLabel ${CurrencyFormatter.format(amount)} από «$accountName» με '
         'ημερομηνία εκτέλεσης $dateStr δεν εκτελέστηκε λόγω ανεπαρκούς υπολοίπου.';
 
     final brightness = Theme.of(context).brightness;

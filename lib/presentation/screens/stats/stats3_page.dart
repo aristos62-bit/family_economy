@@ -20,6 +20,7 @@ import 'package:provider/provider.dart';
 import 'package:family_economy/core/session/session_scope.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/number_display.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
@@ -189,10 +190,8 @@ class _Stats3PageState extends State<Stats3Page> {
   // ── FORMAT helpers ─────────────────────────
   String _fmtAmt(double v) => CurrencyFormatter.format(v);
 
-  String _fmtPct(double v) {
-    final sign = v >= 0 ? '+' : '';
-    return '$sign${v.toStringAsFixed(2)}%';
-  }
+  String _fmtPct(double v) =>
+      NumberDisplay.percent(v, decimals: 2, withSign: true);
 
   // ── BUILD ──────────────────────────────────
   @override
@@ -1120,7 +1119,6 @@ class _Stats3PageState extends State<Stats3Page> {
       // ── Data rows ─────────────────────────────
       for (final r in _lastRows) {
         final diffPrefix = r.diff >= 0 ? '+' : '';
-        final pctPrefix = r.pct >= 0 ? '+' : '';
         sheet.appendRow([
           TextCellValue(_kMonthNames[r.month - 1]),
           TextCellValue(_fmtAmt(r.expenses)),
@@ -1133,7 +1131,7 @@ class _Stats3PageState extends State<Stats3Page> {
           TextCellValue(
             r.expenses == 0 && r.income == 0
                 ? '—'
-                : '$pctPrefix${r.pct.toStringAsFixed(2)}%',
+                : _fmtPct(r.pct),
           ),
         ]);
       }
@@ -1146,7 +1144,6 @@ class _Stats3PageState extends State<Stats3Page> {
           ? 0.0
           : (totalIncome - totalExpenses) / totalIncome * 100;
       final totalDiffPrefix = totalDiff >= 0 ? '+' : '';
-      final totalPctPrefix = totalPct >= 0 ? '+' : '';
 
       sheet.appendRow([TextCellValue('')]);
       sheet.appendRow([
@@ -1154,7 +1151,7 @@ class _Stats3PageState extends State<Stats3Page> {
         TextCellValue(_fmtAmt(totalExpenses)),
         TextCellValue(_fmtAmt(totalIncome)),
         TextCellValue('$totalDiffPrefix${_fmtAmt(totalDiff.abs())}'),
-        TextCellValue('$totalPctPrefix${totalPct.toStringAsFixed(2)}%'),
+        TextCellValue(_fmtPct(totalPct)),
       ]);
 
       // ── Save ──────────────────────────────────
@@ -1310,7 +1307,6 @@ class _Stats3PageState extends State<Stats3Page> {
             final tableData = <List<String>>[];
             for (final r in _lastRows) {
               final diffPrefix = r.diff >= 0 ? '+' : '';
-              final pctPrefix = r.pct >= 0 ? '+' : '';
               tableData.add([
                 _kMonthNames[r.month - 1],
                 _fmtAmt(r.expenses),
@@ -1318,21 +1314,18 @@ class _Stats3PageState extends State<Stats3Page> {
                 r.expenses == 0 && r.income == 0
                     ? '—'
                     : '$diffPrefix${_fmtAmt(r.diff.abs())}',
-                r.expenses == 0 && r.income == 0
-                    ? '—'
-                    : '$pctPrefix${r.pct.toStringAsFixed(2)}%',
+                r.expenses == 0 && r.income == 0 ? '—' : _fmtPct(r.pct),
               ]);
             }
 
             // Total row
             final tDiffPrefix = totalDiff >= 0 ? '+' : '';
-            final tPctPrefix = totalPct >= 0 ? '+' : '';
             tableData.add([
               'ΣΥΝΟΛΟ',
               _fmtAmt(totalExpenses),
               _fmtAmt(totalIncome),
               '$tDiffPrefix${_fmtAmt(totalDiff.abs())}',
-              '$tPctPrefix${totalPct.toStringAsFixed(2)}%',
+              _fmtPct(totalPct),
             ]);
 
             // ── Main table ────────────────────────
@@ -1403,7 +1396,6 @@ class _Stats3PageState extends State<Stats3Page> {
             for (int i = 0; i < _lastRows.length; i++) {
               final r = _lastRows[i];
               final diffPrefix = r.diff >= 0 ? '+' : '';
-              final pctPrefix = r.pct >= 0 ? '+' : '';
               final rowBg = i % 2 == 0
                   ? PdfColor.fromHex('#FAFAFA')
                   : PdfColor.fromHex('#FFFFFF');
@@ -1430,7 +1422,7 @@ class _Stats3PageState extends State<Stats3Page> {
                     buildCell(
                       r.expenses == 0 && r.income == 0
                           ? '—'
-                          : '$pctPrefix${r.pct.toStringAsFixed(2)}%',
+                          : _fmtPct(r.pct),
                       cellStyle,
                       bg: rowBg,
                     ),
@@ -1459,7 +1451,7 @@ class _Stats3PageState extends State<Stats3Page> {
                     bg: totalBg,
                   ),
                   buildCell(
-                    '$tPctPrefix${totalPct.toStringAsFixed(2)}%',
+                    _fmtPct(totalPct),
                     totalStyle,
                     bg: totalBg,
                   ),

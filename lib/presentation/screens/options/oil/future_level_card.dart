@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
+import 'package:family_economy/core/utils/amount_parser.dart';
+import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/number_display.dart';
 import 'utils.dart' as oil_utils;
 import 'package:family_economy/presentation/screens/options/oil/oil.dart';
 
@@ -31,18 +34,34 @@ class _FutureLevelCardState extends State<FutureLevelCard> {
   void initState() {
     super.initState();
     _showAsHeight = widget.settings.showFutureAsHeight;
-    _priceCtrl.text = widget.settings.pricePerLiter.toString();
-    _litersCtrl.text = widget.settings.lastOrderLiters.toString();
+    _priceCtrl.text = CurrencyFormatter.formatForInput(
+      widget.settings.pricePerLiter,
+      decimalDigits: 3,
+      trimTrailingZeros: true,
+    );
+    _litersCtrl.text = CurrencyFormatter.formatForInput(
+      widget.settings.lastOrderLiters,
+      decimalDigits: 3,
+      trimTrailingZeros: true,
+    );
   }
 
   @override
   void didUpdateWidget(covariant FutureLevelCard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.settings.pricePerLiter != widget.settings.pricePerLiter) {
-      _priceCtrl.text = widget.settings.pricePerLiter.toString();
+      _priceCtrl.text = CurrencyFormatter.formatForInput(
+        widget.settings.pricePerLiter,
+        decimalDigits: 3,
+        trimTrailingZeros: true,
+      );
     }
     if (oldWidget.settings.lastOrderLiters != widget.settings.lastOrderLiters) {
-      _litersCtrl.text = widget.settings.lastOrderLiters.toString();
+      _litersCtrl.text = CurrencyFormatter.formatForInput(
+        widget.settings.lastOrderLiters,
+        decimalDigits: 3,
+        trimTrailingZeros: true,
+      );
     }
   }
 
@@ -53,8 +72,8 @@ class _FutureLevelCardState extends State<FutureLevelCard> {
     super.dispose();
   }
 
-  double get orderLiters => oil_utils.parseDouble(_litersCtrl.text) ?? 0;
-  double get price => oil_utils.parseDouble(_priceCtrl.text) ?? 0;
+  double get orderLiters => oil_utils.parseOilLiters(_litersCtrl.text) ?? 0;
+  double get price => oil_utils.parseOilPrice(_priceCtrl.text) ?? 0;
 
   double get futureLiters {
     final total = widget.currentLiters + orderLiters;
@@ -88,16 +107,16 @@ class _FutureLevelCardState extends State<FutureLevelCard> {
               label: 'Τιμή ανά λίτρο (€)',
               controller: _priceCtrl,
               icon: Icons.euro_rounded,
+              policy: AmountFieldPolicy.pricePerLiter,
               onEditingComplete: () => _notifyChange(),
-              brightness: brightness,
             ),
             const SizedBox(height: 8),
             oil_utils.buildNumberField(
               label: 'Λίτρα παραγγελίας',
               controller: _litersCtrl,
               icon: Icons.local_gas_station_rounded,
+              policy: AmountFieldPolicy.liters,
               onEditingComplete: () => _notifyChange(),
-              brightness: brightness,
             ),
             const SizedBox(height: 12),
             Row(
@@ -130,17 +149,20 @@ class _FutureLevelCardState extends State<FutureLevelCard> {
             const SizedBox(height: 12),
             if (_showAsHeight)
               Text(
-                'Μελλοντικό ύψος: ${futureHeight.toStringAsFixed(1)} πόντοι',
+                'Μελλοντικό ύψος: '
+                '${NumberDisplay.quantity(futureHeight, decimals: 1, unit: 'πόντοι')}',
                 style: TypographyUI.bodyMedium(brightness),
               )
             else
               Text(
-                'Μελλοντική ποσότητα: ${futureLiters.toStringAsFixed(1)} λίτρα',
+                'Μελλοντική ποσότητα: '
+                '${NumberDisplay.quantity(futureLiters, decimals: 1, unit: 'λίτρα')}',
                 style: TypographyUI.bodyMedium(brightness),
               ),
             const SizedBox(height: 8),
             Text(
-              'Κόστος παραγγελίας: ${(price * orderLiters).toStringAsFixed(2)} €',
+              'Κόστος παραγγελίας: '
+              '${CurrencyFormatter.format(price * orderLiters)}',
               style: TypographyUI.bodySmall(brightness),
             ),
           ],

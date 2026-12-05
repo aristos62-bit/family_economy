@@ -66,6 +66,27 @@ class CurrencyFormatter {
     return format(amount, showCurrency: false, decimalDigits: decimalDigits);
   }
 
+  /// Μορφή για πεδίο εισόδου (χωρίς σύμβολο, ελληνικό κόμμα).
+  ///
+  /// Παράδειγμα: 1500.5 → `1.500,50`.
+  /// Με [trimTrailingZeros] = true: `1.500,5`.
+  static String formatForInput(
+    double amount, {
+    int decimalDigits = 2,
+    bool trimTrailingZeros = false,
+  }) {
+    if (!amount.isFinite) return '';
+
+    final digits = decimalDigits.clamp(0, 10);
+    final pattern = StringBuffer('#,##0');
+    if (digits > 0) {
+      pattern.write('.');
+      pattern.write(trimTrailingZeros ? '#' * digits : '0' * digits);
+    }
+
+    return NumberFormat(pattern.toString(), 'el_GR').format(amount);
+  }
+
   /// Format compact in Greek:
   /// - 1500 -> € 1,5 χιλ.
   /// - 2_400_000 -> € 2,4 εκ.
@@ -101,88 +122,6 @@ class CurrencyFormatter {
 
     final sign = amount < 0 ? '-' : '';
     return '$currency $sign$s $suffix';
-  }
-
-  // ============================================================
-  // PARSING
-  // ============================================================
-
-  /// Parse amount from string to double.
-  /// Handles both European (1.500,20) and US (1,500.20) formats.
-  static double? parseAmount(String input) {
-    final raw = input.trim();
-    if (raw.isEmpty) return null;
-
-    try {
-      // Remove currency symbols and spaces
-      String cleaned = raw.replaceAll(RegExp(r'[€$£¥\s]'), '');
-
-      // Keep only digits, comma, dot and minus
-      cleaned = cleaned.replaceAll(RegExp(r'[^\d,\.\-]'), '');
-
-      // Normalize minus: allow only one '-' at the beginning
-      final isNegative = cleaned.startsWith('-');
-      cleaned = cleaned.replaceAll('-', '');
-      if (isNegative) cleaned = '-$cleaned';
-
-      final lastComma = cleaned.lastIndexOf(',');
-      final lastDot = cleaned.lastIndexOf('.');
-
-      if (lastComma > lastDot) {
-        // European: '.' thousands, ',' decimals
-        cleaned = cleaned.replaceAll('.', '').replaceAll(',', '.');
-      } else {
-        // US-ish: ',' thousands, '.' decimals
-        cleaned = cleaned.replaceAll(',', '');
-      }
-
-      // Edge cases: "-" or "-." etc.
-      if (cleaned == '-' || cleaned == '-.' || cleaned == '.' || cleaned == ',') return null;
-
-      return double.parse(cleaned);
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// Parse amount from input field.
-  /// NOTE: returning null for empty input is safer than 0.0 (empty ≠ zero).
-  static double? parseInput(String input) {
-    if (input.trim().isEmpty) return null;
-    return parseAmount(input);
-  }
-
-  // ============================================================
-  // VALIDATION
-  // ============================================================
-
-  static bool isValidAmount(String input) => parseAmount(input) != null;
-
-  static bool isInRange(double amount, {double? min, double? max}) {
-    if (min != null && amount < min) return false;
-    if (max != null && amount > max) return false;
-    return true;
-  }
-
-  static String? getValidationError(
-      String input, {
-        bool required = true,
-        double? min,
-        double? max,
-        bool allowNegative = false,
-      }) {
-    final trimmed = input.trim();
-
-    if (trimmed.isEmpty && required) return 'Το ποσό είναι υποχρεωτικό';
-    if (trimmed.isEmpty && !required) return null;
-
-    final amount = parseAmount(trimmed);
-    if (amount == null) return 'Μη έγκυρη μορφή ποσού';
-    if (!allowNegative && amount < 0) return 'Το ποσό πρέπει να είναι θετικό';
-    if (min != null && amount < min) return 'Ελάχιστο: ${format(min)}';
-    if (max != null && amount > max) return 'Μέγιστο: ${format(max)}';
-
-    return null;
   }
 
   // ============================================================
@@ -245,7 +184,3 @@ extension CurrencyExtension on double {
   }
 }
 
-extension StringCurrencyExtension on String {
-  double? toCurrencyAmount() => CurrencyFormatter.parseAmount(this);
-  bool get isValidCurrency => CurrencyFormatter.isValidAmount(this);
-}

@@ -9,6 +9,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../errors/user_message_exception.dart';
 import '../theme/ui_tokens.dart';
+import 'amount_parser.dart';
+import 'currency_formatter.dart';
 
 /// Οι τέσσερις τύποι μηνυμάτων της εφαρμογής.
 enum MessageKind { success, info, warning, error }
@@ -60,6 +62,65 @@ class MessagePolicy {
   /// E106: η κενή φόρμα δεν σβήνει προϋπολογισμό.
   static const String budgetNothingToSave =
       'Δεν υπάρχει ποσό για αποθήκευση. Συμπληρώστε τουλάχιστον ένα ποσό.';
+
+  /// AUD-035: ενιαίο μήνυμα μορφής αριθμού.
+  static const String invalidNumberFormat =
+      'Μη έγκυρη μορφή αριθμού. Χρησιμοποιήστε κόμμα για δεκαδικά '
+      '(π.χ. 12,50).';
+
+  static const String numberRequired = 'Συμπληρώστε ένα ποσό.';
+  static const String numberNegative = 'Το ποσό δεν μπορεί να είναι αρνητικό.';
+  static const String numberZero =
+      'Το ποσό πρέπει να είναι μεγαλύτερο από μηδέν.';
+
+  /// AUD-036: στόχος εξοικονόμησης (1–50).
+  static const String savingsGoalRange =
+      'Ο στόχος εξοικονόμησης πρέπει να είναι μεταξύ 1% και 50%.';
+
+  /// AUD-034: μη αναγνώσιμο αποθηκευμένο ποσό — καμία επαναφορά.
+  static const String restoreUnreadableAmount =
+      'Δεν είναι δυνατή η επαναφορά: υπάρχει μη αναγνώσιμο ποσό στα '
+      'αποθηκευμένα δεδομένα. Δεν άλλαξε τίποτα.';
+
+  static String numberTooManyDecimals(int maxDecimals) =>
+      maxDecimals <= 0
+          ? 'Δεν επιτρέπονται δεκαδικά ψηφία.'
+          : 'Επιτρέπονται έως $maxDecimals δεκαδικά ψηφία.';
+
+  static String numberBelowMinimum(double min, int maxDecimals) =>
+      'Το ελάχιστο είναι ${_bound(min, maxDecimals)}.';
+
+  static String numberAboveMaximum(double max, int maxDecimals) =>
+      'Το μέγιστο είναι ${_bound(max, maxDecimals)}.';
+
+  static String _bound(double value, int maxDecimals) =>
+      CurrencyFormatter.formatForInput(
+        value,
+        decimalDigits: maxDecimals,
+        trimTrailingZeros: true,
+      );
+
+  /// Μετάφραση [AmountInvalid] σε μήνυμα για τον χρήστη.
+  static String amountError(AmountParseResult result, AmountFieldPolicy policy) {
+    if (result is! AmountInvalid) return '';
+
+    switch (result.error) {
+      case AmountError.required:
+        return numberRequired;
+      case AmountError.format:
+        return invalidNumberFormat;
+      case AmountError.tooManyDecimals:
+        return numberTooManyDecimals(policy.maxDecimals);
+      case AmountError.negative:
+        return numberNegative;
+      case AmountError.zero:
+        return numberZero;
+      case AmountError.belowMinimum:
+        return numberBelowMinimum(policy.minValue ?? 0, policy.maxDecimals);
+      case AmountError.aboveMaximum:
+        return numberAboveMaximum(policy.maxValue ?? 0, policy.maxDecimals);
+    }
+  }
 
   static const String _tagsEmptyName =
       'Το όνομα του tag δεν μπορεί να είναι κενό';

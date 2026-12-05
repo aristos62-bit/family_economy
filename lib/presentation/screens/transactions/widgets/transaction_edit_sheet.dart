@@ -1,8 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:family_economy/core/data/user_doc_policy.dart';
+import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
+import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/message_policy.dart';
+import 'package:family_economy/core/widgets/custom_currency_field.dart';
 import 'package:provider/provider.dart';
 import 'package:family_economy/providers/categories_provider.dart';
 import 'package:family_economy/providers/accounts_provider.dart';
@@ -88,8 +92,10 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
     _categoryId = tx['category_id'] as String?;
     _subcategoryId = tx['subcategory_id'] as String?;
 
-    final amount = (tx['amount'] as num?)?.toDouble().abs() ?? 0.0;
-    _amountController = TextEditingController(text: amount.toStringAsFixed(2));
+    final amount = parseStoredAmount(tx['amount'])?.abs() ?? 0.0;
+    _amountController = TextEditingController(
+      text: CurrencyFormatter.formatForInput(amount),
+    );
 
     final notes = (tx['notes'] as String?)?.trim();
     _notesController = TextEditingController(text: notes ?? '');
@@ -319,13 +325,12 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
             _fieldCard(
               brightness,
               title: 'Ποσό',
-              child: TextField(
+              child: CustomCurrencyField(
                 controller: _amountController,
-                keyboardType: const TextInputType.numberWithOptions(
-                  decimal: true,
-                ),
-                decoration: const InputDecoration(border: OutlineInputBorder()),
-                onTap: () => _amountController.clear(),
+                label: null,
+                hint: '0,00',
+                policy: AmountFieldPolicy.moneyRequired,
+                textInputAction: TextInputAction.done,
               ),
             ),
 
@@ -366,10 +371,20 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
                   ),
                 ),
                 onPressed: () {
-                  final parsed = CurrencyFormatter.parseInput(
+                  final parsed = validateAmountInput(
                     _amountController.text,
+                    AmountFieldPolicy.moneyRequired,
                   );
-                  if (parsed == null || parsed <= 0) return;
+                  if (parsed is! AmountValid) {
+                    AppMessenger.error(
+                      context,
+                      MessagePolicy.amountError(
+                        parsed,
+                        AmountFieldPolicy.moneyRequired,
+                      ),
+                    );
+                    return;
+                  }
 
                   Navigator.pop(
                     context,
@@ -378,7 +393,7 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
                       accountId: _accountId,
                       categoryId: _categoryId,
                       subcategoryId: _subcategoryId,
-                      amountAbs: parsed.abs(),
+                      amountAbs: parsed.value.abs(),
                       notes: _notesController.text.trim().isEmpty
                           ? null
                           : _notesController.text.trim(),

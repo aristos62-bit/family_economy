@@ -27,8 +27,10 @@ import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/session/session_scope.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
+import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
+import 'package:family_economy/core/utils/number_display.dart';
 import 'package:family_economy/models/budget_model.dart';
 import 'package:family_economy/providers/categories_provider.dart';
 
@@ -199,14 +201,15 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
     // Offline: δεν μπλοκάρουμε — το Firestore χρησιμοποιεί local cache.
     // Το offline banner εμφανίζεται ήδη στο build() μέσω context.watch.
 
-    final goalText = _goalController.text.trim().replaceAll(',', '.');
-    final goal = double.tryParse(goalText);
-    if (goal == null || goal <= 0 || goal >= 100) {
-      setState(() {
-        _errorMsg = 'Ο στόχος εξοικονόμησης πρέπει να είναι μεταξύ 1% και 99%.';
-      });
+    final goalResult = validateAmountInput(
+      _goalController.text,
+      AmountFieldPolicy.percentage,
+    );
+    if (goalResult is! AmountValid) {
+      setState(() => _errorMsg = MessagePolicy.savingsGoalRange);
       return;
     }
+    final goal = goalResult.value;
 
     if (_selectedPeriodType == _PeriodType.custom &&
         (_customStart == null || _customEnd == null)) {
@@ -522,7 +525,8 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
               ),
               _DialogInfoRow(
                 label: 'Στόχος:',
-                value: '${_lastGoalPct.toStringAsFixed(0)}% μείωση',
+                value:
+                    '${NumberDisplay.percent(_lastGoalPct, decimals: 0)} μείωση',
                 textPrimary: textPrimary,
                 textSecondary: textSecondary,
               ),
@@ -1300,11 +1304,13 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
                     style: TextStyle(
                         color: textPrimary, fontWeight: FontWeight.bold),
                     onChanged: (v) {
-                      final parsed =
-                      double.tryParse(v.replaceAll(',', '.'));
-                      if (parsed != null && parsed >= 1 && parsed <= 50) {
+                      final parsed = validateAmountInput(
+                        v,
+                        AmountFieldPolicy.percentage,
+                      );
+                      if (parsed is AmountValid) {
                         setState(() {
-                          _savingsGoalPct = parsed;
+                          _savingsGoalPct = parsed.value;
                           _hasCalculated = false;
                           _budgetSaved = false;
                         });
@@ -1321,7 +1327,9 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
             child: Padding(
               padding: const EdgeInsets.only(left: 16),
               child: Text(
-                'Στόχος: ${_savingsGoalPct.toStringAsFixed(0)}% μείωση εξόδων',
+                'Στόχος: '
+                '${NumberDisplay.percent(_savingsGoalPct, decimals: 0)} '
+                'μείωση εξόδων',
                 style: TextStyle(
                   color: primary,
                   fontWeight: FontWeight.bold,
@@ -1440,7 +1448,7 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
                 ),
                 _SummaryRow(
                   label: 'Στόχος Εξοικονόμησης:',
-                  value: '${_lastGoalPct.toStringAsFixed(0)}%',
+                  value: NumberDisplay.percent(_lastGoalPct, decimals: 0),
                   textPrimary: textPrimary,
                   textSecondary: textSecondary,
                   valueColor: primary,
@@ -1650,7 +1658,8 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
                   child: Text(
                     'Τα παρακάτω ποσά είναι τα ΑΝΩΤΑΤΑ ΟΡΙΑ δαπάνης ανά κατηγορία για '
                         'τη επιλεγμένη περίοδο. Εάν τηρηθούν, θα επιτύχετε '
-                        '${_lastGoalPct.toStringAsFixed(0)}% μείωση εξόδων σε σχέση με '
+                        '${NumberDisplay.percent(_lastGoalPct, decimals: 0)} '
+                        'μείωση εξόδων σε σχέση με '
                         'τον ιστορικό μέσο όρο.',
                     style: TextStyle(
                       color: isDark ? ColorsUI.infoDark : ColorsUI.infoLight,
@@ -1805,7 +1814,7 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
       sheet.appendRow([TextCellValue('Περίοδος:'), TextCellValue(_lastPeriodLabel)]);
       sheet.appendRow([
         TextCellValue('Στόχος μείωσης:'),
-        TextCellValue('${_lastGoalPct.toStringAsFixed(0)}%'),
+        TextCellValue(NumberDisplay.percent(_lastGoalPct, decimals: 0)),
       ]);
       sheet.appendRow([
         TextCellValue('Ιστορικό δεδομένων:'),
@@ -1971,7 +1980,8 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
                 pw.Text(_lastPeriodLabel, style: pw.TextStyle(font: ttf, fontSize: 9)),
                 pw.SizedBox(width: 20),
                 pw.Text('Στόχος: ', style: pw.TextStyle(font: ttfBold, fontSize: 9)),
-                pw.Text('${_lastGoalPct.toStringAsFixed(0)}% μείωση',
+                pw.Text(
+                  '${NumberDisplay.percent(_lastGoalPct, decimals: 0)} μείωση',
                     style: pw.TextStyle(font: ttf, fontSize: 9)),
                 pw.SizedBox(width: 20),
                 pw.Text('Ιστορικό: ', style: pw.TextStyle(font: ttfBold, fontSize: 9)),
@@ -2112,7 +2122,7 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
             content.add(pw.Text(
               '* Ο υπολογισμός βασίζεται στον ημερήσιο μέσο όρο εξόδων από $_totalHistoricalDays '
                   'ημέρες ιστορικού, κλιμακωμένο στη επιλεγμένη περίοδο με μείωση '
-                  '${_lastGoalPct.toStringAsFixed(0)}%.',
+                  '${NumberDisplay.percent(_lastGoalPct, decimals: 0)}.',
               style: pw.TextStyle(font: ttf, fontSize: 7, color: PdfColors.grey600),
             ));
 

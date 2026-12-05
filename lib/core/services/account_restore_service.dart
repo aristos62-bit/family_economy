@@ -12,7 +12,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'package:family_economy/core/utils/account_delete_guard.dart';
 import 'package:family_economy/core/utils/account_restore_policy.dart';
+import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 
 /// Ορατό/ανεκτικό στιγμιότυπο διαγραμμένου λογαριασμού (E31: χωρίς strict casts).
@@ -49,6 +51,9 @@ enum AccountRestoreFailure {
 
   /// Σφάλμα ανάγνωσης.
   readFailed,
+
+  /// AUD-034: μη αναγνώσιμο αποθηκευμένο ποσό — καμία αλλαγή.
+  unreadableAmount,
 
   /// Σφάλμα εγγραφής (ο λογαριασμός παραμένει διαγραμμένος).
   writeFailed,
@@ -101,6 +106,8 @@ class AccountRestoreResult {
             'Δεν άλλαξε τίποτα — δοκιμάστε ξανά.';
       case AccountRestoreFailure.readFailed:
         return 'Σφάλμα ανάγνωσης. Δεν άλλαξε τίποτα.';
+      case AccountRestoreFailure.unreadableAmount:
+        return MessagePolicy.restoreUnreadableAmount;
       case AccountRestoreFailure.writeFailed:
         return 'Η επαναφορά δεν ολοκληρώθηκε. Ο λογαριασμός παραμένει '
             'διαγραμμένος — δοκιμάστε ξανά.';
@@ -184,6 +191,13 @@ class AccountRestoreService {
         accountData: data,
       );
 
+      if (plan.hasUnreadableAmounts) {
+        return AccountRestorePreview(
+          failure: AccountRestoreFailure.unreadableAmount,
+          account: _infoOf(accountUuid, data),
+        );
+      }
+
       return AccountRestorePreview(
         failure: AccountRestoreFailure.none,
         plan: plan,
@@ -255,6 +269,16 @@ class AccountRestoreService {
         accountUuid: plan.accountUuid,
         accountData: data,
       );
+
+      // AUD-034: μη αναγνώσιμο ποσό → καμία εγγραφή, κανένα σιωπηλό 0.0.
+      if (fresh.hasUnreadableAmounts) {
+        return AccountRestoreResult(
+          failure: AccountRestoreFailure.unreadableAmount,
+          plan: plan,
+          accountName: plan.accountName,
+          currency: plan.currency,
+        );
+      }
 
       // Ποτέ σιωπηλά «παλιό» υπόλοιπο: αν άλλαξαν τα δεδομένα, ματαίωση.
       if (fresh.fingerprint != plan.fingerprint) {
@@ -464,13 +488,7 @@ class AccountRestoreService {
     return fallback;
   }
 
-  static double _amount(dynamic value) {
-    if (value is num) return value.toDouble();
-    if (value is String) {
-      return CurrencyFormatter.parseInput(value) ?? 0.0;
-    }
-    return 0.0;
-  }
+  static double _amount(dynamic value) => parseStoredAmount(value) ?? 0.0;
 
   static DateTime? _date(dynamic value) {
     if (value is Timestamp) return value.toDate();

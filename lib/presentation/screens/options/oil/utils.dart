@@ -1,42 +1,40 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:family_economy/core/accessibility/accessibility_service.dart';
 
-double? parseDouble(String text) => double.tryParse(text.replaceAll(',', '.'));
+import 'package:family_economy/core/accessibility/accessibility_service.dart';
+import 'package:family_economy/core/utils/amount_parser.dart';
+import 'package:family_economy/core/widgets/custom_currency_field.dart';
+
+/// AUD-034: ενιαία ανάγνωση τιμών πετρελαίου.
+double? parseOilPrice(String text) =>
+    validateAmountInput(text, AmountFieldPolicy.pricePerLiter).valueOrNull;
+
+double? parseOilLiters(String text) =>
+    validateAmountInput(text, AmountFieldPolicy.liters).valueOrNull;
+
+double? parseOilDimension(String text) =>
+    validateAmountInput(text, AmountFieldPolicy.dimension).valueOrNull;
 
 Widget buildNumberField({
   required String label,
   required TextEditingController controller,
   required IconData icon,
   required VoidCallback onEditingComplete,
-  required Brightness brightness,
-  bool enableTapOutside = true,
+  AmountFieldPolicy policy = AmountFieldPolicy.dimension,
 }) {
-  return Semantics(
+  return CustomCurrencyField(
+    controller: controller,
     label: label,
-    hint: 'Πληκτρολογήστε τιμή σε αριθμούς',
-    textField: true,
-    child: TextField(
-      controller: controller,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: false),
-      onEditingComplete: () {
-        onEditingComplete();
-        // Ανακοίνωση της τιμής μετά την ολοκλήρωση
-        final value = controller.text;
-        AccessibilityService.announceLiveRegion(
-            '$label: ${value.isEmpty ? 'κενό' : value}'
-        );
-      },
-      onTapOutside: enableTapOutside ? (_) {
-        onEditingComplete();
-        final value = controller.text;
-        AccessibilityService.announceLiveRegion(
-            '$label: ${value.isEmpty ? 'κενό' : value}'
-        );
-      } : null,
-      decoration: InputDecoration(
-        labelText: label,
-        prefixIcon: ExcludeSemantics(child: Icon(icon, size: 20)),
-      ),
-    ),
+    compact: true,
+    policy: policy,
+    showCurrency: false,
+    prefixIcon: icon,
+    textInputAction: TextInputAction.done,
+    onEditingComplete: () {
+      onEditingComplete();
+      final value = controller.text;
+      AccessibilityService.announceLiveRegion(
+        '$label: ${value.isEmpty ? 'κενό' : value}',
+      );
+    },
   );
 }

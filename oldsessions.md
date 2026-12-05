@@ -24,10 +24,10 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.3.27+34** |
-| Τελευταίο κεφάλαιο | **87** — AUD-023: φρέσκος έλεγχος υπολοίπου πριν από create/edit |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **608/608** · rules emulator ✅ **119/119** · rules deployed ✅ `family-economy-d1b4d` · apk release ✅ (2.3.24) · Windows installer ✅ (2.3.24.31) · device test ✅ (POCO X3) |
-| Επόμενη εκκρεμότητα | **AUD-026** (SEC-026) ⏳ Low — επόμενο ανοιχτό audit finding · υπόλοιπα 9 ανοιχτά + **AUD-006-R4** (Low) στο `error_list.md` · P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Έκδοση | **2.3.28+35** |
+| Τελευταίο κεφάλαιο | **88** — Ενιαία πολιτική ελληνικών αριθμών/ποσών (AUD-034…037) |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **636/636** · rules emulator ✅ **119/119** · rules deployed ✅ `family-economy-d1b4d` · apk release ✅ (2.3.24) · Windows installer ✅ (2.3.24.31) · device test ✅ (POCO X3, 2.3.28+35) |
+| Επόμενη εκκρεμότητα | **AUD-026** (SEC-026) ⏳ Low — επόμενο ανοιχτό audit finding · υπόλοιπα 9 ανοιχτά + **AUD-006-R4** (Low) + **AUD-038** (P3) στο `error_list.md` · P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
@@ -120,14 +120,15 @@
 | 85 | 2026-12-05 | 74 | [AUD-009: βιομετρικό ενεργό + fallback κωδικού ανά συσκευή](oldsessions/85-aud009-biometric-device-memory.md) | Αφαίρεση `on_demand` από κώδικα/tests/UI/docs· `AppLockPolicy.requiresPasswordFallback`· νέο `TrustedDeviceService` (`trusted_device_{uid}`, 2s, best-effort)· `isAvailable()` = hardware + enrolled (Windows Hello)· γενικευμένος `AccountPasswordDialog` με async validator· gate AppStart (βιομετρικό ή κωδικός μία φορά/συσκευή, fail-closed χωρίς σημάδι/offline)· sync LoginPage· επιβεβαίωση με κωδικό στην απενεργοποίηση· clear σε αλλαγή κωδικού/διαγραφή· χωρίς αλλαγή rules· **2.3.25+32**· analyze 0/0/0, **584/584**· AUD-009 ✅ FIXED |
 | 86 | 2026-12-05 | 75 | [AUD-017: κάλυμμα ιδιωτικότητας](oldsessions/86-aud017-privacy-shield.md) | Android `FLAG_SECURE` (screenshots/recording/Recents, debug+release)· Windows `SetWindowDisplayAffinity` (`WDA_EXCLUDEFROMCAPTURE` → `WDA_MONITOR` → debug log)· `SessionLockService.obscured` + `PrivacyShieldPolicy` (hidden/paused → κάλυμμα)· `PrivacyShield` πάνω από `AnnouncementOverlay`/`LockGate`· καμία αλλαγή manifest/CMake/rules· **2.3.26+33**· analyze 0/0/0, **595/595**· AUD-017 ✅ FIXED |
 | 87 | 2026-12-05 | 76 | [AUD-023: φρέσκος έλεγχος υπολοίπου](oldsessions/87-aud023-fresh-balance-check.md) | `checkBalanceBeforeWrite` (serverAndCache, 5″)· income → ok χωρίς ανάγνωση· expense/transfer → source· edit → «νέο υπόλοιπο ≥ 0» σε ίδιο/νέο/peer λογαριασμό· cache/timeout → `unavailable` → επιτρέπεται· καθαροί `blocksNewDebit`/`blocksEdit` (cents)· αφαίρεση ελέγχων από cache `AccountsProvider`· καμία αλλαγή rules (L41)· **2.3.27+34**· analyze 0/0/0, **608/608**· AUD-023 ✅ FIXED |
+| 88 | 2026-12-05 | 77 | [AUD-034…037: ενιαία πολιτική ελληνικών αριθμών/ποσών](oldsessions/88-amount-policy.md) | Νέος `amount_parser.dart` (tri-state, policies, machine-first stored, όριο 1 δισ.)· `number_display.dart`· policy-driven `CustomCurrencyField`· save gates σε κίνηση/budget/accounts· abort restore/duplicate σε μη αναγνώσιμο ποσό· oil/converter/stats4· **2.3.28+35**· analyze 0/0/0, **636/636**· AUD-034…037 ✅ FIXED· νέο AUD-038 (P3) |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **87** (01–87) |
+| Κεφάλαια στον φάκελο | **88** (01–88) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **5397** |
+| Σύνολο γραμμών κεφαλαίων | **5462** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 
