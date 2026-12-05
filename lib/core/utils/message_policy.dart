@@ -65,8 +65,7 @@ class MessagePolicy {
 
   /// AUD-035: ενιαίο μήνυμα μορφής αριθμού.
   static const String invalidNumberFormat =
-      'Μη έγκυρη μορφή αριθμού. Χρησιμοποιήστε κόμμα για δεκαδικά '
-      '(π.χ. 12,50).';
+      'Λανθασμένη Μορφή Αριθμού';
 
   static const String numberRequired = 'Συμπληρώστε ένα ποσό.';
   static const String numberNegative = 'Το ποσό δεν μπορεί να είναι αρνητικό.';
