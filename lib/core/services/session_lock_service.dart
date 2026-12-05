@@ -18,17 +18,24 @@ import 'package:family_economy/core/services/biometric_auth_service.dart';
 import 'package:family_economy/core/services/biometric_settings_service.dart';
 import 'package:family_economy/core/utils/app_lock_policy.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/privacy_shield_policy.dart';
 
 /// Η συνάρτηση ταυτοποίησης (αντικαταστάσιμη στα tests).
 typedef AppUnlockAuthenticator = Future<bool> Function({required String reason});
 
 class SessionLockService with WidgetsBindingObserver {
-  SessionLockService._();
+  SessionLockService._() {
+    obscured.addListener(_onObscuredChanged);
+  }
 
   static final SessionLockService instance = SessionLockService._();
 
   /// `true` όσο η εφαρμογή είναι κλειδωμένη.
   final ValueNotifier<bool> locked = ValueNotifier<bool>(false);
+
+  /// `true` όσο η εφαρμογή δεν είναι ορατή (AUD-017).
+  /// Το `PrivacyShield` ζωγραφίζει αδιαφανές κάλυμμα όσο αυτό είναι `true`.
+  final ValueNotifier<bool> obscured = ValueNotifier<bool>(false);
 
   /// Μήνυμα αποτυχίας/ακύρωσης της τελευταίας προσπάθειας.
   final ValueNotifier<String?> lastError = ValueNotifier<String?>(null);
@@ -125,6 +132,14 @@ class SessionLockService with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final nextObscured = PrivacyShieldPolicy.obscuredAfter(
+      state,
+      current: obscured.value,
+    );
+    if (nextObscured != obscured.value) {
+      obscured.value = nextObscured;
+    }
+
     switch (state) {
       case AppLifecycleState.paused:
       case AppLifecycleState.hidden:
@@ -182,6 +197,10 @@ class SessionLockService with WidgetsBindingObserver {
   // ══════════════════════════════════════════════
   // ΕΣΩΤΕΡΙΚΑ
   // ══════════════════════════════════════════════
+
+  void _onObscuredChanged() {
+    DebugConfig.print(obscured.value ? '🛡️ shield on' : '🛡️ shield off');
+  }
 
   Future<void> _onResumed() async {
     final since = _awaySince;

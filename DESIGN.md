@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.3.25+32`** (`pubspec.yaml`) |
+| App version | **`2.3.26+33`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,17 +131,17 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.3.25+32)        ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.3.26+33)        ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
    ├── Windows   Runner.rc         FLUTTER_VERSION* (flutter_tools/cmake)   (auto)
    ├── Web       build/web/version.json                                     (auto)
    │
-   └── build_and_setup_final.bat  APP_VER=2.3.25 · BUILD_NO=32   (από pubspec, STEP 0)
-         ├── APK      FamilyBudget_v2.3.25.apk
+   └── build_and_setup_final.bat  APP_VER=2.3.26 · BUILD_NO=33   (από pubspec, STEP 0)
+         ├── APK      FamilyBudget_v2.3.26.apk
          └── ISCC /DMyAppVersion /DMyBuildNo /DMyOutputBase
-               └── FamilyBudgetSetup_v2.3.25.exe   (FileVersion 2.3.25.32)
+               └── FamilyBudgetSetup_v2.3.26.exe   (FileVersion 2.3.26.33)
 ```
 
 **Κανόνες παραγωγής (R1–R5):**
@@ -154,7 +154,7 @@ pubspec.yaml  (version: 2.3.25+32)        ← ΜΟΝΟ εδώ αλλάζει η 
 | **R4** | Κάθε παραδοτέο φέρει την έκδοση **στο όνομα** | `FamilyBudget_v2.1.2.apk`, `FamilyBudgetSetup_v2.1.2.exe` |
 | **R5** | Κάθε release = **tag** | `v2.1.0` στο commit του release |
 
-Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.3.25 (build 32)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
+Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.3.26 (build 33)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
 
 #### 1.5.3 Πίνακας απόφασης
 
@@ -280,7 +280,7 @@ lib/
       database_cleanup_service.dart            # Καθαρισμός παλιών / soft-deleted (chunked, E34)
       deletion_guard_service.dart              # SEC-006a: server-confirmed listener στο root doc → lock/αποσύνδεση
       session_cleanup_service.dart             # AUD-016: deferred cache wipe + per-uid prefs σε logout/deletion (best-effort)
-      session_lock_service.dart                # E109: κλείδωμα σε resume με AppLockPolicy
+      session_lock_service.dart                # E109: κλείδωμα σε resume με AppLockPolicy + `obscured` (AUD-017)
       trusted_device_service.dart              # AUD-009: μνήμη συσκευής για fallback κωδικού (prefs, best-effort)
       account_deletion_service.dart            # Πλήρης διαγραφή δεδομένων λογαριασμού: marker → cascade → root → Auth (SEC-005/SEC-005b)
       account_restore_service.dart             # I/O επαναφοράς διαγραμμένου λογαριασμού (E19/E14/E29-E31)
@@ -317,6 +317,7 @@ lib/
       password_change_policy.dart              # E93: κανόνες κωδικού χωρίς trim (login/εγγραφή/αλλαγή, καθαρό Dart)
       monthly_trend.dart                       # MonthlyPoint + computeMonthlyTrend
       period_prefs.dart                        # Ανάγνωση/επιδιόρθωση περιόδου γραφημάτων (E57, καθαρό Dart + prefs)
+      privacy_shield_policy.dart               # AUD-017: lifecycle → κάλυμμα ιδιωτικότητας (καθαρό Dart)
     widgets/
       account_password_dialog.dart             # E90: re-auth dialog πριν τη διαγραφή
       calculator_engine.dart
@@ -327,6 +328,7 @@ lib/
       notification_edit_dialog.dart
       notifications_list_widget.dart
       offline_appbar_chip.dart                  # Ένδειξη OFFLINE στην AppBar
+      privacy_shield.dart                      # AUD-017: αδιαφανές κάλυμμα όταν η εφαρμογή δεν είναι ορατή
       startup_error_view.dart                   # Κοινή οθόνη σφάλματος (ErrorApp + AppStart)
       tag_selector_widget.dart
 
@@ -955,6 +957,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 | Χωρίς βιομετρικό | fallback κωδικού **μία φορά ανά συσκευή** (`trusted_device_{uid}`, χωρίς λήξη)· χωρίς σημάδι → fail-closed· καθαρισμός σε αλλαγή κωδικού/διαγραφή (AUD-009) |
 | Κλείδωμα σε resume (E109) | `SessionLockService` + `LockGate`: `enabled`, χρήστης συνδεδεμένος, **διαθέσιμο** βιομετρικό, απουσία ≥ **5″**· Web/Windows χωρίς βιομετρικό δεν κλειδώνουν |
 | Ροή ξεκλειδώματος | Αυτόματο prompt μετά το πρώτο frame· ακύρωση/σφάλμα → παραμένει κλειδωμένο + «Ξεκλείδωμα»/«Αποσύνδεση»· `markAuthenticated()` μετά από επιτυχές prompt εκτός lock (Ρυθμίσεις) |
+| Κάλυμμα ιδιωτικότητας (AUD-017) | Πάντα ενεργό, χωρίς ρύθμιση: Android `FLAG_SECURE` (`MainActivity.onCreate`, debug + release)· Windows `SetWindowDisplayAffinity` (`WDA_EXCLUDEFROMCAPTURE`, fallback `WDA_MONITOR`)· `PrivacyShield` + `SessionLockService.obscured` (`hidden`/`paused` → κάλυμμα, `resumed` → αφαίρεση, `inactive`/`detached` αμετάβλητο) |
 
 ### 8.8 Ειδοποιήσεις & scheduled
 
@@ -1077,7 +1080,7 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 | L33 | **Windows build:** με VS 2022 17.10.1 + Windows SDK 10.0.22621.0 το link αποτυγχάνει (LNK2019/LNK1120: `__std_*`, `_Cnd_timedwait_for_unchecked`, `_Avx2WmemEnabled` από Firebase C++ SDK 13.13.1). Απαιτείται VS 2026 18.1.1 + SDK 10.0.26100 (flutterfire #17270) | §2.5 |
 | L34 | **KGP:** `file_picker`, `firebase_auth`, `firebase_core`, `package_info_plus`, `shared_preferences_android` εφαρμόζουν ακόμα Kotlin Gradle Plugin· μελλοντική Flutter θα αποτύχει μέχρι να υιοθετήσουν Built-in Kotlin | §2.1 |
 | L36 | `ConnectivityService`: το `dispose()` (ακύρωση debounce timer + stream subscription, `connectivity_service.dart:111-116`) **δεν καλείται** πουθενά — ο provider χρησιμοποιεί `.value` (`main.dart:263–274`) και το `MyApp` είναι πλέον `StatelessWidget` (χωρίς `dispose`). Σκόπιμο singleton που ζει όσο η διεργασία· επίπτωση μόνο σε hot-restart, καμία στη λειτουργία | §4.1, §5.9 |
-| L37 | **Recents (E109):** το στιγμιότυπο της εφαρμογής στη λίστα «Πρόσφατων» του Android δείχνει το περιεχόμενο της τελευταίας οθόνης· δεν υπάρχει `FLAG_SECURE` (native αλλαγή, εκτός scope E109 — P4) | §8.7 |
+| L37 | **Κάλυμμα ιδιωτικότητας (AUD-017):** Android `FLAG_SECURE` σε όλα τα builds → screenshots, screen recording και «Πρόσφατα» χωρίς περιεχόμενο· Windows `SetWindowDisplayAffinity` (`WDA_EXCLUDEFROMCAPTURE`, fallback `WDA_MONITOR`, αλλιώς μόνο debug log)· Dart `PrivacyShield` με `obscured` (`hidden`/`paused`). **Δεν** αποτρέπεται φωτογράφιση με δεύτερη συσκευή ούτε OS-level screenshot στο Web (χωρίς API)· σε Windows minimized η εγγύηση είναι το affinity, όχι το frame | §8.7 |
 | L38 | **Offline + κενό cache (E109):** αν στο login το `ensureUserDocument` δεν επιστρέψει `data`, δεν γίνεται `SessionLockService.attach` → κανένα κλείδωμα σε resume μέχρι την επόμενη εκκίνηση (ίδια φιλοσοφία με E65· καταγράφεται, δεν μπλοκάρει την είσοδο) | §4.3, §8.7 |
 | L39 | **Windows at-rest (AUD-014, AUD-016):** το Firestore cache είναι unencrypted at rest· προστασία μόνο με BitLocker/Device Encryption. Το cache καθαρίζεται στην επόμενη ψυχρή εκκίνηση (deferred) και το `clearPersistence()` δεν είναι secure erase | §7.3 |
 | L40 | **Scheduled execution (AUD-022):** offline δεν εκτελείται ούτε ακυρώνεται καμία προγραμματισμένη κίνηση — αναβάλλεται στον επόμενο online έλεγχο (χωρίς offline ουρά)· η ημερομηνία εκτέλεσης επικυρώνεται με `request.time` στον server | §5.11 |

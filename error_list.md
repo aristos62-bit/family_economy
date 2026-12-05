@@ -8,7 +8,7 @@
 
 ## Σειρά εκκρεμοτήτων (τι κάνουμε μετά)
 
-> **Ενεργή σειρά (05/12/2026):** τα ευρήματα του εξωτερικού security audit — βλ. **«Security Audit 01/12/2026»** παρακάτω. Το **AUD-009** (SEC-009) έκλεισε· επόμενο στη σειρά: **AUD-017** (SEC-017, Low)· το **AUD-006-R4** (Low) μένει εκτός σειράς audit.
+> **Ενεργή σειρά (05/12/2026):** τα ευρήματα του εξωτερικού security audit — βλ. **«Security Audit 01/12/2026»** παρακάτω. Τα **AUD-009** και **AUD-017** έκλεισαν· επόμενο στη σειρά: **AUD-023** (SEC-023, Low)· το **AUD-006-R4** (Low) μένει εκτός σειράς audit.
 
 > **Αποσύρθηκε (01/12/2026):** **SEC-008** (allow-list εγγραφής) — η αναμονή του ως εκκρεμότητα δεν κρίθηκε αποδεκτή· βγήκε από τη σειρά ενεργειών. Το **SEC-007** (validation πεδίων) ολοκληρώθηκε 29/11/2026.
 
@@ -16,7 +16,7 @@
 
 > **Πηγή:** `family_economy_audits/SECURITY_AUDIT.md` (V1, 01/12/2026, read-only).
 > **Σύνολο:** 33 ευρήματα — 0 Critical · 3 High · 8 Medium · 14 Low · 8 Info.
-> **Κατάσταση (05/12/2026, μετά το AUD-009):** **12 ανοιχτά** (11 από τα 33 του audit + **AUD-006-R4**) · **1 future** (AUD-010/SEC-010) · **17 διορθωμένα + 1 mitigated + 2 info** από τα 33 (+AUD-006-R1/R2/R3) · **1 αποδεκτός** κίνδυνος.
+> **Κατάσταση (05/12/2026, μετά το AUD-017):** **11 ανοιχτά** (10 από τα 33 του audit + **AUD-006-R4**) · **1 future** (AUD-010/SEC-010) · **18 διορθωμένα + 1 mitigated + 2 info** από τα 33 (+AUD-006-R1/R2/R3) · **1 αποδεκτός** κίνδυνος.
 > **IDs:** `AUD-###` = 1:1 με το `SEC-###` του audit· δεν συγκρούονται με τα υπάρχοντα `SEC-005…SEC-010`/`E###`.
 > **Σειρά:** κατά σοβαρότητα (High → Medium → Low → Info), ένα βήμα τη φορά.
 
@@ -42,7 +42,7 @@
 | AUD-014 | SEC-014 | Firestore cache με όλα τα οικονομικά χωρίς κρυπτογράφηση | 🟡 Medium | ✅ FIXED | 2026-12-03 |
 | AUD-015 | SEC-015 | Android backup ενεργό χωρίς εξαιρέσεις | 🟡 Medium | ✅ FIXED | 2026-12-02 |
 | AUD-016 | SEC-016 | Καμία εκκαθάριση cache/prefs σε αποσύνδεση ή διαγραφή | 🟡 Medium | ✅ FIXED | 2026-12-03 |
-| AUD-017 | SEC-017 | Καμία προστασία screenshot/task switcher | 🔵 Low | ⏳ OPEN | 2026-12-01 |
+| AUD-017 | SEC-017 | Καμία προστασία screenshot/task switcher | 🔵 Low | ✅ FIXED | 2026-12-05 |
 | AUD-018 | SEC-018 | `debugPrint` εκτός `DebugConfig` με ποσά/IDs/userId | 🔵 Low | ✅ FIXED | 2026-12-02 |
 | AUD-019 | SEC-019 | Ειδοποιήσεις με ποσά χωρίς πολιτική οθόνης κλειδώματος | 🔵 Low | ✅ FIXED | 2026-12-02 |
 | AUD-020 | SEC-020 | Εξαγωγές PDF/Excel μη κρυπτογραφημένες χωρίς προειδοποίηση | ⚪ Info | ℹ️ INFO | 2026-12-02 |
@@ -60,6 +60,7 @@
 | AUD-032 | SEC-032 | Admin script με service account πλήρους πρόσβασης | ⚪ Info | ⏳ OPEN | 2026-12-01 |
 | AUD-033 | SEC-033 | Soft-deleted δεδομένα χωρίς αυτόματη εκκαθάριση | ⚪ Info | ⏳ OPEN | 2026-12-01 |
 
+> **AUD-017 ✅ FIXED (05/12/2026, 2.3.26+33):** πάντα ενεργό κάλυμμα ιδιωτικότητας, χωρίς ρύθμιση και σε debug/release. Android `FLAG_SECURE` στο `MainActivity.onCreate` → screenshots, screen recording και στιγμιότυπο «Πρόσφατων» χωρίς περιεχόμενο. Windows `SetWindowDisplayAffinity` μετά το `window.Create` (`WDA_EXCLUDEFROMCAPTURE`, fallback `WDA_MONITOR`, αλλιώς μόνο `OutputDebugStringW`) — καμία αλλαγή CMake. Dart: `SessionLockService.obscured` + `PrivacyShieldPolicy` (`hidden`/`paused` → κάλυμμα, `resumed` → αφαίρεση, `inactive`/`detached` αμετάβλητο) και `PrivacyShield` (`IgnorePointer`/`ExcludeSemantics`, κανένα κουμπί) ως εξωτερικό του `builder`. Δεν αποτρέπεται φωτογράφιση με 2η συσκευή ούτε OS screenshot στο Web. Λεπτομέρειες: `oldsessions/86-aud017-privacy-shield.md`.
 > **AUD-009 ✅ FIXED (05/12/2026, 2.3.25+32):** η ρύθμιση `on_demand` αφαιρέθηκε εντελώς (κώδικας, tests, UI, docs) — με ενεργό βιομετρικό ο έλεγχος γίνεται πάντα. Νέα σημασιολογία `isAvailable()`: `canCheckBiometrics` **και** enrolled `getAvailableBiometrics()` (Windows: Windows Hello) ώστε συσκευή με hardware χωρίς enrollment να μη κολλάει στο prompt. Όπου δεν υπάρχει βιομετρικό, ο χρήστης δίνει τον κωδικό **μία φορά ανά συσκευή** (reauth μέσω γενικευμένου `AccountPasswordDialog`) και η συσκευή θυμάται με `trusted_device_{uid}` (prefs, χωρίς λήξη, καθαρίζεται σε αλλαγή κωδικού/διαγραφή). Χωρίς σημάδι ή offline → fail-closed με «Ξανά»/«Αποσύνδεση». Η απενεργοποίηση από τις Ρυθμίσεις ζητά κωδικό όπου δεν υπάρχει βιομετρικό (ίδιο reauth). Το legacy `biometric_mode` δεν γράφεται πλέον· καμία αλλαγή/deploy rules. Λεπτομέρειες: `oldsessions/85-aud009-biometric-device-memory.md`.
 > **AUD-003 ✅ FIXED (04/12/2026):** διαγράφηκαν όλα τα device-test artifacts (logs/screenshots/backups/APK/docs) και άδειασε ο Κάδος Ανακύκλωσης (24→0)· ο φάκελος `device test/` έμεινε κενός (0 αρχεία)· νέα πολιτική: device tests μόνο 1 γραμμή `Device test: <device> ✅ (build X)` μετά από επιτυχή ολοκλήρωση, χωρίς logs/screenshots/ιστορικό· παλιές αναφορές μένουν ως έχουν. Λεπτομέρειες: `oldsessions/84-aud003-device-test-pii.md`.
 > **AUD-025 ✅ FIXED (04/12/2026):** release APK με ιδιωτικό release key (PKCS12, RSA 4096, εκτός repo)· `android/key.properties` ignored· conditional `signingConfigs.release` + fail-fast σε release build χωρίς κλειδιά· STEP 0.5 pre-flight και `apksigner verify --print-certs` με pinned SHA-256 `e29943…d194` (απόρριψη `CN=Android Debug`/mismatch) στο `build_and_setup_final.bat`· version **2.3.24+31**· analyze 0/0/0, **575/575** tests· full build ✅ APK 85.3 MB + Windows EXE + installer 2.3.24.31· device test POCO X3 ✅. Λεπτομέρειες: `oldsessions/83-aud025-release-signing.md`.

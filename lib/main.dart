@@ -21,6 +21,7 @@ import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/services/deletion_guard_service.dart';
 import 'package:family_economy/core/services/session_lock_service.dart';
 import 'package:family_economy/core/widgets/lock_gate.dart';
+import 'package:family_economy/core/widgets/privacy_shield.dart';
 import 'package:family_economy/core/widgets/startup_error_view.dart';
 import 'package:family_economy/presentation/auth/login_page.dart';
 
@@ -305,10 +306,12 @@ class MyApp extends StatelessWidget {
           mediaQuery.textScaler.scale(1.0).clamp(0.85, 1.45),
         );
 
-        return MediaQuery(
-          data: mediaQuery.copyWith(textScaler: textScaler),
-          child: AnnouncementOverlay(
-            child: LockGate(child: child ?? const SizedBox.shrink()),
+        return PrivacyShield(
+          child: MediaQuery(
+            data: mediaQuery.copyWith(textScaler: textScaler),
+            child: AnnouncementOverlay(
+              child: LockGate(child: child ?? const SizedBox.shrink()),
+            ),
           ),
         );
       },

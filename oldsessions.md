@@ -24,10 +24,10 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.3.25+32** |
-| Τελευταίο κεφάλαιο | **85** — AUD-009: βιομετρικό ενεργό + fallback κωδικού ανά συσκευή |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **584/584** · rules emulator ✅ **119/119** · rules deployed ✅ `family-economy-d1b4d` · apk release ✅ (2.3.24) · Windows installer ✅ (2.3.24.31) · device test ✅ (POCO X3) |
-| Επόμενη εκκρεμότητα | **AUD-017** (SEC-017) ⏳ Low — επόμενο ανοιχτό audit finding · υπόλοιπα 11 ανοιχτά + **AUD-006-R4** (Low) στο `error_list.md` · P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Έκδοση | **2.3.26+33** |
+| Τελευταίο κεφάλαιο | **86** — AUD-017: κάλυμμα ιδιωτικότητας (screenshots/recents/capture) |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **595/595** · rules emulator ✅ **119/119** · rules deployed ✅ `family-economy-d1b4d` · apk release ✅ (2.3.24) · Windows installer ✅ (2.3.24.31) · device test ✅ (POCO X3) |
+| Επόμενη εκκρεμότητα | **AUD-023** (SEC-023) ⏳ Low — επόμενο ανοιχτό audit finding · υπόλοιπα 10 ανοιχτά + **AUD-006-R4** (Low) στο `error_list.md` · P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
@@ -118,14 +118,15 @@
 | 83 | 2026-12-04 | 72 | [AUD-025: release signing με ιδιωτικό key](oldsessions/83-aud025-release-signing.md) | Ιδιωτικό release keystore (PKCS12/RSA 4096, εκτός repo) + `android/key.properties` ignored· conditional `signingConfigs.release` + fail-fast· STEP 0.5 pre-flight & `apksigner` pinned SHA-256 guard στο build script· **2.3.24+31**· analyze 0/0/0, **575/575**, full build APK+Windows+setup 2.3.24.31· device test POCO X3 ✅· AUD-025 ✅ FIXED |
 | 84 | 2026-12-04 | 73 | [AUD-003: καθαρισμός PII από device-test artifacts](oldsessions/84-aud003-device-test-pii.md) | Διαγραφή όλων των device-test artifacts (~2.029 αρχεία / ~475 MB) + άδειασμα Κάδου (24→0)· νέα πολιτική: device tests μόνο 1 γραμμή `Device test: <device> ✅ (build X)` μετά από επιτυχή ολοκλήρωση, χωρίς logs/screenshots/ιστορικό· παλιές αναφορές μένουν ως έχουν· AUD-003 ✅ FIXED· χωρίς version bump |
 | 85 | 2026-12-05 | 74 | [AUD-009: βιομετρικό ενεργό + fallback κωδικού ανά συσκευή](oldsessions/85-aud009-biometric-device-memory.md) | Αφαίρεση `on_demand` από κώδικα/tests/UI/docs· `AppLockPolicy.requiresPasswordFallback`· νέο `TrustedDeviceService` (`trusted_device_{uid}`, 2s, best-effort)· `isAvailable()` = hardware + enrolled (Windows Hello)· γενικευμένος `AccountPasswordDialog` με async validator· gate AppStart (βιομετρικό ή κωδικός μία φορά/συσκευή, fail-closed χωρίς σημάδι/offline)· sync LoginPage· επιβεβαίωση με κωδικό στην απενεργοποίηση· clear σε αλλαγή κωδικού/διαγραφή· χωρίς αλλαγή rules· **2.3.25+32**· analyze 0/0/0, **584/584**· AUD-009 ✅ FIXED |
+| 86 | 2026-12-05 | 75 | [AUD-017: κάλυμμα ιδιωτικότητας](oldsessions/86-aud017-privacy-shield.md) | Android `FLAG_SECURE` (screenshots/recording/Recents, debug+release)· Windows `SetWindowDisplayAffinity` (`WDA_EXCLUDEFROMCAPTURE` → `WDA_MONITOR` → debug log)· `SessionLockService.obscured` + `PrivacyShieldPolicy` (hidden/paused → κάλυμμα)· `PrivacyShield` πάνω από `AnnouncementOverlay`/`LockGate`· καμία αλλαγή manifest/CMake/rules· **2.3.26+33**· analyze 0/0/0, **595/595**· AUD-017 ✅ FIXED |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **85** (01–85) |
+| Κεφάλαια στον φάκελο | **86** (01–86) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **5260** |
+| Σύνολο γραμμών κεφαλαίων | **5328** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

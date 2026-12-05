@@ -5,6 +5,15 @@
 #include "flutter_window.h"
 #include "utils.h"
 
+// AUD-017: κρατά το παράθυρο έξω από screen capture/recording.
+// Η τιμή ορίζεται εδώ για Windows SDK πριν τα 10 2004.
+#ifndef WDA_EXCLUDEFROMCAPTURE
+#define WDA_EXCLUDEFROMCAPTURE 0x00000011
+#endif
+#ifndef WDA_MONITOR
+#define WDA_MONITOR 0x00000001
+#endif
+
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
                       _In_ wchar_t *command_line, _In_ int show_command) {
   // Attach to console when present (e.g., 'flutter run') or create a
@@ -30,6 +39,19 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   if (!window.Create(L"family_economy", origin, size)) {
     return EXIT_FAILURE;
   }
+
+  // AUD-017: WDA_EXCLUDEFROMCAPTURE όπου υποστηρίζεται, αλλιώς WDA_MONITOR.
+  HWND window_handle = window.GetHandle();
+  if (window_handle != nullptr) {
+    if (!::SetWindowDisplayAffinity(window_handle, WDA_EXCLUDEFROMCAPTURE)) {
+      if (!::SetWindowDisplayAffinity(window_handle, WDA_MONITOR)) {
+        ::OutputDebugStringW(
+            L"AUD-017: SetWindowDisplayAffinity failed; the window may be "
+            L"captured.\n");
+      }
+    }
+  }
+
   window.SetQuitOnClose(true);
 
   ::MSG msg;
