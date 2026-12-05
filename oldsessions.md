@@ -27,7 +27,7 @@
 | Έκδοση | **2.3.29+36** |
 | Τελευταίο κεφάλαιο | **89** — Δεξαμενή Πετρελαίου: δέσμευση διαστάσεων πριν την αποθήκευση (AUD-038) |
 | Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **642/642** · rules emulator ✅ **119/119** · rules deployed ✅ `family-economy-d1b4d` · apk release ✅ (2.3.29) · Windows installer ✅ (2.3.24.31) · device test ✅ (POCO X3, 2.3.29+36) |
-| Επόμενη εκκρεμότητα | **AUD-026** (SEC-026) ⏳ Low — επόμενο ανοιχτό audit finding · υπόλοιπα 9 ανοιχτά + **AUD-006-R4** (Low) στο `error_list.md` · P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Επόμενη εκκρεμότητα | **AUD-039** (P1 — μέγιστη, διαγραφή/επεξεργασία με παλιά δεδομένα) ⏳ OPEN · αμέσως μετά **AUD-040/AUD-041/AUD-042** (P2) · **AUD-026** (SEC-026) ⏳ Low · σύνολο **21 ανοιχτά** (9 audit + **AUD-006-R4** + **AUD-039…AUD-049**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
