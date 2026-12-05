@@ -7,6 +7,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/widgets/custom_currency_field.dart';
@@ -80,5 +81,34 @@ void main() {
 
       await tester.pump(const Duration(seconds: 1));
     });
+
+    for (final brightness in Brightness.values) {
+      testWidgets('AUD-053: αναδίπλωση και κόκκινο πλαίσιο — '
+          '${brightness.name}', (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(brightness: brightness),
+            home: const Scaffold(body: CustomCurrencyField()),
+          ),
+        );
+
+        await tester.enterText(find.byType(TextFormField), '1.5');
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pump();
+
+        final decoration = tester
+            .widget<InputDecorator>(find.byType(InputDecorator))
+            .decoration;
+
+        expect(decoration.helperText, MessagePolicy.invalidNumberFormat);
+        expect(decoration.helperMaxLines, 10);
+        expect(
+          (decoration.enabledBorder! as OutlineInputBorder).borderSide.color,
+          ColorsUI.getError(brightness),
+        );
+
+        await tester.pump(const Duration(seconds: 1));
+      });
+    }
   });
 }

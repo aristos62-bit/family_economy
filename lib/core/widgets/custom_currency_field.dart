@@ -301,6 +301,8 @@ class _CustomCurrencyFieldState extends State<CustomCurrencyField> {
                 : (widget.helperText ?? ' '),
             errorText: null,
             errorStyle: const TextStyle(height: 0, fontSize: 0),
+            // AUD-053: το μήνυμα αναδιπλώνεται αντί να κόβεται.
+            helperMaxLines: 10,
             helperStyle: TypographyUI.labelMedium(brightness).copyWith(
               color: isError && widget.showErrorText
                   ? ColorsUI.getError(brightness)
@@ -330,7 +332,10 @@ class _CustomCurrencyFieldState extends State<CustomCurrencyField> {
             enabledBorder: OutlineInputBorder(
               borderRadius: BorderRadius.circular(12),
               borderSide: BorderSide(
-                color: ColorsUI.getInputBorder(brightness),
+                // AUD-053: κόκκινο πλαίσιο και χωρίς focus.
+                color: isError
+                    ? ColorsUI.getError(brightness)
+                    : ColorsUI.getInputBorder(brightness),
                 width: 1,
               ),
             ),
