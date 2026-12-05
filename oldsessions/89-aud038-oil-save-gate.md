@@ -39,6 +39,8 @@
 
 - `flutter analyze` **0 errors / 0 warnings / 0 info**.
 - `flutter test` **642/642** (6 νέα).
+- `flutter build apk --release` ✅ · εγκατάσταση σε POCO X3 ✅.
+- Device test: POCO X3 ✅ (build 2.3.29+36).
 
 ## Backups
 
