@@ -44,6 +44,10 @@
 - Νέο `privacy_shield_test`: ορατό child, κάλυμμα + μηδέν αλληλεπίδραση/semantics,
   αφαίρεση καλύμματος στην επιστροφή.
 - `flutter analyze` 0/0/0 · `flutter test` **595/595**.
+- Windows debug build: `GetWindowDisplayAffinity` επιστρέφει `0x00000011`
+  (`WDA_EXCLUDEFROMCAPTURE`).
+
+Device test: POCO X3 ✅ (build 2.3.26+33)
 
 ## Ρίσκα / σημειώσεις
 
