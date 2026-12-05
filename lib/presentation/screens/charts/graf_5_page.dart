@@ -16,6 +16,7 @@ import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'dart:async';
+import 'package:family_economy/core/utils/number_display.dart';
 
 class Graf5Page extends StatefulWidget {
   final String selectedPeriod;
@@ -286,7 +287,7 @@ class _Graf5PageState extends State<Graf5Page> {
 
       buffer.writeln(
         '$name: ${ChartHelpers.formatMoney(value)}, '
-            '${percent.toStringAsFixed(1)} τοις εκατό.',
+            '${NumberDisplay.decimal(percent.toDouble(), minDecimals: 1, maxDecimals: 1)} τοις εκατό.',
       );
     }
 
@@ -608,7 +609,7 @@ class _Graf5PageState extends State<Graf5Page> {
 
                       return PieChartSectionData(
                         value: value,
-                        title: '${percent.toStringAsFixed(1)}%',
+                        title: NumberDisplay.percent(percent.toDouble()),
                         color: color,
                         radius: 45, // ✅ ίδια “γεμάτη” πίτα
                         titleStyle: const TextStyle(
@@ -641,7 +642,7 @@ class _Graf5PageState extends State<Graf5Page> {
 
                 return Semantics(
                   label: '$subcategory: ${ChartHelpers.formatMoney(value)}, '
-                      '${percent.toStringAsFixed(1)} τοις εκατό',
+                      '${NumberDisplay.decimal(percent.toDouble(), minDecimals: 1, maxDecimals: 1)} τοις εκατό',
                   child: ExcludeSemantics(
                     child: Padding(
                       padding: const EdgeInsets.only(bottom: 8),

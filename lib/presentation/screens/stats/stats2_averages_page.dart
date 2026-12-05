@@ -23,6 +23,7 @@ import 'package:intl/intl.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:provider/provider.dart';
+import 'package:family_economy/core/utils/number_display.dart';
 
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
@@ -388,7 +389,7 @@ class _Stats2AveragesPageState extends State<Stats2AveragesPage> {
               pw.SizedBox(height: 4),
               pw.Text(
                 'Περίοδος: ${_dateFormat.format(from)} - ${_dateFormat.format(to)}'
-                    '  |  Σταθμισμένοι Μήνες: ${totalMonths.toStringAsFixed(2)}',
+                    '  |  Σταθμισμένοι Μήνες: ${NumberDisplay.decimal(totalMonths.toDouble(), minDecimals: 2, maxDecimals: 2)}',
                 style: pw.TextStyle(font: ttf, fontSize: 10),
               ),
               pw.Text(
@@ -895,14 +896,14 @@ class _Stats2AveragesPageState extends State<Stats2AveragesPage> {
                           ),
                           const SizedBox(height: 8),
                           Semantics(
-                            label: 'Σταθμισμένοι μήνες: ${totalMonths.toStringAsFixed(2)}',
+                            label: 'Σταθμισμένοι μήνες: ${NumberDisplay.decimal(totalMonths.toDouble(), minDecimals: 2, maxDecimals: 2)}',
                             child: ExcludeSemantics(
                               child: Row(
                                 children: [
                                   Icon(Icons.timelapse, size: 18, color: context.cText2),
                                   const SizedBox(width: 8),
                                   Text(
-                                    'Σταθμισμένοι Μήνες: ${totalMonths.toStringAsFixed(2)}',
+                                    'Σταθμισμένοι Μήνες: ${NumberDisplay.decimal(totalMonths.toDouble(), minDecimals: 2, maxDecimals: 2)}',
                                     style: context.bodySm.copyWith(color: context.cText2),
                                   ),
                                 ],

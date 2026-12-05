@@ -16,6 +16,7 @@ import 'package:family_economy/providers/categories_provider.dart';
 import 'package:family_economy/providers/transactions_provider.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'dart:async';
+import 'package:family_economy/core/utils/number_display.dart';
 
 class Graf2Page extends StatefulWidget {
   final String selectedPeriod;
@@ -317,7 +318,7 @@ class _Graf2PageState extends State<Graf2Page> {
                             final color = _pieColor(idx, brightness);
                             return PieChartSectionData(
                               value: value,
-                              title: '${percent.toStringAsFixed(1)}%',
+                              title: NumberDisplay.percent(percent.toDouble()),
                               color: color,
                               radius: 45,
                               titleStyle: const TextStyle(
@@ -355,7 +356,7 @@ class _Graf2PageState extends State<Graf2Page> {
 
                         return Semantics(
                           label:
-                          '${cat['category']}: ${ChartHelpers.formatMoney(value)}, ${percent.toStringAsFixed(1)} τοις εκατό',
+                          '${cat['category']}: ${ChartHelpers.formatMoney(value)}, ${NumberDisplay.decimal(percent.toDouble(), minDecimals: 1, maxDecimals: 1)} τοις εκατό',
                           child: ExcludeSemantics(
                             child: Padding(
                               padding: const EdgeInsets.only(bottom: 8),

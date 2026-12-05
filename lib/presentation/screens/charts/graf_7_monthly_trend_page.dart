@@ -16,6 +16,7 @@ import 'package:family_economy/core/utils/monthly_trend.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/number_display.dart';
 
 class Graf7MonthlyTrendPage extends StatefulWidget {
   const Graf7MonthlyTrendPage({super.key});
@@ -187,7 +188,7 @@ class _Graf7MonthlyTrendPageState extends State<Graf7MonthlyTrendPage> {
     AccessibilityService.announceError('Σφάλμα φόρτωσης πορείας');
   }
 
-  String _pctText(double? pct) => pct == null ? '—' : '${pct >= 0 ? '+' : ''}${pct.toStringAsFixed(1)}%';
+  String _pctText(double? pct) => pct == null ? '—' : '${pct >= 0 ? '+' : ''}${NumberDisplay.percent(pct)}';
   Color _pctColor(double? pct, Brightness b) {
     final up = (pct ?? 0) >= 0;
     if (_movementType == 'expense') return up ? ColorsUI.getError(b) : ColorsUI.getSuccess(b);
@@ -458,7 +459,7 @@ class _LabelDotPainter extends FlDotPainter {
     )..layout();
     tp.paint(canvas, Offset(o.dx - tp.width / 2, o.dy - tp.height - 8));
   }
-  String _s() => pct == null ? '—' : '${pct! >= 0 ? '+' : ''}${pct!.toStringAsFixed(1)}%';
+  String _s() => pct == null ? '—' : '${pct! >= 0 ? '+' : ''}${NumberDisplay.percent(pct!)}';
   @override
   Size getSize(FlSpot spot) => const Size(48, 44);
   @override
