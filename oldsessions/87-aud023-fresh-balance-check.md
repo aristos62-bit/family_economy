@@ -63,3 +63,7 @@ batch. Ισχύουν οι αποφάσεις του χρήστη:
 
 `DESIGN.md` §5.3 (pre-check), §5.4 (read-only έλεγχος), §11 L41, version.
 `error_list.md` AUD-023 → FIXED. `oldsessions.md` + κεφάλαιο 87.
+
+## Device test
+
+Device test: POCO X3 ✅ (build 2.3.27+34)
