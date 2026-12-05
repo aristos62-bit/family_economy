@@ -2,26 +2,13 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 class BiometricSettings {
   final bool enabled;
-  final String mode; // 'always' | 'on_demand'
 
-  const BiometricSettings({
-    required this.enabled,
-    required this.mode,
-  });
+  const BiometricSettings({required this.enabled});
 
-  factory BiometricSettings.defaults() => const BiometricSettings(
-    enabled: false,
-    mode: 'always',
-  );
+  factory BiometricSettings.defaults() => const BiometricSettings(enabled: false);
 
-  BiometricSettings copyWith({
-    bool? enabled,
-    String? mode,
-  }) =>
-      BiometricSettings(
-        enabled: enabled ?? this.enabled,
-        mode: mode ?? this.mode,
-      );
+  BiometricSettings copyWith({bool? enabled}) =>
+      BiometricSettings(enabled: enabled ?? this.enabled);
 }
 
 class BiometricSettingsService {
@@ -38,9 +25,9 @@ class BiometricSettingsService {
     final data = doc.data();
     if (data == null) return BiometricSettings.defaults();
 
+    // AUD-009: το legacy `biometric_mode` αγνοείται (δεν γράφεται πλέον).
     return BiometricSettings(
       enabled: (data['fingerprint_enabled'] as bool?) ?? false,
-      mode: (data['biometric_mode'] as String?) ?? 'always',
     );
   }
 
@@ -54,26 +41,10 @@ class BiometricSettingsService {
     );
   }
 
-  Future<void> setMode(String uid, String mode) async {
-    // ασφαλιστικό: δέχεται μόνο 2 τιμές
-    final safeMode = (mode == 'on_demand') ? 'on_demand' : 'always';
-
-    await _userRef(uid).set(
-      {
-        'biometric_mode': safeMode,
-        'updated_at': FieldValue.serverTimestamp(),
-      },
-      SetOptions(merge: true),
-    );
-  }
-
   Future<void> saveAll(String uid, BiometricSettings s) async {
-    final safeMode = (s.mode == 'on_demand') ? 'on_demand' : 'always';
-
     await _userRef(uid).set(
       {
         'fingerprint_enabled': s.enabled,
-        'biometric_mode': safeMode,
         'updated_at': FieldValue.serverTimestamp(),
       },
       SetOptions(merge: true),

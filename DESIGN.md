@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.3.24+31`** (`pubspec.yaml`) |
+| App version | **`2.3.25+32`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,17 +131,17 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.3.24+31)        ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.3.25+32)        ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
    ├── Windows   Runner.rc         FLUTTER_VERSION* (flutter_tools/cmake)   (auto)
    ├── Web       build/web/version.json                                     (auto)
    │
-   └── build_and_setup_final.bat  APP_VER=2.3.24 · BUILD_NO=31   (από pubspec, STEP 0)
-         ├── APK      FamilyBudget_v2.3.24.apk
+   └── build_and_setup_final.bat  APP_VER=2.3.25 · BUILD_NO=32   (από pubspec, STEP 0)
+         ├── APK      FamilyBudget_v2.3.25.apk
          └── ISCC /DMyAppVersion /DMyBuildNo /DMyOutputBase
-               └── FamilyBudgetSetup_v2.3.24.exe   (FileVersion 2.3.24.31)
+               └── FamilyBudgetSetup_v2.3.25.exe   (FileVersion 2.3.25.32)
 ```
 
 **Κανόνες παραγωγής (R1–R5):**
@@ -154,7 +154,7 @@ pubspec.yaml  (version: 2.3.24+31)        ← ΜΟΝΟ εδώ αλλάζει η 
 | **R4** | Κάθε παραδοτέο φέρει την έκδοση **στο όνομα** | `FamilyBudget_v2.1.2.apk`, `FamilyBudgetSetup_v2.1.2.exe` |
 | **R5** | Κάθε release = **tag** | `v2.1.0` στο commit του release |
 
-Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.3.24 (build 31)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
+Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.3.25 (build 32)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
 
 #### 1.5.3 Πίνακας απόφασης
 
@@ -275,12 +275,13 @@ lib/
     services/
       auth_service.dart                        # Firebase Auth API + E64 ensure user document
       biometric_auth_service.dart              # LocalAuth API
-      biometric_settings_service.dart          # Mode ανά χρήστη: always / on_demand
+      biometric_settings_service.dart          # Ενεργό βιομετρικό ανά χρήστη (AUD-009: χωρίς mode)
       connectivity_service.dart                # Online/offline, 2s debounce
       database_cleanup_service.dart            # Καθαρισμός παλιών / soft-deleted (chunked, E34)
       deletion_guard_service.dart              # SEC-006a: server-confirmed listener στο root doc → lock/αποσύνδεση
       session_cleanup_service.dart             # AUD-016: deferred cache wipe + per-uid prefs σε logout/deletion (best-effort)
       session_lock_service.dart                # E109: κλείδωμα σε resume με AppLockPolicy
+      trusted_device_service.dart              # AUD-009: μνήμη συσκευής για fallback κωδικού (prefs, best-effort)
       account_deletion_service.dart            # Πλήρης διαγραφή δεδομένων λογαριασμού: marker → cascade → root → Auth (SEC-005/SEC-005b)
       account_restore_service.dart             # I/O επαναφοράς διαγραμμένου λογαριασμού (E19/E14/E29-E31)
       transactions_actions_service.dart        # CRUD transactions + ενημέρωση υπολοίπων (batch)
@@ -419,8 +420,8 @@ lib/
 |---|---|---|
 | 1 | `FirebaseAuth.instance.currentUser` → αν `null` → `LoginRegisterPage` | 75–83 |
 | 2 | Φόρτωση user document (E64: cache → server → create, χωρίς poll) → `default_currency` (default `EUR`) | 93–123 |
-| 3 | **E65:** βιομετρικές ρυθμίσεις από το **ίδιο** doc (0 επιπλέον reads)· αν λείπει (offline + κενό cache) → fail-closed με καθαρό μήνυμα | 128–144 |
-| 4 | Αν `enabled && mode == 'always'` → `BiometricAuthService.authenticate()`· σε αποτυχία → exception → `StartupErrorView` | 147–157 |
+| 3 | **E65:** βιομετρικές ρυθμίσεις από το **ίδιο** doc (0 επιπλέον reads)· αν λείπει (offline + κενό cache) → fail-closed με καθαρό μήνυμα | 128–146 |
+| 4 | **AUD-009:** αν `enabled` → `isAvailable()`· διαθέσιμο → `clear(uid)` + `authenticate()` (αποτυχία → exception)· μη διαθέσιμο → `isTrusted(uid)`· χωρίς σημάδι → κωδικός μία φορά (reauth) + `markTrusted(uid)`, ακύρωση/αποτυχία → exception → `StartupErrorView` | 148–185 |
 | 5 | **E4 gate:** `SchemaService.checkAndMigrate(...)` με το doc των γραμμών 93–123 (**0 νέα reads**) | 166–170 (μέθοδος 255) |
 | 6 | `_runOnboardingIfNeeded` — resume διακοπέντος onboarding | 176 (μέθοδος 275) |
 | 7 | `ScheduledTransactionsService.checkAndExecutePendingTransactions(uid)` | 179 (μέθοδος 311) |
@@ -432,6 +433,8 @@ lib/
 > **Σειρά σημαντική:** το E4 gate τρέχει **μετά** το βιομετρικό και **πριν** τις scheduled transactions (που γράφουν). `SchemaBlockedException` → typed catch (230) → `StartupErrorView` (360) με «Ξανά» / «Αποσύνδεση». Από `2.3.12+19` το E64 ensure εκτελείται πριν το βιομετρικό· μπορεί να γράψει μόνο όταν ο server επιβεβαιώσει ότι λείπει το doc (E64). Από `2.3.13+20` το βιομετρικό διαβάζεται από το **ίδιο** doc (E65, 0 επιπλέον reads)· αν το doc δεν είναι διαθέσιμο (offline + κενό cache), η είσοδος μπλοκάρει fail-closed με σαφές μήνυμα — το βιομετρικό gate δεν παρακάμπτεται.
 
 > **Από `2.3.17+24` (E87/E88, E94):** η αρχική διάταξη γραφημάτων προφορτώνεται **μία φορά** μέσω `ChartLayoutPrefs.loadWithin(uid)` μόλις γίνει γνωστό το `uid` και περνά στο `HomePage` → `GeneralViewPage(initialLayout)`. Το πρώτο καρέ της Αρχικής δείχνει την τελική διάταξη· αν η ανάγνωση ξεπεράσει τα **500 ms** ή αποτύχει, επιστρέφεται `null` και η σελίδα φορτώνει μόνη της όπως πριν. Κάθε **νέα** `GeneralViewPage` (το `PageView` την καταστρέφει στην αλλαγή καρτέλας) ξαναδιαβάζει τα prefs με όριο **2 s** — το `initialLayout` μένει μόνο για το πρώτο καρέ (E94). Η ίδια προφόρτωση γίνεται και στο `login_page.dart` πριν τη μετάβαση.
+
+> **Από `2.3.25+32` (AUD-009):** το `on_demand` αφαιρέθηκε· με `enabled` ο έλεγχος γίνεται πάντα. Όπου η συσκευή δεν μπορεί να ρωτήσει βιομετρικό (`isAvailable()` = hardware + enrolled· Windows Hello), ζητείται ο κωδικός **μία φορά** και η συσκευή θυμάται (`trusted_device_{uid}`)· χωρίς σημάδι η είσοδος μπλοκάρει fail-closed. Το σημάδι καθαρίζεται όταν υπάρχει βιομετρικό, σε αλλαγή κωδικού και σε διαγραφή λογαριασμού.
 
 > **Από `2.3.21+28` (E109):** μετά το βιομετρικό gate (βήμα 4) και **πριν** τη μετάβαση, το `SessionLockService.attach(uid, bio)` ενεργοποιεί το κλείδωμα στην επιστροφή από background με τις **ίδιες** ρυθμίσεις (0 επιπλέον reads). Το attach γίνεται και στο `login_page.dart` μετά το `ensureUserDocument` (μόνο όταν υπάρχει `data`).
 
@@ -564,8 +567,9 @@ lib/
 | `crypto_watched_ids` | Παρακολούθηση crypto (unit converter) |
 | `firestore_legacy_web_cache_cleared_v1` | One-time cleanup παλιάς Web cache (AUD-014· μόνο Web) |
 | `session_cleanup_pending_v1` | AUD-016: μία JSON εγγραφή (`v`, `mode`=logout/deletion, `uid`) για την εκκαθάριση της επόμενης ψυχρής εκκίνησης |
+| `trusted_device_{uid}` | AUD-009: ISO-8601 UTC σημάδι ότι η συσκευή έδωσε τον κωδικό μία φορά (fallback όταν δεν υπάρχει βιομετρικό)· χωρίς λήξη, σβήνεται σε αλλαγή κωδικού και σε διαγραφή λογαριασμού |
 
-> **AUD-016:** τα per-uid κλειδιά (`chart_order_{uid}`, `chart_visibility_{uid}`, `{grafN}_period_{uid}`, `excluded_accounts_{uid}`) διαγράφονται **μόνο** στη διαγραφή λογαριασμού· στην αποσύνδεση διατηρούνται (απόφαση 1Β). Τα `theme_mode`, `crypto_watched_ids` και `firestore_legacy_web_cache_cleared_v1` δεν διαγράφονται ποτέ (2Β). Νέα per-uid κλειδιά πρέπει να προστίθενται στο `SessionCleanupPolicy`.
+> **AUD-016/AUD-009:** τα per-uid κλειδιά (`chart_order_{uid}`, `chart_visibility_{uid}`, `{grafN}_period_{uid}`, `excluded_accounts_{uid}`, `trusted_device_{uid}`) διαγράφονται **μόνο** στη διαγραφή λογαριασμού· στην αποσύνδεση διατηρούνται (απόφαση 1Β). Τα `theme_mode`, `crypto_watched_ids` και `firestore_legacy_web_cache_cleared_v1` δεν διαγράφονται ποτέ (2Β). Νέα per-uid κλειδιά πρέπει να προστίθενται στο `SessionCleanupPolicy`.
 
 > **Από `2.3.17+24` (E87/E88):** η ανάγνωση των `chart_order_{uid}`, `chart_visibility_{uid}` και `{grafN}_period_{uid}` γίνεται **μόνο** μέσω `ChartLayoutPrefs` (`presentation/screens/charts/chart_layout_prefs.dart`): ζευγάρωμα `(id, visible)` πριν από κάθε μετακίνηση, αφαίρεση άγνωστων/διπλών ids, migration `graf_7` πριν από `graf_6`, περίοδοι μέσω `PeriodPrefs`. Όριο **500 ms** στην εκκίνηση και **2 s** στον editor/refresh· μοναδικός writer παραμένει το `ViewOptionPage`.
 
@@ -785,7 +789,7 @@ avg_cost_per_liter, liters_at_last_purchase, price_per_liter, dimensions_by_type
 ```
 uuid, user_id, username, email, display_name, is_guest, auth_provider,
 default_currency, preferred_language, fingerprint_enabled,
-biometric_mode ('always'|'on_demand'),
+biometric_mode ('always'|'on_demand' — legacy, δεν γράφεται πλέον),
 onboarding_completed, last_sync_at, created_at, updated_at,
 last_modified_device_id, deleted,
 schema_version (int), schema_updated_at (Timestamp)
@@ -856,7 +860,9 @@ exists(/databases/$(database)/documents/users/$(userId))
 
 Το `Map.get(key, default)` είναι υποχρεωτικό — τα κανονικά docs δεν έχουν πεδίο `deleted`. Εφαρμόζεται σε όλα τα `create` και, ως εξαίρεση, στο `update` του `settings` (E107): (α) τα updates σε διαγραμμένα docs αποτυγχάνουν κατά κανόνα με not-found, αλλά το `settings/oil_tank` γράφεται με `set(merge)` και φράσσεται ρητά· (β) το cascade delete πρέπει να μείνει ελεύθερο (εκείνη τη στιγμή ο marker είναι `deleted:true`)· (γ) τα batched writes έχουν όριο **20 access calls** — ένα `get` ανά doc θα το έσπαγε στα chunks των 499· το `settings` γράφεται μόνο μεμονωμένα, άρα 2 access calls ανά update είναι ασφαλή. Το root doc και το `exchange_rates` δεν απέκτησαν `parentActive()`.
 
-**SEC-007 — validation πεδίων:** το root create/update ελέγχει τύπους και όρια ανά πεδίο (`display_name`/`username` ≤ 120, `email` ≤ 254, `currency` ≤ 8, `language` ≤ 20, `biometric_mode` σε `['always','on_demand']`, `created_at` timestamp, `updated_at` timestamp ή string ≤ 40 για παλιούς clients). Tier A (budgets/accounts/transactions) ελέγχει τα πεδία που γράφει ο client· Tier B (tags, notifications, splits, transaction_tags, attachments, account_snapshots, settings, oil_purchases, categories) μόνο καθολικούς ελέγχους: `user_id` (αν υπάρχει/άλλαξε), `keys().size() <= 60`, `parentActive()` στο create (και στο update του `settings`). `schema_version`/`schema_updated_at` μένουν εκτός ελέγχων. Εξαίρεση (E108): στα `transactions` επιτρέπεται και create-tombstone — μόνο `deleted:true`, `updated_at` (timestamp) και προαιρετικά `annulled_by_account_deleted` ≤128 — ώστε το offline-safe `set(merge)` σε σκέλος που λείπει να μη σπάει το batch· το `parentActive()` ισχύει κανονικά και τα πλήρη creates/updates δεν αλλάζουν. Κάθε create-tombstone κάνει 2 access calls (`exists` + `get`)· σε batches ισχύει το όριο των 20.
+**SEC-007 — validation πεδίων:** το root create/update ελέγχει τύπους και όρια ανά πεδίο (`display_name`/`username` ≤ 120, `email` ≤ 254, `currency` ≤ 8, `language` ≤ 20, `biometric_mode` σε `['always','on_demand']` όταν υπάρχει, `created_at` timestamp, `updated_at` timestamp ή string ≤ 40 για παλιούς clients). Tier A (budgets/accounts/transactions) ελέγχει τα πεδία που γράφει ο client· Tier B (tags, notifications, splits, transaction_tags, attachments, account_snapshots, settings, oil_purchases, categories) μόνο καθολικούς ελέγχους: `user_id` (αν υπάρχει/άλλαξε), `keys().size() <= 60`, `parentActive()` στο create (και στο update του `settings`). `schema_version`/`schema_updated_at` μένουν εκτός ελέγχων. Εξαίρεση (E108): στα `transactions` επιτρέπεται και create-tombstone — μόνο `deleted:true`, `updated_at` (timestamp) και προαιρετικά `annulled_by_account_deleted` ≤128 — ώστε το offline-safe `set(merge)` σε σκέλος που λείπει να μη σπάει το batch· το `parentActive()` ισχύει κανονικά και τα πλήρη creates/updates δεν αλλάζουν. Κάθε create-tombstone κάνει 2 access calls (`exists` + `get`)· σε batches ισχύει το όριο των 20.
+
+**AUD-009 — legacy `biometric_mode`:** η εφαρμογή δεν γράφει πλέον το πεδίο (ούτε στο create ούτε στο update)· υπάρχοντα docs το κρατούν ως έχει και οι κανόνες το δέχονται μόνο με τιμή (`['always','on_demand']`), οπότε **δεν** απαιτείται αλλαγή/deploy rules.
 
 **SEC-008 — allow-list δημιουργίας (⏸️ ΑΝΕΝΕΡΓΟ από 29/11/2026, βλ. `oldsessions/61-sec008-deferred.md`):** όταν ενεργό, το πλήρες root create απαιτεί `exists(access_allowlist/{lower(email)})`· το marker create (`deleted`, `deleted_at`, `updated_at`) επιτρέπεται χωρίς allow-list (SEC-005b) και η έξοδος από `deleted` απαιτεί allow-list. Read/update υπαρχόντων docs δεν αλλάζουν.
 
@@ -944,9 +950,10 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 | Στοιχείο | Τιμή |
 |---|---|
 | Υλοποίηση | `local_auth` + `FlutterFragmentActivity` (Android) |
-| Ρυθμίσεις ανά χρήστη | `biometric_mode`: `always` / `on_demand` |
-| Πού ελέγχεται | `AppStart` (mode `always`) → πριν το κύριο UI |
-| Κλείδωμα σε resume (E109) | `SessionLockService` + `LockGate`: μόνο `enabled && mode == always`, χρήστης συνδεδεμένος, **διαθέσιμο** βιομετρικό, απουσία ≥ **5″**· `on_demand` δεν κλειδώνει ποτέ· Web/Windows χωρίς βιομετρικό δεν κλειδώνουν |
+| Ρυθμίσεις ανά χρήστη | `fingerprint_enabled` μόνο ενεργό/ανενεργό· το legacy `biometric_mode` δεν γράφεται πλέον (AUD-009) |
+| Πού ελέγχεται | `AppStart` όταν `enabled` → πριν το κύριο UI· `isAvailable()` = hardware **και** enrolled (Windows: αρκεί Windows Hello) |
+| Χωρίς βιομετρικό | fallback κωδικού **μία φορά ανά συσκευή** (`trusted_device_{uid}`, χωρίς λήξη)· χωρίς σημάδι → fail-closed· καθαρισμός σε αλλαγή κωδικού/διαγραφή (AUD-009) |
+| Κλείδωμα σε resume (E109) | `SessionLockService` + `LockGate`: `enabled`, χρήστης συνδεδεμένος, **διαθέσιμο** βιομετρικό, απουσία ≥ **5″**· Web/Windows χωρίς βιομετρικό δεν κλειδώνουν |
 | Ροή ξεκλειδώματος | Αυτόματο prompt μετά το πρώτο frame· ακύρωση/σφάλμα → παραμένει κλειδωμένο + «Ξεκλείδωμα»/«Αποσύνδεση»· `markAuthenticated()` μετά από επιτυχές prompt εκτός lock (Ρυθμίσεις) |
 
 ### 8.8 Ειδοποιήσεις & scheduled

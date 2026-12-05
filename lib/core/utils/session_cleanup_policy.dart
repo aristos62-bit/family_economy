@@ -120,6 +120,8 @@ class SessionCleanupPolicy {
     if (key == 'chart_order_$uid') return true;
     if (key == 'chart_visibility_$uid') return true;
     if (key == 'excluded_accounts_$uid') return true;
+    // AUD-009: σημάδι έμπιστης συσκευής (βιομετρικό fallback).
+    if (key == 'trusted_device_$uid') return true;
 
     // Περίοδοι γραφημάτων: graf1_period_{uid} … graf6_period_{uid}.
     const periodPrefix = 'graf';

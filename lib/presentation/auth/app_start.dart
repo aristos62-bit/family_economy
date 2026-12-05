@@ -12,9 +12,12 @@ import 'package:family_economy/core/services/biometric_settings_service.dart';
 import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/services/deletion_guard_service.dart';
 import 'package:family_economy/core/services/session_lock_service.dart';
+import 'package:family_economy/core/services/trusted_device_service.dart';
 import 'package:family_economy/core/utils/account_deletion_policy.dart';
+import 'package:family_economy/core/utils/app_lock_policy.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
+import 'package:family_economy/core/widgets/account_password_dialog.dart';
 import 'package:family_economy/core/widgets/startup_error_view.dart';
 
 import 'package:family_economy/core/session/session.dart';
@@ -140,19 +143,44 @@ class _AppStartState extends State<AppStart> {
 
       final bio = BiometricSettings(
         enabled: (userData['fingerprint_enabled'] as bool?) ?? false,
-        mode: (userData['biometric_mode'] as String?) ?? 'always',
       );
 
-      // 3) Gate: if enabled + always -> ask biometric now
-      if (bio.enabled && bio.mode == 'always') {
-        DebugConfig.print('🟢 Biometric authentication required for uid=$uid');
-        final ok = await BiometricAuthService.instance.authenticate(
-          reason: 'Είσοδος στην εφαρμογή',
-        );
+      // 3) Gate (AUD-009): ενεργό βιομετρικό → βιομετρικό όπου η συσκευή
+      // μπορεί πραγματικά· αλλιώς κωδικός μία φορά ανά συσκευή.
+      if (bio.enabled) {
+        final available = await BiometricAuthService.instance.isAvailable();
+        if (!mounted) return;
 
-        if (!ok) {
-          DebugConfig.print('🔴 Biometric authentication failed for uid=$uid');
-          throw const UserMessageException('Αποτυχία βιομετρικής ταυτοποίησης');
+        if (available) {
+          await TrustedDeviceService.instance.clear(uid);
+          DebugConfig.print(
+            '🟢 Biometric authentication required for uid=$uid',
+          );
+          final ok = await BiometricAuthService.instance.authenticate(
+            reason: 'Είσοδος στην εφαρμογή',
+          );
+
+          if (!ok) {
+            DebugConfig.print(
+              '🔴 Biometric authentication failed for uid=$uid',
+            );
+            throw const UserMessageException(
+              'Αποτυχία βιομετρικής ταυτοποίησης',
+            );
+          }
+        } else {
+          final trusted = await TrustedDeviceService.instance.isTrusted(uid);
+          if (!mounted) return;
+
+          if (!trusted) {
+            final ok = await _confirmPasswordForDevice();
+            if (!ok) {
+              throw const UserMessageException(
+                AppLockPolicy.passwordRequiredMessage,
+              );
+            }
+            await TrustedDeviceService.instance.markTrusted(uid);
+          }
         }
       }
 
@@ -248,6 +276,30 @@ class _AppStartState extends State<AppStart> {
       });
       AccessibilityService.announceError(message);
     }
+  }
+
+  /// AUD-009: ζητά τον κωδικό μία φορά για τη συσκευή.
+  /// `true` μόνο σε επιτυχημένη επαλήθευση.
+  Future<bool> _confirmPasswordForDevice() async {
+    final raw = await AccountPasswordDialog.showWithValidator(
+      context,
+      title: AppLockPolicy.passwordFallbackTitle,
+      message: AppLockPolicy.passwordFallbackMessage,
+      label: AppLockPolicy.passwordFallbackLabel,
+      confirmLabel: AppLockPolicy.passwordFallbackConfirm,
+      validator: (password) async {
+        try {
+          await _authService.reauthenticateWithPassword(password);
+          return null;
+        } catch (e) {
+          return MessagePolicy.fromError(
+            e,
+            action: 'επιβεβαίωσης ταυτότητας',
+          );
+        }
+      },
+    );
+    return raw != null;
   }
 
   /// ✅ E4: Έλεγχος έκδοσης δεδομένων με το doc που έχει ήδη διαβαστεί.

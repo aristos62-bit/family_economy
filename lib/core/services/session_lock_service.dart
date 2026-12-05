@@ -80,8 +80,7 @@ class SessionLockService with WidgetsBindingObserver {
     }
 
     DebugConfig.print(
-      '🔐 lock attach uid=$uid enabled=${settings.enabled} '
-      'mode=${settings.mode}',
+      '🔐 lock attach uid=$uid enabled=${settings.enabled}',
     );
   }
 
@@ -89,7 +88,7 @@ class SessionLockService with WidgetsBindingObserver {
   void updateSettings(BiometricSettings settings) {
     _settings = settings;
     DebugConfig.print(
-      '🔐 lock update enabled=${settings.enabled} mode=${settings.mode}',
+      '🔐 lock update enabled=${settings.enabled}',
     );
     if (!settings.enabled) {
       _awaySince = null;
@@ -204,7 +203,6 @@ class SessionLockService with WidgetsBindingObserver {
 
     final shouldLock = AppLockPolicy.shouldLock(
       enabled: _settings.enabled,
-      mode: _settings.mode,
       hasUser: FirebaseAuth.instance.currentUser != null,
       available: available,
       authenticating: _authenticating,
@@ -217,9 +215,7 @@ class SessionLockService with WidgetsBindingObserver {
   }
 
   bool get _baseConditionsMet =>
-      _settings.enabled &&
-      _settings.mode == AppLockPolicy.modeAlways &&
-      FirebaseAuth.instance.currentUser != null;
+      _settings.enabled && FirebaseAuth.instance.currentUser != null;
 
   void _lock() {
     if (locked.value) return;

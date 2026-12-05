@@ -208,6 +208,11 @@ void main() {
         SessionCleanupPolicy.isUserScopedKey('excluded_accounts_$uid', uid),
         isTrue,
       );
+      // AUD-009: σημάδι έμπιστης συσκευής.
+      expect(
+        SessionCleanupPolicy.isUserScopedKey('trusted_device_$uid', uid),
+        isTrue,
+      );
       for (var i = 1; i <= 6; i++) {
         expect(
           SessionCleanupPolicy.isUserScopedKey('graf${i}_period_$uid', uid),
@@ -223,6 +228,10 @@ void main() {
       );
       expect(
         SessionCleanupPolicy.isUserScopedKey('graf1_period_uid-999', uid),
+        isFalse,
+      );
+      expect(
+        SessionCleanupPolicy.isUserScopedKey('trusted_device_uid-999', uid),
         isFalse,
       );
     });

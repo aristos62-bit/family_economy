@@ -6,11 +6,13 @@ import 'package:family_economy/core/data/schema_service.dart';
 import 'package:family_economy/core/data/user_doc_policy.dart';
 import 'package:family_economy/core/errors/user_message_exception.dart';
 import 'package:family_economy/core/services/auth_service.dart';
+import 'package:family_economy/core/services/biometric_auth_service.dart';
 import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/services/account_deletion_service.dart';
 import 'package:family_economy/core/services/biometric_settings_service.dart';
 import 'package:family_economy/core/services/deletion_guard_service.dart';
 import 'package:family_economy/core/services/session_lock_service.dart';
+import 'package:family_economy/core/services/trusted_device_service.dart';
 import 'package:family_economy/core/utils/account_deletion_policy.dart';
 import 'package:family_economy/core/utils/password_change_policy.dart';
 import 'package:family_economy/services/onboarding_service.dart';
@@ -274,13 +276,25 @@ class _LoginRegisterPageState extends State<LoginRegisterPage> {
       // μόλις διαβάστηκε (0 επιπλέον reads)· offline + κενό cache → χωρίς
       // attach, όπως και οι υπόλοιπες ρυθμίσεις ασφαλείας.
       if (userData != null) {
+        final bioEnabled =
+            (userData['fingerprint_enabled'] as bool?) ?? false;
+
         SessionLockService.instance.attach(
           uid,
-          BiometricSettings(
-            enabled: (userData['fingerprint_enabled'] as bool?) ?? false,
-            mode: (userData['biometric_mode'] as String?) ?? 'always',
-          ),
+          BiometricSettings(enabled: bioEnabled),
         );
+
+        // AUD-009: ο χρήστης μόλις έδωσε κωδικό. Αν η συσκευή δεν μπορεί να
+        // ρωτήσει βιομετρικό, τη θυμόμαστε· αλλιώς καθαρίζουμε παλιό σημάδι.
+        if (bioEnabled) {
+          final available = await BiometricAuthService.instance.isAvailable();
+          if (!mounted) return;
+          if (available) {
+            await TrustedDeviceService.instance.clear(uid);
+          } else {
+            await TrustedDeviceService.instance.markTrusted(uid);
+          }
+        }
       }
 
       // E64: offline και το doc δεν υπάρχει ούτε στο cache — ορατό μήνυμα,

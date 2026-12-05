@@ -22,6 +22,7 @@ import 'package:family_economy/presentation/dialogs/category_type_selector_dialo
 import 'package:family_economy/presentation/screens/categories/income_categories_page.dart';
 import 'package:family_economy/presentation/screens/categories/expense_categories_page.dart';
 import 'package:family_economy/core/widgets/helper_calculator_sheet.dart';
+import 'package:family_economy/core/widgets/account_password_dialog.dart';
 import 'package:family_economy/core/services/biometric_auth_service.dart';
 import 'package:family_economy/core/services/biometric_settings_service.dart';
 import 'package:family_economy/core/services/session_lock_service.dart';
@@ -29,6 +30,7 @@ import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/app_info.dart';
 import 'package:family_economy/core/utils/biometric_settings_policy.dart';
+import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/presentation/screens/options/change_password_page.dart';
 import 'package:family_economy/presentation/screens/options/delete_account_page.dart';
 import 'package:family_economy/presentation/screens/options/database_cleanup_page.dart';
@@ -1906,12 +1908,10 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
   bool _saving = false;
 
   bool _enabled = false;
-  String _mode = BiometricSettingsPolicy.modeAlways;
 
   /// Τιμή που είναι αποθηκευμένη στο Firestore — βάση για τον έλεγχο
   /// αν η αλλαγή αδυνατίζει την προστασία.
   bool _initialEnabled = false;
-  String _initialMode = BiometricSettingsPolicy.modeAlways;
 
   String? _error;
   String? _inlineError;
@@ -1951,9 +1951,7 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
 
       setState(() {
         _enabled = s.enabled;
-        _mode = s.mode;
         _initialEnabled = s.enabled;
-        _initialMode = s.mode;
         _loading = false;
       });
     } catch (e, st) {
@@ -2035,7 +2033,6 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
       if (!mounted) return;
       setState(() {
         _enabled = _initialEnabled;
-        _mode = _initialMode;
         _saving = false;
         _error = 'Αποτυχία αποθήκευσης ρυθμίσεων βιομετρικών. Δοκιμάστε ξανά.';
       });
@@ -2047,14 +2044,11 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
   Future<void> _save() async {
     if (_saving) return;
 
-    // Απενεργοποίηση ή υποβάθμιση του αυτόματου κλειδώματος απαιτεί
-    // επιβεβαίωση, ώστε όποιος βρει την εφαρμογή ανοιχτή να μην μπορεί
-    // να αφαιρέσει την προστασία.
+    // Απενεργοποίηση απαιτεί επιβεβαίωση, ώστε όποιος βρει την εφαρμογή
+    // ανοιχτή να μην μπορεί να αφαιρέσει την προστασία.
     final requiresAuth = BiometricSettingsPolicy.requiresAuthentication(
       fromEnabled: _initialEnabled,
-      fromMode: _initialMode,
       toEnabled: _enabled,
-      toMode: _mode,
     );
 
     setState(() {
@@ -2066,9 +2060,8 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
     try {
       if (requiresAuth) {
         final available = await BiometricAuthService.instance.isAvailable();
+        if (!mounted) return;
 
-        // Χωρίς διαθέσιμο βιομετρικό το app lock δεν ενεργοποιείται
-        // ούτως ή άλλως (E109) — δεν υπάρχει προστασία προς παράκαμψη.
         if (available) {
           final ok = await BiometricAuthService.instance.authenticate(
             reason: BiometricSettingsPolicy.confirmReason,
@@ -2077,40 +2070,34 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
           if (!mounted) return;
 
           if (!ok) {
-            setState(() {
-              _enabled = _initialEnabled;
-              _mode = _initialMode;
-              _saving = false;
-              _inlineError = BiometricSettingsPolicy.cancelledMessage;
-            });
-
-            // Σε χαμηλό (landscape) παράθυρο το μήνυμα μπορεί να βρίσκεται
-            // κάτω από την ορατή περιοχή — κάνουμε scroll μέχρι αυτό.
-            WidgetsBinding.instance.addPostFrameCallback((_) {
-              final errorContext = _inlineErrorKey.currentContext;
-              if (errorContext == null) return;
-              Scrollable.ensureVisible(
-                errorContext,
-                alignment: 1.0,
-                duration: const Duration(milliseconds: 200),
-              );
-            });
-
-            AccessibilityService.announceError(
-              BiometricSettingsPolicy.cancelledMessage,
-            );
+            _revertWithMessage(BiometricSettingsPolicy.cancelledMessage);
             return;
           }
 
           // E109: το system prompt δεν πρέπει να μετρηθεί ως απουσία.
           SessionLockService.instance.markAuthenticated();
+        } else {
+          // AUD-009: χωρίς βιομετρικό η απενεργοποίηση επιβεβαιώνεται με
+          // κωδικό — αλλιώς θα παράκαμπτε το gate σε αυτές τις συσκευές.
+          final raw = await AccountPasswordDialog.showWithValidator(
+            context,
+            title: BiometricSettingsPolicy.passwordPromptTitle,
+            message: BiometricSettingsPolicy.passwordPromptMessage,
+            label: BiometricSettingsPolicy.passwordLabel,
+            confirmLabel: BiometricSettingsPolicy.passwordConfirm,
+            validator: _verifyPassword,
+          );
+
+          if (!mounted) return;
+
+          if (raw == null) {
+            _revertWithMessage(BiometricSettingsPolicy.cancelledMessage);
+            return;
+          }
         }
       }
 
-      final s = BiometricSettings(
-        enabled: _enabled,
-        mode: _mode,
-      );
+      final s = BiometricSettings(enabled: _enabled);
 
       await BiometricSettingsService.instance.saveAll(_userId, s);
 
@@ -2133,6 +2120,39 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
 
       AccessibilityService.announceError(_error!);
     }
+  }
+
+  /// AUD-009: inline σφάλμα για λάθος κωδικό στον διάλογο επιβεβαίωσης.
+  Future<String?> _verifyPassword(String password) async {
+    try {
+      await AuthService().reauthenticateWithPassword(password);
+      return null;
+    } catch (e) {
+      return MessagePolicy.fromError(e, action: 'επιβεβαίωσης ταυτότητας');
+    }
+  }
+
+  /// Επαναφορά του switch και inline μήνυμα (με scroll σε landscape).
+  void _revertWithMessage(String message) {
+    setState(() {
+      _enabled = _initialEnabled;
+      _saving = false;
+      _inlineError = message;
+    });
+
+    // Σε χαμηλό (landscape) παράθυρο το μήνυμα μπορεί να βρίσκεται
+    // κάτω από την ορατή περιοχή — κάνουμε scroll μέχρι αυτό.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final errorContext = _inlineErrorKey.currentContext;
+      if (errorContext == null) return;
+      Scrollable.ensureVisible(
+        errorContext,
+        alignment: 1.0,
+        duration: const Duration(milliseconds: 200),
+      );
+    });
+
+    AccessibilityService.announceError(message);
   }
 
   @override
@@ -2219,7 +2239,8 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  'Ενεργοποίησε είσοδο με δακτυλικό/Face ID και διάλεξε πότε θα ζητείται.',
+                  'Ενεργοποίησε είσοδο με δακτυλικό/Face ID. Σε συσκευές '
+                  'χωρίς βιομετρικό θα ζητείται ο κωδικός μία φορά.',
                   style: context.bodySm,
                 ),
                 const SizedBox(height: 14),
@@ -2232,52 +2253,6 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
                   subtitle: Text(
                     _enabled ? 'Ενεργό' : 'Ανενεργό',
                     style: context.bodySm.copyWith(color: context.cText2),
-                  ),
-                ),
-
-                const SizedBox(height: 8),
-
-                // Mode
-                Opacity(
-                  opacity: _enabled ? 1 : 0.5,
-                  child: IgnorePointer(
-                    ignoring: !_enabled || _saving,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text('Πότε να ζητείται;', style: context.bodyMd),
-                        const SizedBox(height: 6),
-                        SegmentedButton<String>(
-                          segments: const [
-                            ButtonSegment(
-                              value: BiometricSettingsPolicy.modeAlways,
-                              label: Text('Κάθε φορά'),
-                              icon: Icon(Icons.lock),
-                            ),
-                            ButtonSegment(
-                              value: BiometricSettingsPolicy.modeOnDemand,
-                              label: Text('Όταν το ζητήσω'),
-                              icon: Icon(Icons.lock_open),
-                            ),
-                          ],
-                          selected: <String>{_mode},
-                          onSelectionChanged: (Set<String> newSelection) {
-                            setState(() {
-                              _mode = newSelection.first;
-                            });
-                          },
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          _mode == BiometricSettingsPolicy.modeAlways
-                              ? 'Θα ζητάει βιομετρικό σε κάθε είσοδο.'
-                              : 'Θα ζητάει βιομετρικό μόνο όταν το επιλέξεις.',
-                          style: context.bodySm.copyWith(
-                            color: context.cText2,
-                          ),
-                        ),
-                      ],
-                    ),
                   ),
                 ),
 

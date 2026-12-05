@@ -4,7 +4,6 @@ import 'package:family_economy/core/utils/app_lock_policy.dart';
 void main() {
   bool lock({
     bool enabled = true,
-    String mode = AppLockPolicy.modeAlways,
     bool hasUser = true,
     bool available = true,
     bool authenticating = false,
@@ -13,7 +12,6 @@ void main() {
   }) =>
       AppLockPolicy.shouldLock(
         enabled: enabled,
-        mode: mode,
         hasUser: hasUser,
         available: available,
         authenticating: authenticating,
@@ -22,7 +20,7 @@ void main() {
       );
 
   group('AppLockPolicy.shouldLock', () {
-    test('κλειδώνει με ενεργά βιομετρικά, always, χρήστη και 10″', () {
+    test('κλειδώνει με ενεργά βιομετρικά, χρήστη και 10″', () {
       expect(lock(), isTrue);
     });
 
@@ -36,10 +34,6 @@ void main() {
 
     test('δεν κλειδώνει όταν είναι disabled', () {
       expect(lock(enabled: false), isFalse);
-    });
-
-    test('δεν κλειδώνει σε on_demand', () {
-      expect(lock(mode: AppLockPolicy.modeOnDemand), isFalse);
     });
 
     test('δεν κλειδώνει χωρίς συνδεδεμένο χρήστη', () {
@@ -57,9 +51,33 @@ void main() {
     test('δεν ξανακλειδώνει όταν είναι ήδη κλειδωμένο', () {
       expect(lock(alreadyLocked: true), isFalse);
     });
+  });
 
-    test('άγνωστο mode δεν κλειδώνει', () {
-      expect(lock(mode: 'never'), isFalse);
+  group('AppLockPolicy.requiresPasswordFallback', () {
+    bool fallback({
+      bool enabled = true,
+      bool available = false,
+      bool trusted = false,
+    }) => AppLockPolicy.requiresPasswordFallback(
+      enabled: enabled,
+      available: available,
+      trusted: trusted,
+    );
+
+    test('ενεργά + μη διαθέσιμο + χωρίς σημάδι → true', () {
+      expect(fallback(), isTrue);
+    });
+
+    test('με σημάδι συσκευής → false', () {
+      expect(fallback(trusted: true), isFalse);
+    });
+
+    test('με διαθέσιμο βιομετρικό → false', () {
+      expect(fallback(available: true), isFalse);
+    });
+
+    test('ανενεργά βιομετρικά → false', () {
+      expect(fallback(enabled: false), isFalse);
     });
   });
 }

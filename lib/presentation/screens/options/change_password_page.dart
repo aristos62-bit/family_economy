@@ -6,6 +6,7 @@ import 'package:family_economy/core/errors/user_message_exception.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/session/session_scope.dart';
+import 'package:family_economy/core/services/trusted_device_service.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/utils/password_change_policy.dart';
@@ -108,6 +109,9 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
       await user.reauthenticateWithCredential(credential);
 
       await user.updatePassword(_newCtrl.text);
+
+      // AUD-009: αλλαγή κωδικού → η συσκευή δεν είναι πλέον «έμπιστη».
+      await TrustedDeviceService.instance.clear(user.uid);
 
       if (!mounted) return;
 

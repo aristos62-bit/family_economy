@@ -244,7 +244,6 @@ class AuthService {
       'default_currency': 'EUR',
       'preferred_language': 'el',
       'fingerprint_enabled': false,
-      'biometric_mode': 'always', // ✅ 'always' ή 'on_demand'
       'onboarding_completed': false,
 
       // ✅ E4: Σφράγισμα έκδοσης δεδομένων — ο νέος χρήστης

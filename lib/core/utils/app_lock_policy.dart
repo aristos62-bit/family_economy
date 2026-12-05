@@ -15,9 +15,6 @@ class AppLockPolicy {
   /// notification shade) χωρίς να αφήνει ουσιαστικό παράθυρο έκθεσης.
   static const Duration grace = Duration(seconds: 5);
 
-  static const String modeAlways = 'always';
-  static const String modeOnDemand = 'on_demand';
-
   static const String title = 'Κλειδωμένη εφαρμογή';
   static const String message =
       'Επιβεβαιώστε την ταυτότητά σας για να συνεχίσετε.';
@@ -27,10 +24,20 @@ class AppLockPolicy {
   static const String signOutLabel = 'Αποσύνδεση';
   static const String unlockReason = 'Ξεκλείδωμα εφαρμογής';
 
+  static const String passwordFallbackTitle = 'Απαιτείται κωδικός';
+  static const String passwordFallbackMessage =
+      'Η συσκευή δεν μπορεί να ζητήσει βιομετρικό. Δώστε μία φορά τον κωδικό '
+      'του λογαριασμού για να συνεχίσετε σε αυτή τη συσκευή.';
+  static const String passwordFallbackLabel = 'Κωδικός λογαριασμού';
+  static const String passwordFallbackConfirm = 'Συνέχεια';
+  static const String passwordRequiredMessage =
+      'Απαιτείται ο κωδικός του λογαριασμού σε αυτή τη συσκευή. '
+      'Πατήστε «Ξανά» για να τον δώσετε (χρειάζεται σύνδεση).';
+
   /// Αποφασίζει αν η εφαρμογή πρέπει να κλειδώσει στην επιστροφή.
   ///
   /// Κλειδώνει μόνο όταν **όλα** ισχύουν:
-  /// - τα βιομετρικά είναι ενεργά και το mode είναι `always`,
+  /// - τα βιομετρικά είναι ενεργά,
   /// - υπάρχει συνδεδεμένος χρήστης,
   /// - υπάρχει διαθέσιμο βιομετρικό στη συσκευή (Web/Windows χωρίς
   ///   Windows Hello δεν κλειδώνουν ποτέ),
@@ -38,7 +45,6 @@ class AppLockPolicy {
   /// - η απουσία είναι τουλάχιστον [grace].
   static bool shouldLock({
     required bool enabled,
-    required String mode,
     required bool hasUser,
     required bool available,
     required bool authenticating,
@@ -46,9 +52,16 @@ class AppLockPolicy {
     required Duration away,
   }) {
     if (!enabled) return false;
-    if (mode != modeAlways) return false;
     if (!hasUser || !available) return false;
     if (authenticating || alreadyLocked) return false;
     return away >= grace;
   }
+
+  /// `true` όταν η συσκευή δεν μπορεί να ρωτήσει βιομετρικό και δεν έχει
+  /// σημάδι εμπιστοσύνης → απαιτείται ο κωδικός μία φορά ανά συσκευή.
+  static bool requiresPasswordFallback({
+    required bool enabled,
+    required bool available,
+    required bool trusted,
+  }) => enabled && !available && !trusted;
 }
