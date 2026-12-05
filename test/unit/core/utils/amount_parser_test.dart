@@ -215,6 +215,21 @@ void main() {
       );
     });
 
+    test('AUD-056: pricePerLiter έως 4 δεκαδικά', () {
+      expect(
+        (validateAmountInput('1,2345', AmountFieldPolicy.pricePerLiter)
+        as AmountValid)
+            .value,
+        1.2345,
+      );
+      expect(
+        (validateAmountInput('1,23456', AmountFieldPolicy.pricePerLiter)
+        as AmountInvalid)
+            .error,
+        AmountError.tooManyDecimals,
+      );
+    });
+
     test('dimension: μηδέν επιτρέπεται, μέγιστο 100.000', () {
       expect(
         (validateAmountInput('0', AmountFieldPolicy.dimension)

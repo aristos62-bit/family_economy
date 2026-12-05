@@ -88,10 +88,10 @@ class AmountFieldPolicy {
     minValue: 0,
   );
 
-  /// Τιμή ανά λίτρο καυσίμου (έως 3 δεκαδικά).
+  /// Τιμή ανά λίτρο καυσίμου (έως 4 δεκαδικά — AUD-056).
   static const AmountFieldPolicy pricePerLiter = AmountFieldPolicy(
     minValue: 0.001,
-    maxDecimals: 3,
+    maxDecimals: 4,
   );
 
   /// Λίτρα καυσίμου (έως 3 δεκαδικά).

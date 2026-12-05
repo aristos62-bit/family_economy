@@ -256,7 +256,7 @@ class PurchaseHistorySheet extends StatelessWidget {
     final priceCtrl = TextEditingController(
       text: CurrencyFormatter.formatForInput(
         currentPrice,
-        decimalDigits: 3,
+        decimalDigits: 4,
         trimTrailingZeros: true,
       ),
     );

@@ -36,7 +36,7 @@ class _FutureLevelCardState extends State<FutureLevelCard> {
     _showAsHeight = widget.settings.showFutureAsHeight;
     _priceCtrl.text = CurrencyFormatter.formatForInput(
       widget.settings.pricePerLiter,
-      decimalDigits: 3,
+      decimalDigits: 4,
       trimTrailingZeros: true,
     );
     _litersCtrl.text = CurrencyFormatter.formatForInput(
@@ -52,7 +52,7 @@ class _FutureLevelCardState extends State<FutureLevelCard> {
     if (oldWidget.settings.pricePerLiter != widget.settings.pricePerLiter) {
       _priceCtrl.text = CurrencyFormatter.formatForInput(
         widget.settings.pricePerLiter,
-        decimalDigits: 3,
+        decimalDigits: 4,
         trimTrailingZeros: true,
       );
     }
