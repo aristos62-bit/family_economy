@@ -489,7 +489,7 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
         PieChartSectionData(
           value: amount,
           color: budgetColors[colorIndex],
-          title: '${amount.toStringAsFixed(0)}€',
+          title: CurrencyFormatter.format(amount, decimalDigits: 0),
           radius: 70,
           titleStyle: const TextStyle(
             color: Colors.white,

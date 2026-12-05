@@ -184,7 +184,7 @@ class _ScheduledTransactionCard extends StatelessWidget {
 
     return AccessibilityService.accessibleButton(
       label:
-          '$typeLabel €${amount.abs().toStringAsFixed(2)} '
+      '$typeLabel ${CurrencyFormatter.format(amount.abs().toDouble())} '
           'προγραμματισμένο για ${scheduledDate.day}/${scheduledDate.month}/${scheduledDate.year}',
       hint: 'Πατήστε για περισσότερες επιλογές',
       onPressed: () => _showTransactionDetails(context),
@@ -471,8 +471,9 @@ class _ScheduledTransactionCard extends StatelessWidget {
                         _DetailRow(
                           brightness: brightness,
                           label: 'Ποσό',
-                          value:
-                              '€${(transaction['amount'] as num).abs().toStringAsFixed(2)}',
+                          value: CurrencyFormatter.format(
+                            (transaction['amount'] as num).abs().toDouble(),
+                          ),
                         ),
                         const SizedBox(height: 12),
                         _DetailRow(

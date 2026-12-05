@@ -802,8 +802,9 @@ class ScheduledTransactionsService {
           : transactionType == 'expense'
           ? 'Έξοδο'
           : 'Μεταφορά';
-      final formattedAmount =
-          '€${(result.amount ?? 0).abs().toStringAsFixed(2)}';
+      final formattedAmount = CurrencyFormatter.format(
+        (result.amount ?? 0).abs().toDouble(),
+      );
 
       await NotificationsService().showImmediateNotification(
         title: 'Προγραμματισμένη Κίνηση',
@@ -826,7 +827,7 @@ class ScheduledTransactionsService {
       await NotificationsService().showImmediateNotification(
         title: 'Προγραμματισμένη Κίνηση',
         message:
-            '$typeLabel €${amount.toStringAsFixed(2)} '
+        '$typeLabel ${CurrencyFormatter.format(amount.toDouble())} '
             'ημερομηνίας $dateStr από «$accountName» δεν εκτελέστηκε '
             'λόγω ανεπαρκούς υπολοίπου.',
       );

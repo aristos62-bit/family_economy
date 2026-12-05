@@ -1474,8 +1474,8 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                                                 children: [
                                                                   Text(
                                                                     subOverspent
-                                                                        ? 'Υπέρβαση ${CurrencyFormatter.format(subRemaining.abs())} €'
-                                                                        : 'Απομένουν ${CurrencyFormatter.format(subRemaining.abs())} €',
+                                                                        ? 'Υπέρβαση ${CurrencyFormatter.format(subRemaining.abs())}'
+                                                                        : 'Απομένουν ${CurrencyFormatter.format(subRemaining.abs())}',
                                                                     style: TextStyle(
                                                                       fontSize:
                                                                           10,
