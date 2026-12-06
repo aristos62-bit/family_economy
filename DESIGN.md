@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.3.27+34`** (`pubspec.yaml`) |
+| App version | **`2.3.29+36`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,17 +131,17 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.3.27+34)        ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.3.29+36)        ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
    ├── Windows   Runner.rc         FLUTTER_VERSION* (flutter_tools/cmake)   (auto)
    ├── Web       build/web/version.json                                     (auto)
    │
-   └── build_and_setup_final.bat  APP_VER=2.3.27 · BUILD_NO=34   (από pubspec, STEP 0)
-         ├── APK      FamilyBudget_v2.3.27.apk
+   └── build_and_setup_final.bat  APP_VER=2.3.29 · BUILD_NO=36   (από pubspec, STEP 0)
+         ├── APK      FamilyBudget_v2.3.29.apk
          └── ISCC /DMyAppVersion /DMyBuildNo /DMyOutputBase
-               └── FamilyBudgetSetup_v2.3.27.exe   (FileVersion 2.3.27.34)
+               └── FamilyBudgetSetup_v2.3.29.exe   (FileVersion 2.3.29.36)
 ```
 
 **Κανόνες παραγωγής (R1–R5):**
@@ -154,7 +154,7 @@ pubspec.yaml  (version: 2.3.27+34)        ← ΜΟΝΟ εδώ αλλάζει η 
 | **R4** | Κάθε παραδοτέο φέρει την έκδοση **στο όνομα** | `FamilyBudget_v2.1.2.apk`, `FamilyBudgetSetup_v2.1.2.exe` |
 | **R5** | Κάθε release = **tag** | `v2.1.0` στο commit του release |
 
-Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.3.27 (build 34)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
+Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.3.29 (build 36)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
 
 #### 1.5.3 Πίνακας απόφασης
 
@@ -500,6 +500,7 @@ lib/
 | Σημεία κλήσης | **8** — `create`, `edit`, `delete`, `previewAccountDelete`, `archiveAccount`, `restoreArchivedAccount`, `checkBalanceBeforeWrite` (×2) |
 | Τι κάνει | Batch write + `FieldValue.increment` στο `current_balance` |
 | Pre-check πριν το batch | `checkBalanceBeforeWrite` (AUD-023): φρέσκια ανάγνωση (`Source.serverAndCache`) με όριο 5″· income → `ok` χωρίς ανάγνωση· expense/transfer → έλεγχος source· edit → «νέο υπόλοιπο ≥ 0» σε κάθε λογαριασμό που χρεώνεται (ίδιος/νέος/peer μεταφοράς)· cache/timeout/σφάλμα → `unavailable` → επιτρέπεται |
+| Delete/edit (AUD-039) | Online: μία `runTransaction` με **φρέσκια** ανάγνωση self + peer, απόφαση από `core/utils/transaction_write_policy.dart`, typed outcomes (`deleted/saved`, `alreadyDeleted`, `notFound`, `scheduledPending`, `inconsistentPair`)· η offline διαδρομή (`deleteTransactionOffline`/`saveTransactionEditOffline`) επιλέγεται **πριν** την κλήση και κρατά το batch. Αμφίσημη online αποτυχία (timeout/δίκτυο) → «δεν επιβεβαιώθηκε» + reload, **ποτέ** offline batch |
 | Τι **δεν** περνά από αυτό | Budgets, categories, tags, notifications, oil, scheduled CRUD — οι λογαριασμοί περνούν **μόνο** για preview/archive/restore |
 
 ### 5.4 Ποιος γράφει `current_balance`
@@ -892,6 +893,8 @@ exists(/databases/$(database)/documents/users/$(userId))
 **SEC-008 — allow-list δημιουργίας (⏸️ ΑΝΕΝΕΡΓΟ από 29/11/2026, βλ. `oldsessions/61-sec008-deferred.md`):** όταν ενεργό, το πλήρες root create απαιτεί `exists(access_allowlist/{lower(email)})`· το marker create (`deleted`, `deleted_at`, `updated_at`) επιτρέπεται χωρίς allow-list (SEC-005b) και η έξοδος από `deleted` απαιτεί allow-list. Read/update υπαρχόντων docs δεν αλλάζουν.
 
 **AUD-022 — ατομική εκτέλεση προγραμματισμένων:** στο `update` των `transactions` η μετάβαση `is_executed` false→true επιτρέπεται μόνο όταν το doc δεν είναι `deleted`/`execution_failed`, έχει `scheduled_for_date` και ισχύει `scheduled_for_date.toMillis() <= request.time.toMillis()`· η ημερομηνία δεν αλλάζει κατά την εκτέλεση και δεν επιτρέπεται οπισθοχώρηση `scheduled_for_date` σε κανένα update. Το `is_scheduled` επιτρέπεται μόνο true→false (ποτέ false→true)· το `is_executed` μόνο false→true (ποτέ true→false).
+
+**AUD-039 — φραγή update σε διαγραμμένη κίνηση:** το `allow update` των `transactions` απαιτεί επιπλέον `deletedUpdateOk()`: αν `resource.deleted != true` ισχύουν οι υπάρχοντες έλεγχοι· αν είναι `true`, επιτρέπεται **μόνο** (α) un-delete (`deleted:false`, χωρίς marker, `affectedKeys` ⊆ `deleted`/`annulled_by_account_deleted`/`updated_at`) ή (β) καθαρισμός marker σε doc που παραμένει διαγραμμένο (`affectedKeys` ⊆ `annulled_by_account_deleted`/`updated_at`). Δεύτερο soft delete, επεξεργασία ποσού/ημερομηνίας/σημειώσεων ή un-delete που αφήνει marker → `permission-denied`.
 
 Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rules` (αποτελέσματα και αναλυτικές περιπτώσεις: `oldsessions/`).
 

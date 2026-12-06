@@ -95,6 +95,54 @@ Future<WriteOutcome> awaitWriteOutcome<T>(
   }
 }
 
+/// Περιμένει ένα **online** transaction και επιστρέφει το typed αποτέλεσμά
+/// του ή `null` όταν λήξει το όριο.
+///
+/// Δεν ταξινομεί την έκβαση: μια αμφίσημη αποτυχία (timeout, `unavailable`,
+/// `aborted`, άλλο σφάλμα εκτός `permission-denied`) σημαίνει «δεν ξέρουμε»
+/// και η UI δεν πρέπει να στείλει offline batch — μόνο μήνυμα και reload.
+/// Τυχόν σφάλμα που φτάνει μετά το timeout περνά από το [onLateError].
+Future<T?> awaitOnlineOutcome<T>(
+  Future<T> write, {
+  required Duration timeout,
+  void Function(Object error)? onLateError,
+}) async {
+  var timedOut = false;
+
+  unawaited(
+    write.then<void>(
+      (_) {},
+      onError: (Object error) {
+        if (!timedOut) return;
+        if (onLateError != null) {
+          onLateError(error);
+          return;
+        }
+        final code = error is FirebaseException ? error.code : null;
+        DebugConfig.print(
+          'Online write finished late; error${code == null ? '' : ' (code=$code)'}',
+        );
+      },
+    ),
+  );
+
+  try {
+    return await write.timeout(
+      timeout,
+      onTimeout: () {
+        timedOut = true;
+        throw const _WriteTimeout();
+      },
+    );
+  } on _WriteTimeout {
+    DebugConfig.print('Online write not confirmed in time');
+    return null;
+  } on TimeoutException {
+    DebugConfig.print('Online write timed out');
+    return null;
+  }
+}
+
 /// Εσωτερικό σήμα λήξης του δικού μας ορίου — δεν διαρρέει στον caller.
 class _WriteTimeout implements Exception {
   const _WriteTimeout();

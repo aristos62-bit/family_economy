@@ -59,6 +59,23 @@ class MessagePolicy {
   static const String writeQueued =
       'Η αλλαγή καταχωρήθηκε τοπικά και θα συγχρονιστεί μόλις υπάρξει σύνδεση.';
 
+  /// AUD-039: αμφίσημη online αποτυχία (timeout/δίκτυο) — δεν ξέρουμε αν
+  /// γράφτηκε· η λίστα επαναφορτώνεται και δεν στέλνεται offline batch.
+  static const String writeUnconfirmed =
+      'Η αλλαγή δεν επιβεβαιώθηκε. Ελέγξτε τη λίστα και δοκιμάστε ξανά.';
+
+  /// AUD-039: η κίνηση διαγράφηκε στο μεταξύ από άλλη συσκευή.
+  static const String transactionAlreadyDeleted =
+      'Η κίνηση έχει ήδη διαγραφεί.';
+
+  /// AUD-039: εκκρεμής προγραμματισμένη — διαγραφή/επεξεργασία από τη λίστα.
+  static const String scheduledDeleteNotAllowed =
+      'Η κίνηση είναι προγραμματισμένη· ακυρώστε την πρώτα.';
+
+  /// AUD-039: τα δύο σκέλη μεταφοράς δεν ταιριάζουν — καμία αλλαγή.
+  static const String transferInconsistentPair =
+      'Η μεταφορά δεν είναι συνεπής· δεν έγινε καμία αλλαγή.';
+
   /// AUD-040/058: προγραμματισμένες κινήσεις — ακύρωση (μόνο online).
   static const String scheduledNotEditable =
       'Οι προγραμματισμένες κινήσεις δεν επεξεργάζονται· ακυρώστε και '

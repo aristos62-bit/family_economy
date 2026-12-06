@@ -194,16 +194,62 @@ class AccountDeleteGuard {
         : TransferPairState.complete;
   }
 
+  /// AUD-039: το φρέσκο peer doc πρέπει να είναι ενεργό και συνεπές.
+  static bool _isConsistentPair({
+    required Map<String, dynamic> leg,
+    required Map<String, dynamic> peer,
+    required double legAmount,
+  }) {
+    if (peer['deleted'] == true) return false;
+    if (peer['transaction_type'] != 'transfer') return false;
+
+    final peerAmount = (peer['amount'] as num?)?.toDouble();
+    final peerAccount = (peer['account_id'] as String?)?.trim() ?? '';
+    final legAccount = (leg['account_id'] as String?)?.trim() ?? '';
+    if (peerAmount == null || peerAmount.abs() < epsilon) return false;
+    if (legAmount.abs() < epsilon) return false;
+    if (!_isPresent(peerAccount)) return false;
+    if (peerAccount == legAccount) return false;
+
+    // Αντίθετο πρόσημο και ίδιο απόλυτο ποσό (όπως δημιουργούνται τα ζεύγη).
+    if ((peerAmount > 0) == (legAmount > 0)) return false;
+    if ((peerAmount.abs() - legAmount.abs()).abs() >= epsilon) return false;
+
+    // Ίδια ομάδα, όταν υπάρχει και στις δύο πλευρές.
+    final legGroup = (leg['transfer_group_id'] as String?)?.trim() ?? '';
+    final peerGroup = (peer['transfer_group_id'] as String?)?.trim() ?? '';
+    if (legGroup.isNotEmpty &&
+        peerGroup.isNotEmpty &&
+        legGroup != peerGroup) {
+      return false;
+    }
+
+    // Αμοιβαίος pointer, όταν υπάρχει· μισό-σύγχρονα legacy είναι ανεκτά.
+    final peerPointer = (peer['transfer_peer_uuid'] as String?)?.trim() ?? '';
+    final legUuid = (leg['uuid'] as String?)?.trim() ?? '';
+    if (peerPointer.isNotEmpty && legUuid.isNotEmpty && peerPointer != legUuid) {
+      return false;
+    }
+
+    return true;
+  }
+
   /// Χτίζει το πλάνο ακύρωσης για τις **ενεργές** κινήσεις του λογαριασμού.
   ///
   /// [activeLegs] : maps με `uuid` (doc id) + πεδία του transaction.
   /// [peerLegsByGroup] : για σκέλη **χωρίς** peer πεδία (scheduled/legacy),
   ///   η ομάδα όπως διαβάστηκε από το `transfer_group_id`.
+  /// [peerLegsById] : φρέσκα peer docs για τα σύγχρονα ζεύγη
+  ///   (`transfer_peer_uuid`). `null` value = διαβάστηκε και δεν υπάρχει.
+  ///   Αν το id λείπει από τον map, το ζεύγος είναι **unverified** και
+  ///   κρύβεται μόνο το δικό μας σκέλος.
   static AccountDeletePlan buildPlan({
     required String accountUuid,
     required List<Map<String, dynamic>> activeLegs,
     Map<String, List<Map<String, dynamic>>> peerLegsByGroup =
         const <String, List<Map<String, dynamic>>>{},
+    Map<String, Map<String, dynamic>?> peerLegsById =
+        const <String, Map<String, dynamic>?>{},
     int budgetsCount = 0,
     int inactiveBudgetsCount = 0,
     bool budgetsUnknown = false,
@@ -212,6 +258,7 @@ class AccountDeleteGuard {
     final plain = <String>[];
     final deltas = <String, double>{};
     final pendingLegUuids = <String>[];
+    final usedPeerUuids = <String>{};
     var activeLegCount = 0;
     var partial = 0;
     var unknown = 0;
@@ -240,12 +287,34 @@ class AccountDeleteGuard {
       final groupId = (leg['transfer_group_id'] as String?)?.trim() ?? '';
 
       var peerUuid = (leg['transfer_peer_uuid'] as String?)?.trim() ?? '';
+      final hasPeerPointer = _isPresent(peerUuid);
       var peerAccountId =
           (leg['transfer_peer_account_id'] as String?)?.trim() ?? '';
       var peerAmount = -amount;
       final state = _pairStateOf(leg);
 
-      if (!_isPresent(peerUuid) || !_isPresent(peerAccountId)) {
+      if (hasPeerPointer) {
+        // AUD-039: σύγχρονο ζεύγος — μόνο ό,τι λέει το φρέσκο peer doc.
+        if (peerUuid == uuid || !peerLegsById.containsKey(peerUuid)) {
+          // Δεν διαβάστηκε / δείχνει στον εαυτό του → unverified.
+          unknown++;
+          plain.add(uuid);
+          continue;
+        }
+
+        final peer = peerLegsById[peerUuid];
+        if (peer == null ||
+            peer['deleted'] == true ||
+            !_isConsistentPair(leg: leg, peer: peer, legAmount: amount)) {
+          // Λείπει, διαγραμμένο ή ασυνεπές → καμία εγγραφή στο peer.
+          partial++;
+          plain.add(uuid);
+          continue;
+        }
+
+        peerAccountId = (peer['account_id'] as String?)?.trim() ?? '';
+        peerAmount = (peer['amount'] as num?)?.toDouble() ?? 0.0;
+      } else {
         // Scheduled / legacy: το άλλο σκέλος βρίσκεται μόνο από την ομάδα.
         final groupLegs = peerLegsByGroup[groupId];
         if (groupId.isEmpty || groupLegs == null || groupLegs.isEmpty) {
@@ -283,6 +352,13 @@ class AccountDeleteGuard {
           plain.add(uuid);
           continue;
         }
+      }
+
+      if (!usedPeerUuids.add(peerUuid)) {
+        // Το ίδιο peer σε δύο ζεύγη → ασυνεπές, μόνο κρύψιμο.
+        partial++;
+        plain.add(uuid);
+        continue;
       }
 
       pairs.add(

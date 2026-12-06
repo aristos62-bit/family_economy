@@ -384,7 +384,24 @@ service cloud.firestore {
           return request.resource.data.get('is_executed', false) == true
             && resource.data.get('is_executed', false) == false;
         }
-        allow update: if isOwner() && subUpdateOk()
+        // AUD-039: διαγραμμένο doc → μόνο un-delete ή καθαρισμός marker.
+        // Οτιδήποτε άλλο (δεύτερο delete, επεξεργασία ποσού/ημερομηνίας)
+        // απορρίπτεται.
+        function deletedUpdateOk() {
+          return resource.data.get('deleted', false) != true
+            || (request.resource.data.get('deleted', false) == false
+                && !('annulled_by_account_deleted' in request.resource.data)
+                && request.resource.data.diff(resource.data)
+                     .affectedKeys()
+                     .hasOnly(['deleted', 'annulled_by_account_deleted', 'updated_at']))
+            || (('annulled_by_account_deleted' in resource.data)
+                && !('annulled_by_account_deleted' in request.resource.data)
+                && request.resource.data.get('deleted', false) == true
+                && request.resource.data.diff(resource.data)
+                     .affectedKeys()
+                     .hasOnly(['annulled_by_account_deleted', 'updated_at']));
+        }
+        allow update: if isOwner() && subUpdateOk() && deletedUpdateOk()
           && (!touched('amount')
               || (numInRange(request.resource.data.amount, -1000000000, 1000000000)
                   && request.resource.data.amount != 0))

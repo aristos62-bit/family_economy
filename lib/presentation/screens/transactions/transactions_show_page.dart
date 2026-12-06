@@ -12,6 +12,7 @@ import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
+import 'package:family_economy/core/utils/transaction_write_policy.dart';
 import 'package:family_economy/core/utils/write_outcome.dart';
 import 'package:family_economy/core/session/session_scope.dart';
 import 'package:provider/provider.dart';
@@ -46,6 +47,7 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
   List<Map<String, dynamic>> _transactions = [];
   bool _isLoading = true;
   bool _hasError = false;
+  bool _isBusy = false;
   DateTimeRange? _selectedDateRange;
   bool _showScheduled = false; // ✅ Εμφάνιση προγραμματισμένων κινήσεων
 
@@ -278,6 +280,7 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
   // ============================================================
 
   Future<void> _deleteTransaction(Map<String, dynamic> tx) async {
+    if (_isBusy) return;
     final isTransfer = tx['transaction_type'] == 'transfer';
     final brightness = Theme.of(context).brightness;
     final bool? confirmed = await showDialog<bool>(
@@ -335,106 +338,163 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
     final scaffoldContext = context;
     if (!context.mounted) return;
     final userId = scaffoldContext.session.userId;
+    final service = TransactionsActionsService();
 
-    // AUD-040: εκκρεμής scheduled → ακύρωση μόνο online και μέσω
-    // cancelScheduledTransaction (server truth σε transaction), όπως AUD-022.
-    final isScheduledTx = tx['is_scheduled'] as bool? ?? false;
-    final isExecutedTx = tx['is_executed'] as bool? ?? false;
-    if (isScheduledTx && !isExecutedTx) {
-      if (scaffoldContext.read<ConnectivityService>().isConfirmedOffline) {
-        _showInfoSnack(MessagePolicy.scheduledCancelNeedsConnection);
+    setState(() => _isBusy = true);
+    try {
+      // AUD-040: εκκρεμής scheduled → ακύρωση μόνο online και μέσω
+      // cancelScheduledTransaction (server truth σε transaction), όπως AUD-022.
+      final isScheduledTx = tx['is_scheduled'] as bool? ?? false;
+      final isExecutedTx = tx['is_executed'] as bool? ?? false;
+      if (isScheduledTx && !isExecutedTx) {
+        if (scaffoldContext.read<ConnectivityService>().isConfirmedOffline) {
+          _showInfoSnack(MessagePolicy.scheduledCancelNeedsConnection);
+          return;
+        }
+
+        try {
+          final cancelOutcome =
+          await ScheduledTransactionsService().cancelScheduledTransaction(
+            userId,
+            tx['uuid'] as String,
+          );
+
+          if (!mounted) return;
+
+          switch (cancelOutcome) {
+            case ScheduledCancelOutcome.cancelled:
+              _showSuccessSnack(MessagePolicy.scheduledCancelled);
+            case ScheduledCancelOutcome.alreadyExecuted:
+              _showInfoSnack(MessagePolicy.scheduledAlreadyExecuted);
+            case ScheduledCancelOutcome.alreadyCancelled:
+              _showInfoSnack(MessagePolicy.scheduledAlreadyCancelled);
+            case ScheduledCancelOutcome.notFound:
+              _showInfoSnack(MessagePolicy.scheduledNotFound);
+            case ScheduledCancelOutcome.inconsistentPair:
+              _showErrorSnack(MessagePolicy.scheduledInconsistentPair);
+          }
+        } catch (e) {
+          DebugConfig.print('❌ Error cancelling scheduled transaction: $e');
+          if (mounted) _showErrorSnack(MessagePolicy.scheduledCancelError);
+        }
+
+        if (mounted) _loadTransactions(); // συμφωνία λίστας με τον server
         return;
       }
 
-      try {
-        final cancelOutcome =
-        await ScheduledTransactionsService().cancelScheduledTransaction(
-          userId,
-          tx['uuid'] as String,
+      // ✅ OPTIMISTIC UI: αν είναι transfer, βγάλε ΑΜΕΣΩΣ και τα 2 legs από τη λίστα
+      final txUuid = tx['uuid'] as String?;
+      final transferGroupId = tx['transfer_group_id'] as String?;
+
+      final backup = List<Map<String, dynamic>>.from(_transactions);
+
+      setState(() {
+        _transactions = _transactions.where((t) {
+          final id = t['uuid'] as String?;
+          if (id == null) return true;
+
+          // πάντα βγάζουμε το leg που πάτησε ο χρήστης
+          if (txUuid != null && id == txUuid) return false;
+
+          // αν είναι transfer και έχουμε group id, βγάζουμε και το άλλο leg που έχει ίδιο group
+          if (isTransfer && transferGroupId != null) {
+            final g = t['transfer_group_id'] as String?;
+            if (g != null && g == transferGroupId) return false;
+          }
+
+          return true;
+        }).toList();
+      });
+
+      // AUD-039: η διαδρομή επιλέγεται ΠΡΙΝ την εκτέλεση — κανένα fallback
+      // σε offline batch μετά από αμφίσημη online αποτυχία.
+      final offline =
+          scaffoldContext.read<ConnectivityService>().isConfirmedOffline;
+
+      if (offline) {
+        final outcome = await awaitWriteOutcome(
+          service.deleteTransactionOffline(userId: userId, tx: tx),
         );
 
         if (!mounted) return;
 
-        switch (cancelOutcome) {
-          case ScheduledCancelOutcome.cancelled:
-            _showSuccessSnack(MessagePolicy.scheduledCancelled);
-          case ScheduledCancelOutcome.alreadyExecuted:
-            _showInfoSnack(MessagePolicy.scheduledAlreadyExecuted);
-          case ScheduledCancelOutcome.alreadyCancelled:
-            _showInfoSnack(MessagePolicy.scheduledAlreadyCancelled);
-          case ScheduledCancelOutcome.notFound:
-            _showInfoSnack(MessagePolicy.scheduledNotFound);
-          case ScheduledCancelOutcome.inconsistentPair:
-            _showErrorSnack(MessagePolicy.scheduledInconsistentPair);
+        switch (outcome) {
+          case WriteOutcome.confirmed:
+            _showSuccessSnack('Η κίνηση διαγράφηκε');
+            _loadTransactions(); // τελική “συμφωνία” με cache/server
+          case WriteOutcome.queued:
+            _showInfoSnack(MessagePolicy.writeQueued);
+          case WriteOutcome.denied:
+            setState(() {
+              _transactions = backup;
+            });
+            _showErrorSnack(MessagePolicy.writeDenied);
+          case WriteOutcome.failed:
+            setState(() {
+              _transactions = backup;
+            });
+            _showErrorSnack(MessagePolicy.writeUnconfirmed);
+            _loadTransactions();
         }
-      } catch (e) {
-        DebugConfig.print('❌ Error cancelling scheduled transaction: $e');
-        if (mounted) _showErrorSnack(MessagePolicy.scheduledCancelError);
+        return;
       }
 
-      if (mounted) _loadTransactions(); // συμφωνία λίστας με τον server
-      return;
-    }
+      try {
+        final outcome = await awaitOnlineOutcome<TransactionDeleteOutcome>(
+          service.delete(userId: userId, tx: tx),
+          timeout: TransactionWritePolicy.onlineTimeout,
+        );
 
-    // ✅ OPTIMISTIC UI: αν είναι transfer, βγάλε ΑΜΕΣΩΣ και τα 2 legs από τη λίστα
-    final txUuid = tx['uuid'] as String?;
-    final transferGroupId = tx['transfer_group_id'] as String?;
+        if (!mounted) return;
 
-    final backup = List<Map<String, dynamic>>.from(_transactions);
-
-    setState(() {
-      _transactions = _transactions.where((t) {
-        final id = t['uuid'] as String?;
-        if (id == null) return true;
-
-        // πάντα βγάζουμε το leg που πάτησε ο χρήστης
-        if (txUuid != null && id == txUuid) return false;
-
-        // αν είναι transfer και έχουμε group id, βγάζουμε και το άλλο leg που έχει ίδιο group
-        if (isTransfer && transferGroupId != null) {
-          final g = t['transfer_group_id'] as String?;
-          if (g != null && g == transferGroupId) return false;
+        if (outcome == null) {
+          setState(() {
+            _transactions = backup;
+          });
+          _showErrorSnack(MessagePolicy.writeUnconfirmed);
+          _loadTransactions();
+          return;
         }
 
-        return true;
-      }).toList();
-    });
-
-    // ✅ Μία έκβαση — η επιτυχία μετά την επιβεβαίωση (AUD-021)
-    final isScheduled = tx['is_scheduled'] as bool? ?? false;
-    final isExecuted = tx['is_executed'] as bool? ?? false;
-    final isPendingScheduled = isScheduled && !isExecuted;
-
-    final outcome = await awaitWriteOutcome(
-      TransactionsActionsService().delete(
-        userId: userId,
-        tx: tx,
-        skipBalanceUpdate: isPendingScheduled,
-      ),
-    );
-
-    if (!mounted) return;
-
-    switch (outcome) {
-      case WriteOutcome.confirmed:
-        _showSuccessSnack('Η κίνηση διαγράφηκε');
-        _loadTransactions(); // τελική “συμφωνία” με cache/server
-        break;
-      case WriteOutcome.queued:
-        _showInfoSnack(MessagePolicy.writeQueued);
-        break;
-      case WriteOutcome.denied:
+        switch (outcome) {
+          case TransactionDeleteOutcome.deleted:
+            _showSuccessSnack('Η κίνηση διαγράφηκε');
+            _loadTransactions();
+          case TransactionDeleteOutcome.alreadyDeleted:
+            _showInfoSnack(MessagePolicy.transactionAlreadyDeleted);
+            _loadTransactions();
+          case TransactionDeleteOutcome.notFound:
+            _showInfoSnack(MessagePolicy.scheduledNotFound);
+            _loadTransactions();
+          case TransactionDeleteOutcome.scheduledPending:
+            _showInfoSnack(MessagePolicy.scheduledDeleteNotAllowed);
+            _loadTransactions();
+          case TransactionDeleteOutcome.inconsistentPair:
+            _showErrorSnack(MessagePolicy.transferInconsistentPair);
+            _loadTransactions();
+        }
+      } on FirebaseException catch (error) {
+        if (!mounted) return;
         setState(() {
           _transactions = backup;
         });
-        _showErrorSnack(MessagePolicy.writeDenied);
-        break;
-      case WriteOutcome.failed:
+        if (error.code == 'permission-denied') {
+          _showErrorSnack(MessagePolicy.writeDenied);
+        } else {
+          _showErrorSnack(MessagePolicy.writeUnconfirmed);
+          _loadTransactions();
+        }
+      } catch (e) {
+        DebugConfig.print('❌ Error deleting transaction: $e');
+        if (!mounted) return;
         setState(() {
           _transactions = backup;
         });
-        _showErrorSnack(MessagePolicy.actionError('διαγραφής'));
-        break;
+        _showErrorSnack(MessagePolicy.writeUnconfirmed);
+        _loadTransactions();
+      }
+    } finally {
+      if (mounted) setState(() => _isBusy = false);
     }
   }
 
@@ -917,7 +977,7 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
                                   child: Icon(
                                     Icons.edit,
                                     size: 16,
-                                    color: isPendingScheduled
+                                    color: (isPendingScheduled || _isBusy)
                                         ? ColorsUI.getTextSecondary(
                                       brightness,
                                     ).withValues(alpha: 0.38)
@@ -926,14 +986,19 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
                                     ),
                                   ),
                                 ),
-                                onPressed: isPendingScheduled
+                                onPressed: _isBusy
+                                    ? null
+                                    : (isPendingScheduled
                                     ? () => _showInfoSnack(
                                   MessagePolicy.scheduledNotEditable,
                                 )
                                     : () async {
-                                  DebugConfig.print('TXEDIT: pressed');
+                                        if (_isBusy) return;
+                                        setState(() => _isBusy = true);
+                                        try {
+                                          DebugConfig.print('TXEDIT: pressed');
 
-                                        if (isTransfer) {
+                                          if (isTransfer) {
                                           await showDialog<void>(
                                             context: context,
                                             builder: (dCtx) => AlertDialog(
@@ -1074,55 +1139,169 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
                                           });
                                         }
 
-                                        final outcome = await awaitWriteOutcome(
-                                          service.edit(
-                                            userId: userId,
-                                            tx: tx,
-                                            newAmountAbs: result.amountAbs,
-                                            newDate: result.date,
-                                            newCategoryId: result.categoryId,
-                                            newSubcategoryId:
-                                                result.subcategoryId,
-                                            newAccountId: result.accountId,
-                                            // AUD-044: κενό πεδίο → '' (σβήνει την παλιά σημείωση)
-                                            newNotes: result.notes ?? '',
-                                          ),
-                                        );
+                                        // AUD-039: η διαδρομή επιλέγεται πριν την
+                                        // εκτέλεση· κανένα offline fallback μετά
+                                        // από αμφίσημη online αποτυχία.
+                                        final offline = context
+                                            .read<ConnectivityService>()
+                                            .isConfirmedOffline;
 
-                                        if (!mounted) return;
+                                        if (offline) {
+                                          final outcome = await awaitWriteOutcome(
+                                            service.saveTransactionEditOffline(
+                                              userId: userId,
+                                              tx: tx,
+                                              newAmountAbs: result.amountAbs,
+                                              newDate: result.date,
+                                              newCategoryId: result.categoryId,
+                                              newSubcategoryId:
+                                                  result.subcategoryId,
+                                              newAccountId: result.accountId,
+                                              // AUD-044: κενό πεδίο → ''
+                                              newNotes: result.notes ?? '',
+                                            ),
+                                          );
 
-                                        switch (outcome) {
-                                          case WriteOutcome.confirmed:
-                                            _showSuccessSnack(
-                                              'Η μεταβολή αποθηκεύτηκε',
-                                            );
-                                            _loadTransactions();
-                                            break;
-                                          case WriteOutcome.queued:
-                                            _showInfoSnack(
-                                              MessagePolicy.writeQueued,
-                                            );
-                                            break;
-                                          case WriteOutcome.denied:
+                                          if (!mounted) return;
+
+                                          switch (outcome) {
+                                            case WriteOutcome.confirmed:
+                                              _showSuccessSnack(
+                                                'Η μεταβολή αποθηκεύτηκε',
+                                              );
+                                              _loadTransactions();
+                                              break;
+                                            case WriteOutcome.queued:
+                                              _showInfoSnack(
+                                                MessagePolicy.writeQueued,
+                                              );
+                                              break;
+                                            case WriteOutcome.denied:
+                                              setState(() {
+                                                _transactions = backup;
+                                              });
+                                              _showErrorSnack(
+                                                MessagePolicy.writeDenied,
+                                              );
+                                              break;
+                                            case WriteOutcome.failed:
+                                              setState(() {
+                                                _transactions = backup;
+                                              });
+                                              _showErrorSnack(
+                                                MessagePolicy.writeUnconfirmed,
+                                              );
+                                              _loadTransactions();
+                                              break;
+                                          }
+                                          return;
+                                        }
+
+                                        try {
+                                          final outcome =
+                                              await awaitOnlineOutcome<
+                                                TransactionEditOutcome
+                                              >(
+                                                service.saveTransactionEdit(
+                                                  userId: userId,
+                                                  tx: tx,
+                                                  newAmountAbs:
+                                                      result.amountAbs,
+                                                  newDate: result.date,
+                                                  newCategoryId:
+                                                      result.categoryId,
+                                                  newSubcategoryId:
+                                                      result.subcategoryId,
+                                                  newAccountId:
+                                                      result.accountId,
+                                                  newNotes:
+                                                      result.notes ?? '',
+                                                ),
+                                                timeout: TransactionWritePolicy
+                                                    .onlineTimeout,
+                                              );
+
+                                          if (!mounted) return;
+
+                                          if (outcome == null) {
                                             setState(() {
                                               _transactions = backup;
                                             });
+                                            _showErrorSnack(
+                                              MessagePolicy.writeUnconfirmed,
+                                            );
+                                            _loadTransactions();
+                                            return;
+                                          }
+
+                                          switch (outcome) {
+                                            case TransactionEditOutcome.saved:
+                                              _showSuccessSnack(
+                                                'Η μεταβολή αποθηκεύτηκε',
+                                              );
+                                              _loadTransactions();
+                                            case TransactionEditOutcome
+                                                .alreadyDeleted:
+                                              _showInfoSnack(
+                                                MessagePolicy
+                                                    .transactionAlreadyDeleted,
+                                              );
+                                              _loadTransactions();
+                                            case TransactionEditOutcome
+                                                .notFound:
+                                              _showInfoSnack(
+                                                MessagePolicy.scheduledNotFound,
+                                              );
+                                              _loadTransactions();
+                                            case TransactionEditOutcome
+                                                .scheduledPending:
+                                              _showInfoSnack(
+                                                MessagePolicy
+                                                    .scheduledDeleteNotAllowed,
+                                              );
+                                              _loadTransactions();
+                                            case TransactionEditOutcome
+                                                .inconsistentPair:
+                                              _showErrorSnack(
+                                                MessagePolicy
+                                                    .transferInconsistentPair,
+                                              );
+                                              _loadTransactions();
+                                          }
+                                        } on FirebaseException catch (error) {
+                                          if (!mounted) return;
+                                          setState(() {
+                                            _transactions = backup;
+                                          });
+                                          if (error.code == 'permission-denied') {
                                             _showErrorSnack(
                                               MessagePolicy.writeDenied,
                                             );
-                                            break;
-                                          case WriteOutcome.failed:
-                                            setState(() {
-                                              _transactions = backup;
-                                            });
+                                          } else {
                                             _showErrorSnack(
-                                              MessagePolicy.actionError(
-                                                'αποθήκευσης',
-                                              ),
+                                              MessagePolicy.writeUnconfirmed,
                                             );
-                                            break;
+                                            _loadTransactions();
+                                          }
+                                        } catch (e) {
+                                          DebugConfig.print(
+                                            '❌ Error editing transaction: $e',
+                                          );
+                                          if (!mounted) return;
+                                          setState(() {
+                                            _transactions = backup;
+                                          });
+                                          _showErrorSnack(
+                                            MessagePolicy.writeUnconfirmed,
+                                          );
+                                          _loadTransactions();
                                         }
-                                      },
+                                        } finally {
+                                          if (mounted) {
+                                            setState(() => _isBusy = false);
+                                          }
+                                        }
+                                      }),
                               ),
                             ),
                             Semantics(
@@ -1138,10 +1317,15 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
                                   child: Icon(
                                     Icons.delete_outline,
                                     size: 16,
-                                    color: ColorsUI.getError(brightness),
+                                    color: _isBusy
+                                        ? ColorsUI.getTextSecondary(brightness)
+                                              .withValues(alpha: 0.38)
+                                        : ColorsUI.getError(brightness),
                                   ),
                                 ),
-                                onPressed: () => _deleteTransaction(tx),
+                                onPressed: _isBusy
+                                    ? null
+                                    : () => _deleteTransaction(tx),
                               ),
                             ),
                           ],

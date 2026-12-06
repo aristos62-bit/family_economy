@@ -874,6 +874,215 @@ async function main() {
       );
     });
 
+    // ── AUD-039: διαγραμμένο doc — μόνο un-delete / marker cleanup ──
+    await check('transaction deleted: un-delete χωρίς marker -> allow', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(
+        UID,
+        'transactions',
+        't1',
+        txPayload({ deleted: true }),
+      );
+      await assertSucceeds(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({ deleted: false }),
+      );
+    });
+
+    await check('transaction deleted+marker: un-delete + cleanup -> allow', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(
+        UID,
+        'transactions',
+        't1',
+        txPayload({
+          deleted: true,
+          annulled_by_account_deleted: 'acc1',
+        }),
+      );
+      await assertSucceeds(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({
+            deleted: false,
+            annulled_by_account_deleted:
+              firebase.firestore.FieldValue.delete(),
+            updated_at: firebase.firestore.FieldValue.serverTimestamp(),
+          }),
+      );
+    });
+
+    await check('transaction deleted+marker: cleanup μόνο marker -> allow', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(
+        UID,
+        'transactions',
+        't1',
+        txPayload({
+          deleted: true,
+          annulled_by_account_deleted: 'acc1',
+        }),
+      );
+      await assertSucceeds(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({
+            annulled_by_account_deleted:
+              firebase.firestore.FieldValue.delete(),
+          }),
+      );
+    });
+
+    await check('transaction deleted: δεύτερο soft delete -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(
+        UID,
+        'transactions',
+        't1',
+        txPayload({ deleted: true }),
+      );
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({
+            deleted: true,
+            updated_at: firebase.firestore.FieldValue.serverTimestamp(),
+          }),
+      );
+    });
+
+    await check('transaction deleted: un-delete με αλλαγή ποσού -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(
+        UID,
+        'transactions',
+        't1',
+        txPayload({ deleted: true }),
+      );
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({ deleted: false, amount: 5 }),
+      );
+    });
+
+    await check('transaction deleted: μόνο notes -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(
+        UID,
+        'transactions',
+        't1',
+        txPayload({ deleted: true }),
+      );
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({ notes: 'αλλαγή' }),
+      );
+    });
+
+    await check('transaction deleted+marker: cleanup με αλλαγή ποσού -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(
+        UID,
+        'transactions',
+        't1',
+        txPayload({
+          deleted: true,
+          annulled_by_account_deleted: 'acc1',
+        }),
+      );
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({
+            annulled_by_account_deleted:
+              firebase.firestore.FieldValue.delete(),
+            amount: 5,
+          }),
+      );
+    });
+
+    await check('transaction deleted χωρίς marker: cleanup marker -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(
+        UID,
+        'transactions',
+        't1',
+        txPayload({ deleted: true }),
+      );
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({
+            annulled_by_account_deleted:
+              firebase.firestore.FieldValue.delete(),
+          }),
+      );
+    });
+
+    await check('transaction deleted: un-delete + marker delete χωρίς να σβηστεί marker -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(
+        UID,
+        'transactions',
+        't1',
+        txPayload({
+          deleted: true,
+          annulled_by_account_deleted: 'acc1',
+        }),
+      );
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({ deleted: false }),
+      );
+    });
+
+    await check('transaction active: κανονική επεξεργασία -> allow', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(UID, 'transactions', 't1', txPayload());
+      await assertSucceeds(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({
+            amount: 5,
+            updated_at: firebase.firestore.FieldValue.serverTimestamp(),
+          }),
+      );
+    });
+
     await check('root update αφαίρεση last_sync_at -> deny', async () => {
       await seed(UID, {
         ...rootPayload(),

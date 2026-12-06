@@ -24,10 +24,10 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.3.29+36** |
-| Τελευταίο κεφάλαιο | **89** — Δεξαμενή Πετρελαίου: δέσμευση διαστάσεων πριν την αποθήκευση (AUD-038) |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **642/642** · rules emulator ✅ **119/119** · rules deployed ✅ `family-economy-d1b4d` · apk release ✅ (2.3.29) · Windows installer ✅ (2.3.24.31) · device test ✅ (POCO X3, 2.3.29+36) |
-| Επόμενη εκκρεμότητα | **AUD-039** (P1 — μέγιστη, διαγραφή/επεξεργασία με παλιά δεδομένα) ⏳ OPEN · αμέσως μετά **AUD-040/AUD-041/AUD-042** (P2) · **AUD-026** (SEC-026) ⏳ Low · σύνολο **21 ανοιχτά** (9 audit + **AUD-006-R4** + **AUD-039…AUD-049**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Έκδοση | **2.3.30+37** |
+| Τελευταίο κεφάλαιο | **91** — AUD-039: ατομικές διαγραφές/επεξεργασίες κινήσεων |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **684/684** · rules emulator ✅ **129/129** · rules deploy ⏳ (μετά την κυκλοφορία της 2.3.30) · apk release ⏳ · Windows installer ✅ (2.3.24.31) · device test ⏳ |
+| Επόμενη εκκρεμότητα | **AUD-042** (P2 — πρώτη μεταφορά offline, προς device debug) ⏳ OPEN · μετά **AUD-026** (SEC-026) ⏳ Low · σύνολο **16 ανοιχτά** (9 audit + **AUD-006-R4** + **AUD-042** + **AUD-045…AUD-049**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
@@ -122,14 +122,16 @@
 | 87 | 2026-12-05 | 76 | [AUD-023: φρέσκος έλεγχος υπολοίπου](oldsessions/87-aud023-fresh-balance-check.md) | `checkBalanceBeforeWrite` (serverAndCache, 5″)· income → ok χωρίς ανάγνωση· expense/transfer → source· edit → «νέο υπόλοιπο ≥ 0» σε ίδιο/νέο/peer λογαριασμό· cache/timeout → `unavailable` → επιτρέπεται· καθαροί `blocksNewDebit`/`blocksEdit` (cents)· αφαίρεση ελέγχων από cache `AccountsProvider`· καμία αλλαγή rules (L41)· **2.3.27+34**· analyze 0/0/0, **608/608**· AUD-023 ✅ FIXED |
 | 88 | 2026-12-05 | 77 | [AUD-034…037: ενιαία πολιτική ελληνικών αριθμών/ποσών](oldsessions/88-amount-policy.md) | Νέος `amount_parser.dart` (tri-state, policies, machine-first stored, όριο 1 δισ.)· `number_display.dart`· policy-driven `CustomCurrencyField`· save gates σε κίνηση/budget/accounts· abort restore/duplicate σε μη αναγνώσιμο ποσό· oil/converter/stats4· **2.3.28+35**· analyze 0/0/0, **636/636**· AUD-034…037 ✅ FIXED· νέο AUD-038 (P3) |
 | 89 | 2026-12-05 | 78 | [AUD-038: δέσμευση διαστάσεων δεξαμενής](oldsessions/89-aud038-oil-save-gate.md) | `DimensionsCardState.commitPendingValues()` πριν τη γραφή (κενό = 0)· inline σφάλμα σε κάθε μη έγκυρο πεδίο + κεντρικό μήνυμα + scroll· καμία εγγραφή/success σε μη έγκυρη διάσταση· conditional `_syncControllers` (διατηρεί έγκυρο μη δεσμευμένο κείμενο)· `KeyedSubtree` ανά τύπο· **2.3.29+36**· analyze 0/0/0, **642/642**· AUD-038 ✅ FIXED |
+| 90 | 2026-12-06 | 79 | [Batch διορθώσεων 05–06/12: AUD-050/052–057, AUD-040/041/043/044](oldsessions/90-amount-scheduled-batch.md) | Ποσά: αρχικά μηδενικά, χωρίς φίλτρο, εμφάνιση σφάλματος, ελληνική μορφή ποσών/ποσοστών, 4 δεκαδικά τιμής/λίτρο, μετατροπέας· scheduled/μεταφορές: tags, σβήσιμο σημειώσεων, offline edit χωρίς peer read, ακύρωση pending μόνο online + disabled edit· **2.3.29+36**· analyze 0/0/0, **650/650**· 11 AUD ✅ FIXED |
+| 91 | 2026-12-06 | 80 | [AUD-039: ατομικές διαγραφές/επεξεργασίες κινήσεων](oldsessions/91-aud039-transaction-writes.md) | `runTransaction` με φρέσκα reads self/peer + `transaction_write_policy`· typed outcomes· offline batch μόνο όταν επιλεγεί πριν την εκτέλεση· `awaitOnlineOutcome` + `_isBusy`· `deletedUpdateOk()` στα rules· `buildPlan`/preview φρέσκα peer docs· **2.3.30+37**· analyze 0/0/0, **684/684**, rules **129/129**· AUD-039 ✅ FIXED |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **89** (01–89) |
+| Κεφάλαια στον φάκελο | **90** (01–90) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **5508** |
+| Σύνολο γραμμών κεφαλαίων | **5585** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

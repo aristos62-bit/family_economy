@@ -82,6 +82,15 @@ void main() {
             peerAccountId: 'B',
           ),
         ],
+        peerLegsById: {
+          'l2': _leg(
+            uuid: 'l2',
+            accountId: 'B',
+            amount: 100,
+            groupId: 'g1',
+            peerUuid: 'l1',
+          ),
+        },
       );
 
       expect(plan.annulledPairs, hasLength(1));
@@ -110,6 +119,16 @@ void main() {
             scheduled: true,
           ),
         ],
+        peerLegsById: {
+          'p2': _leg(
+            uuid: 'p2',
+            accountId: 'B',
+            amount: 40,
+            groupId: 'g2',
+            peerUuid: 'p1',
+            scheduled: true,
+          ),
+        },
       );
 
       expect(plan.annulledPairs, hasLength(1));
@@ -239,6 +258,22 @@ void main() {
             peerAccountId: 'B',
           ),
         ],
+        peerLegsById: {
+          'l2': _leg(
+            uuid: 'l2',
+            accountId: 'B',
+            amount: 30,
+            groupId: 'g1',
+            peerUuid: 'l1',
+          ),
+          'l4': _leg(
+            uuid: 'l4',
+            accountId: 'B',
+            amount: 20,
+            groupId: 'g2',
+            peerUuid: 'l3',
+          ),
+        },
       );
 
       expect(plan.deltasByAccount['A'], closeTo(50, 1e-9));
@@ -246,9 +281,192 @@ void main() {
     });
   });
 
+  // AUD-039: το φρέσκο peer doc είναι η μόνη αλήθεια για σύγχρονα ζεύγη.
+  group('AccountDeleteGuard.buildPlan — φρέσκο peer (AUD-039)', () {
+    Map<String, dynamic> modernLeg() => _leg(
+      uuid: 'l1',
+      accountId: 'A',
+      amount: -100,
+      groupId: 'g1',
+      peerUuid: 'l2',
+      peerAccountId: 'B',
+    );
+
+    test('peer που δεν διαβάστηκε (απόν id) → unverified, μόνο κρύψιμο', () {
+      final plan = AccountDeleteGuard.buildPlan(
+        accountUuid: 'A',
+        activeLegs: [modernLeg()],
+      );
+
+      expect(plan.annulledPairs, isEmpty);
+      expect(plan.plainLegUuids, ['l1']);
+      expect(plan.unknownPairs, 1);
+      expect(plan.partialPairs, 0);
+      expect(plan.deltasByAccount, isEmpty);
+    });
+
+    test('peer που διαβάστηκε και λείπει (null) → μερικό', () {
+      final plan = AccountDeleteGuard.buildPlan(
+        accountUuid: 'A',
+        activeLegs: [modernLeg()],
+        peerLegsById: const {'l2': null},
+      );
+
+      expect(plan.annulledPairs, isEmpty);
+      expect(plan.plainLegUuids, ['l1']);
+      expect(plan.partialPairs, 1);
+      expect(plan.deltasByAccount, isEmpty);
+    });
+
+    test('διαγραμμένο peer → καμία εγγραφή στο peer', () {
+      final plan = AccountDeleteGuard.buildPlan(
+        accountUuid: 'A',
+        activeLegs: [modernLeg()],
+        peerLegsById: {
+          'l2': _leg(
+            uuid: 'l2',
+            accountId: 'B',
+            amount: 100,
+            groupId: 'g1',
+            peerUuid: 'l1',
+            deleted: true,
+          ),
+        },
+      );
+
+      expect(plan.annulledPairs, isEmpty);
+      expect(plan.plainLegUuids, ['l1']);
+      expect(plan.partialPairs, 1);
+      expect(plan.deltasByAccount, isEmpty);
+    });
+
+    test('peer με ίδιο πρόσημο → ασυνεπές, μόνο κρύψιμο', () {
+      final plan = AccountDeleteGuard.buildPlan(
+        accountUuid: 'A',
+        activeLegs: [modernLeg()],
+        peerLegsById: {
+          'l2': _leg(
+            uuid: 'l2',
+            accountId: 'B',
+            amount: -100,
+            groupId: 'g1',
+            peerUuid: 'l1',
+          ),
+        },
+      );
+
+      expect(plan.annulledPairs, isEmpty);
+      expect(plan.partialPairs, 1);
+    });
+
+    test('peer με λάθος pointer → ασυνεπές', () {
+      final plan = AccountDeleteGuard.buildPlan(
+        accountUuid: 'A',
+        activeLegs: [modernLeg()],
+        peerLegsById: {
+          'l2': _leg(
+            uuid: 'l2',
+            accountId: 'B',
+            amount: 100,
+            groupId: 'g1',
+            peerUuid: 'other',
+          ),
+        },
+      );
+
+      expect(plan.annulledPairs, isEmpty);
+      expect(plan.partialPairs, 1);
+    });
+
+    test('peer με άλλη ομάδα → ασυνεπές', () {
+      final plan = AccountDeleteGuard.buildPlan(
+        accountUuid: 'A',
+        activeLegs: [modernLeg()],
+        peerLegsById: {
+          'l2': _leg(
+            uuid: 'l2',
+            accountId: 'B',
+            amount: 100,
+            groupId: 'g2',
+            peerUuid: 'l1',
+          ),
+        },
+      );
+
+      expect(plan.annulledPairs, isEmpty);
+      expect(plan.partialPairs, 1);
+    });
+
+    test('peer που δείχνει στον εαυτό του → unverified', () {
+      final plan = AccountDeleteGuard.buildPlan(
+        accountUuid: 'A',
+        activeLegs: [
+          _leg(
+            uuid: 'l1',
+            accountId: 'A',
+            amount: -100,
+            groupId: 'g1',
+            peerUuid: 'l1',
+            peerAccountId: 'A',
+          ),
+        ],
+      );
+
+      expect(plan.annulledPairs, isEmpty);
+      expect(plan.unknownPairs, 1);
+    });
+
+    test('ίδιο peer σε δύο ζεύγη → το δεύτερο μερικό', () {
+      final peer = _leg(
+        uuid: 'l2',
+        accountId: 'B',
+        amount: 100,
+        groupId: 'g1',
+        peerUuid: 'l1',
+      );
+
+      final plan = AccountDeleteGuard.buildPlan(
+        accountUuid: 'A',
+        activeLegs: [
+          modernLeg(),
+          _leg(
+            uuid: 'l3',
+            accountId: 'A',
+            amount: -100,
+            groupId: 'g3',
+            peerUuid: 'l2',
+            peerAccountId: 'B',
+          ),
+        ],
+        peerLegsById: {'l2': peer},
+      );
+
+      expect(plan.annulledPairs, hasLength(1));
+      expect(plan.annulledPairs.single.legUuid, 'l1');
+      expect(plan.partialPairs, 1);
+    });
+
+    test('modern pointer δεν πέφτει στο legacy group query', () {
+      final plan = AccountDeleteGuard.buildPlan(
+        accountUuid: 'A',
+        activeLegs: [modernLeg()],
+        peerLegsByGroup: {
+          'g1': [
+            modernLeg(),
+            _leg(uuid: 'l2', accountId: 'B', amount: 100, groupId: 'g1'),
+          ],
+        },
+      );
+
+      expect(plan.annulledPairs, isEmpty);
+      expect(plan.unknownPairs, 1);
+    });
+  });
+
   group('AccountDeletePlan — chunks', () {
     test('κανένα ζεύγος δεν σπάει σε δύο chunks', () {
       final legs = <Map<String, dynamic>>[];
+      final peers = <String, Map<String, dynamic>>{};
       for (var i = 0; i < 10; i++) {
         legs.add(
           _leg(
@@ -260,10 +478,20 @@ void main() {
             peerAccountId: 'B$i',
           ),
         );
+        peers['p$i'] = _leg(
+          uuid: 'p$i',
+          accountId: 'B$i',
+          amount: 10,
+          groupId: 'g$i',
+          peerUuid: 'l$i',
+        );
       }
 
-      final plan =
-          AccountDeleteGuard.buildPlan(accountUuid: 'A', activeLegs: legs);
+      final plan = AccountDeleteGuard.buildPlan(
+        accountUuid: 'A',
+        activeLegs: legs,
+        peerLegsById: peers,
+      );
       final chunks = plan.buildPairChunks(maxWrites: 5);
 
       expect(chunks, hasLength(10));
@@ -275,6 +503,7 @@ void main() {
 
     test('deltas υπολογίζονται ανά chunk (σωστό retry)', () {
       final legs = <Map<String, dynamic>>[];
+      final peers = <String, Map<String, dynamic>>{};
       for (var i = 0; i < 3; i++) {
         legs.add(
           _leg(
@@ -286,10 +515,20 @@ void main() {
             peerAccountId: 'B',
           ),
         );
+        peers['p$i'] = _leg(
+          uuid: 'p$i',
+          accountId: 'B',
+          amount: 10,
+          groupId: 'g$i',
+          peerUuid: 'l$i',
+        );
       }
 
-      final plan =
-          AccountDeleteGuard.buildPlan(accountUuid: 'A', activeLegs: legs);
+      final plan = AccountDeleteGuard.buildPlan(
+        accountUuid: 'A',
+        activeLegs: legs,
+        peerLegsById: peers,
+      );
       final chunks = plan.buildPairChunks(maxWrites: 6);
 
       expect(chunks, hasLength(2));
@@ -330,6 +569,15 @@ void main() {
             peerAccountId: 'B',
           ),
         ],
+        peerLegsById: {
+          'l2': _leg(
+            uuid: 'l2',
+            accountId: 'B',
+            amount: 10,
+            groupId: 'g1',
+            peerUuid: 'l1',
+          ),
+        },
       );
 
       expect(plan.fitsSingleBatch, isTrue);
@@ -519,8 +767,19 @@ void main() {
         peerAccountId: 'B',
       );
 
-      final plan =
-          AccountDeleteGuard.buildPlan(accountUuid: 'A', activeLegs: [leg]);
+      final plan = AccountDeleteGuard.buildPlan(
+        accountUuid: 'A',
+        activeLegs: [leg],
+        peerLegsById: {
+          'b1': _leg(
+            uuid: 'b1',
+            accountId: 'B',
+            amount: 100,
+            groupId: 'g7',
+            peerUuid: 'a1',
+          ),
+        },
+      );
 
       final units = AccountDeleteGuard.buildRestoreUnits(
         accountUuid: 'A',

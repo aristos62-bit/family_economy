@@ -24,9 +24,28 @@ import 'package:family_economy/core/utils/account_balance.dart';
 import 'package:family_economy/core/utils/account_budget_usage.dart';
 import 'package:family_economy/core/utils/account_delete_guard.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/transaction_write_policy.dart';
 
 /// Αποτέλεσμα ελέγχου επάρκειας υπολοίπου (AUD-023).
 enum BalanceCheckResult { ok, insufficient, unavailable }
+
+/// Έκβαση online διαγραφής κίνησης (AUD-039).
+enum TransactionDeleteOutcome {
+  deleted,
+  alreadyDeleted,
+  notFound,
+  scheduledPending,
+  inconsistentPair,
+}
+
+/// Έκβαση online επεξεργασίας κίνησης (AUD-039).
+enum TransactionEditOutcome {
+  saved,
+  alreadyDeleted,
+  notFound,
+  scheduledPending,
+  inconsistentPair,
+}
 
 class TransactionsActionsService {
   final FirebaseFirestore _db;
@@ -183,22 +202,13 @@ class TransactionsActionsService {
   /// DELETE: Soft delete + reverse balances (income/expense/transfer)
   /// ------------------------------------------------------------
   ///
-  /// tx map πρέπει να περιέχει:
-  /// - uuid
-  /// - transaction_type
-  /// - amount
-  /// - account_id
-  /// - transfer_group_id (αν transfer)
-  Future<void> delete({
+  /// Online-only: η απόφαση λαμβάνεται με φρέσκια ανάγνωση μέσα σε
+  /// `runTransaction` (AUD-039). Η offline διαδρομή είναι ξεχωριστή.
+  Future<TransactionDeleteOutcome> delete({
     required String userId,
     required Map<String, dynamic> tx,
-    bool skipBalanceUpdate = false,
-  }) async {
-    await deleteTransaction(
-      userId: userId,
-      tx: tx,
-      skipBalanceUpdate: skipBalanceUpdate,
-    );
+  }) {
+    return deleteTransaction(userId: userId, tx: tx);
   }
 
   /// ------------------------------------------------------------
@@ -210,7 +220,9 @@ class TransactionsActionsService {
   /// - newDate
   /// - για non-transfer: μπορεί να αλλάξει category/subcategory/account
   /// - για transfer: στο sheet τα έχεις disabled (σωστό)
-  Future<void> edit({
+  ///
+  /// Online-only: φρέσκια ανάγνωση μέσα σε `runTransaction` (AUD-039).
+  Future<TransactionEditOutcome> edit({
     required String userId,
     required Map<String, dynamic> tx,
     required double newAmountAbs,
@@ -221,8 +233,8 @@ class TransactionsActionsService {
 
     // ✅ ΝΕΟ
     String? newNotes,
-  }) async {
-    await saveTransactionEdit(
+  }) {
+    return saveTransactionEdit(
       userId: userId,
       tx: tx,
       newAmountAbs: newAmountAbs,
@@ -404,13 +416,169 @@ class TransactionsActionsService {
   }
 
   // ============================================================
-  // EXISTING LOGIC (kept) - DELETE
+  // DELETE — ONLINE (AUD-039)
   // ============================================================
 
-  Future<void> deleteTransaction({
+  /// Online διαγραφή: φρέσκια ανάγνωση self + peer μέσα σε transaction.
+  ///
+  /// Επιστρέφει typed έκβαση· η offline διαδρομή είναι η
+  /// [deleteTransactionOffline] και επιλέγεται **πριν** την κλήση.
+  Future<TransactionDeleteOutcome> deleteTransaction({
     required String userId,
     required Map<String, dynamic> tx,
-    bool skipBalanceUpdate = false,
+  }) async {
+    final txUuid = (tx['uuid'] as String?)?.trim() ?? '';
+    if (txUuid.isEmpty) return TransactionDeleteOutcome.notFound;
+
+    final hint = await _readLegacyPeerHint(
+      userId: userId,
+      selfId: txUuid,
+      tx: tx,
+    );
+
+    final txCol = _db
+        .collection('users')
+        .doc(userId)
+        .collection('transactions');
+    final txRef = txCol.doc(txUuid);
+
+    return _db.runTransaction<TransactionDeleteOutcome>((transaction) async {
+      final selfSnap = await transaction.get(txRef);
+      final self = selfSnap.data();
+      if (!selfSnap.exists || self == null) {
+        return TransactionDeleteOutcome.notFound;
+      }
+
+      final isDeleted = self['deleted'] == true;
+      final isScheduled = self['is_scheduled'] == true;
+      final isExecuted = self['is_executed'] == true;
+      final isTransfer = self['transaction_type'] == 'transfer';
+      final selfAmount = (self['amount'] as num?)?.toDouble() ?? 0.0;
+      final selfAccountId = (self['account_id'] as String?)?.trim() ?? '';
+
+      // Πρώιμα τερματικές αποφάσεις: καμία ανάγνωση peer, καμία εγγραφή.
+      final early = _mapDeleteDecision(
+        TransactionWritePolicy.deleteDecision(
+          exists: true,
+          isDeleted: isDeleted,
+          isScheduled: isScheduled,
+          isExecuted: isExecuted,
+          hasPeerPointer: false,
+          peerState: isTransfer
+              ? TransactionPeerState.none
+              : TransactionPeerState.notApplicable,
+        ),
+      );
+      if (early != null) return early;
+
+      if (!isTransfer) {
+        transaction.update(txRef, _softDeleteFields());
+        _applyBalanceDeltas(transaction, userId, <String, double>{
+          if (selfAccountId.isNotEmpty && selfAmount != 0)
+            selfAccountId: -selfAmount,
+        });
+        return TransactionDeleteOutcome.deleted;
+      }
+
+      final freshPointer =
+          (self['transfer_peer_uuid'] as String?)?.trim() ?? '';
+      final freshGroup =
+          (self['transfer_group_id'] as String?)?.trim() ?? '';
+
+      final resolved = await _resolvePeerState(
+        transaction: transaction,
+        txCol: txCol,
+        self: self,
+        selfId: txUuid,
+        freshPointer: freshPointer,
+        freshGroup: freshGroup,
+        hint: hint,
+      );
+
+      final decision = TransactionWritePolicy.deleteDecision(
+        exists: true,
+        isDeleted: isDeleted,
+        isScheduled: isScheduled,
+        isExecuted: isExecuted,
+        hasPeerPointer: freshPointer.isNotEmpty,
+        peerState: resolved.state,
+      );
+
+      switch (decision) {
+        case TransactionDeleteDecision.deletePair:
+          final peer = resolved.peer!;
+          final peerAmount = (peer['amount'] as num?)?.toDouble() ?? 0.0;
+          final peerAccountId = (peer['account_id'] as String?)?.trim() ?? '';
+
+          transaction.update(txRef, _softDeleteFields());
+          transaction.update(resolved.peerRef!, _softDeleteFields());
+          _applyBalanceDeltas(transaction, userId, <String, double>{
+            selfAccountId: -selfAmount,
+            peerAccountId: -peerAmount,
+          });
+          break;
+        case TransactionDeleteDecision.deleteSelfAndTombstonePeer:
+          transaction.update(txRef, _softDeleteFields());
+          final peerRef = resolved.peerRef;
+          if (peerRef != null) {
+            transaction.set(
+              peerRef,
+              <String, dynamic>{
+                'deleted': true,
+                'updated_at': FieldValue.serverTimestamp(),
+              },
+              SetOptions(merge: true),
+            );
+          }
+          _applyBalanceDeltas(transaction, userId, <String, double>{
+            if (selfAccountId.isNotEmpty && selfAmount != 0)
+              selfAccountId: -selfAmount,
+          });
+          break;
+        case TransactionDeleteDecision.deleteSelfOnly:
+          transaction.update(txRef, _softDeleteFields());
+          _applyBalanceDeltas(transaction, userId, <String, double>{
+            if (selfAccountId.isNotEmpty && selfAmount != 0)
+              selfAccountId: -selfAmount,
+          });
+          break;
+        case TransactionDeleteDecision.alreadyDeleted:
+        case TransactionDeleteDecision.notFound:
+        case TransactionDeleteDecision.scheduledPending:
+        case TransactionDeleteDecision.inconsistentPair:
+          return _mapDeleteDecision(decision)!;
+      }
+
+      return TransactionDeleteOutcome.deleted;
+    });
+  }
+
+  TransactionDeleteOutcome? _mapDeleteDecision(
+    TransactionDeleteDecision decision,
+  ) {
+    switch (decision) {
+      case TransactionDeleteDecision.deleteSelfOnly:
+      case TransactionDeleteDecision.deletePair:
+      case TransactionDeleteDecision.deleteSelfAndTombstonePeer:
+        return null; // εκτελέσιμη απόφαση
+      case TransactionDeleteDecision.alreadyDeleted:
+        return TransactionDeleteOutcome.alreadyDeleted;
+      case TransactionDeleteDecision.notFound:
+        return TransactionDeleteOutcome.notFound;
+      case TransactionDeleteDecision.scheduledPending:
+        return TransactionDeleteOutcome.scheduledPending;
+      case TransactionDeleteDecision.inconsistentPair:
+        return TransactionDeleteOutcome.inconsistentPair;
+    }
+  }
+
+  // ============================================================
+  // OFFLINE DELETE (σημερινό batch, χωρίς φρέσκα reads)
+  // ============================================================
+
+  Future<void> deleteTransactionOffline({
+    required String userId,
+    required Map<String, dynamic> tx,
   }) async {
     final txUuid = tx['uuid'] as String;
     final isTransfer = tx['transaction_type'] == 'transfer';
@@ -453,18 +621,16 @@ class TransactionsActionsService {
 
         // ✅ reverse balances με βάση το amount του τρέχοντος leg
         // delta για αυτόν τον λογαριασμό = -thisAmount
-        if (!skipBalanceUpdate) {
-          batch.update(_accountRef(userId, thisAccountId!), {
-            'current_balance': FieldValue.increment(-thisAmount),
-            'updated_at': FieldValue.serverTimestamp(),
-          });
+        batch.update(_accountRef(userId, thisAccountId!), {
+          'current_balance': FieldValue.increment(-thisAmount),
+          'updated_at': FieldValue.serverTimestamp(),
+        });
 
-          final peerAmount = -thisAmount;
-          batch.update(_accountRef(userId, peerAccountId!), {
-            'current_balance': FieldValue.increment(-peerAmount),
-            'updated_at': FieldValue.serverTimestamp(),
-          });
-        }
+        final peerAmount = -thisAmount;
+        batch.update(_accountRef(userId, peerAccountId!), {
+          'current_balance': FieldValue.increment(-peerAmount),
+          'updated_at': FieldValue.serverTimestamp(),
+        });
 
         await batch.commit();
         return;
@@ -481,7 +647,7 @@ class TransactionsActionsService {
           'updated_at': FieldValue.serverTimestamp(),
         });
 
-        if (accountId != null && accountId.isNotEmpty && !skipBalanceUpdate) {
+        if (accountId != null && accountId.isNotEmpty) {
           batch.update(_accountRef(userId, accountId), {
             'current_balance': FieldValue.increment(-amount),
             'updated_at': FieldValue.serverTimestamp(),
@@ -523,20 +689,18 @@ class TransactionsActionsService {
 
           // Reverse balances:
           // delta = -amount (αντιστρέφει την κίνηση)
-          if (!skipBalanceUpdate) {
-            if ((thisAccountId ?? '').trim().isNotEmpty) {
-              batch.update(_accountRef(userId, thisAccountId!), {
-                'current_balance': FieldValue.increment(-thisAmount),
-                'updated_at': FieldValue.serverTimestamp(),
-              });
-            }
+          if ((thisAccountId ?? '').trim().isNotEmpty) {
+            batch.update(_accountRef(userId, thisAccountId!), {
+              'current_balance': FieldValue.increment(-thisAmount),
+              'updated_at': FieldValue.serverTimestamp(),
+            });
+          }
 
-            if ((peerAccountIdFromDoc ?? '').trim().isNotEmpty) {
-              batch.update(_accountRef(userId, peerAccountIdFromDoc!), {
-                'current_balance': FieldValue.increment(-peerAmount),
-                'updated_at': FieldValue.serverTimestamp(),
-              });
-            }
+          if ((peerAccountIdFromDoc ?? '').trim().isNotEmpty) {
+            batch.update(_accountRef(userId, peerAccountIdFromDoc!), {
+              'current_balance': FieldValue.increment(-peerAmount),
+              'updated_at': FieldValue.serverTimestamp(),
+            });
           }
 
           await batch.commit();
@@ -571,7 +735,7 @@ class TransactionsActionsService {
           'updated_at': FieldValue.serverTimestamp(),
         });
 
-        if (accountId != null && accountId.isNotEmpty && !skipBalanceUpdate) {
+        if (accountId != null && accountId.isNotEmpty) {
           deltas[accountId] = (deltas[accountId] ?? 0.0) + (-amount);
         }
       }
@@ -599,7 +763,7 @@ class TransactionsActionsService {
       'updated_at': FieldValue.serverTimestamp(),
     });
 
-    if (accountId != null && accountId.isNotEmpty && !skipBalanceUpdate) {
+    if (accountId != null && accountId.isNotEmpty) {
       batch.update(_accountRef(userId, accountId), {
         'current_balance': FieldValue.increment(-amount),
         'updated_at': FieldValue.serverTimestamp(),
@@ -610,10 +774,219 @@ class TransactionsActionsService {
   }
 
   // ============================================================
-  // EXISTING LOGIC (kept) - EDIT
+  // EDIT — ONLINE (AUD-039)
   // ============================================================
 
-  Future<void> saveTransactionEdit({
+  /// Online επεξεργασία: φρέσκια ανάγνωση self + peer μέσα σε transaction.
+  ///
+  /// Επιστρέφει typed έκβαση· η offline διαδρομή είναι η
+  /// [saveTransactionEditOffline] και επιλέγεται **πριν** την κλήση.
+  Future<TransactionEditOutcome> saveTransactionEdit({
+    required String userId,
+    required Map<String, dynamic> tx,
+    required double newAmountAbs, // πάντα θετικό
+    required DateTime newDate,
+    required String? newCategoryId,
+    required String? newSubcategoryId,
+    required String? newAccountId,
+
+    // ✅ ΝΕΟ
+    String? newNotes,
+  }) async {
+    final txUuid = (tx['uuid'] as String?)?.trim() ?? '';
+    if (txUuid.isEmpty) return TransactionEditOutcome.notFound;
+
+    final hint = await _readLegacyPeerHint(
+      userId: userId,
+      selfId: txUuid,
+      tx: tx,
+    );
+
+    final txCol = _db
+        .collection('users')
+        .doc(userId)
+        .collection('transactions');
+    final txRef = txCol.doc(txUuid);
+
+    return _db.runTransaction<TransactionEditOutcome>((transaction) async {
+      final selfSnap = await transaction.get(txRef);
+      final self = selfSnap.data();
+      if (!selfSnap.exists || self == null) {
+        return TransactionEditOutcome.notFound;
+      }
+
+      final isDeleted = self['deleted'] == true;
+      final isScheduled = self['is_scheduled'] == true;
+      final isExecuted = self['is_executed'] == true;
+      final isTransfer = self['transaction_type'] == 'transfer';
+      final oldAmount = (self['amount'] as num?)?.toDouble() ?? 0.0;
+      final oldAccountId = (self['account_id'] as String?)?.trim() ?? '';
+      final absAmount = newAmountAbs.abs();
+
+      // Πρώιμα τερματικές αποφάσεις: καμία ανάγνωση peer, καμία εγγραφή.
+      final early = _mapEditDecision(
+        TransactionWritePolicy.editDecision(
+          exists: true,
+          isDeleted: isDeleted,
+          isScheduled: isScheduled,
+          isExecuted: isExecuted,
+          peerState: isTransfer
+              ? TransactionPeerState.none
+              : TransactionPeerState.notApplicable,
+        ),
+      );
+      if (early != null) return early;
+
+      if (!isTransfer) {
+        final signedAmount = oldAmount >= 0 ? absAmount : -absAmount;
+        final targetAccountId = (newAccountId ?? '').trim();
+
+        final updateData = <String, dynamic>{
+          'amount': signedAmount,
+          'date': Timestamp.fromDate(newDate),
+          'category_id': newCategoryId,
+          'subcategory_id': newSubcategoryId,
+          'account_id': newAccountId,
+          'updated_at': FieldValue.serverTimestamp(),
+        };
+        if (newNotes != null) {
+          updateData['notes'] = newNotes.trim();
+        }
+        transaction.update(txRef, updateData);
+
+        final isMove = oldAccountId.isNotEmpty &&
+            targetAccountId.isNotEmpty &&
+            oldAccountId != targetAccountId;
+
+        if (isMove) {
+          _applyBalanceDeltas(transaction, userId, <String, double>{
+            oldAccountId: -oldAmount,
+            targetAccountId: signedAmount,
+          });
+        } else if (oldAccountId.isNotEmpty) {
+          final delta = signedAmount - oldAmount;
+          if (delta != 0) {
+            _applyBalanceDeltas(
+              transaction,
+              userId,
+              <String, double>{oldAccountId: delta},
+            );
+          }
+        }
+        return TransactionEditOutcome.saved;
+      }
+
+      final freshPointer =
+          (self['transfer_peer_uuid'] as String?)?.trim() ?? '';
+      final freshGroup =
+          (self['transfer_group_id'] as String?)?.trim() ?? '';
+
+      final resolved = await _resolvePeerState(
+        transaction: transaction,
+        txCol: txCol,
+        self: self,
+        selfId: txUuid,
+        freshPointer: freshPointer,
+        freshGroup: freshGroup,
+        hint: hint,
+      );
+
+      final decision = TransactionWritePolicy.editDecision(
+        exists: true,
+        isDeleted: isDeleted,
+        isScheduled: isScheduled,
+        isExecuted: isExecuted,
+        peerState: resolved.state,
+      );
+
+      switch (decision) {
+        case TransactionEditDecision.editPair:
+          final peer = resolved.peer!;
+          final peerAmount = (peer['amount'] as num?)?.toDouble() ?? 0.0;
+          final peerAccountId = (peer['account_id'] as String?)?.trim() ?? '';
+
+          final newThisAmount = oldAmount >= 0 ? absAmount : -absAmount;
+          final newPeerAmount = peerAmount >= 0 ? absAmount : -absAmount;
+
+          final thisUpdate = <String, dynamic>{
+            'amount': newThisAmount,
+            'date': Timestamp.fromDate(newDate),
+            'updated_at': FieldValue.serverTimestamp(),
+          };
+          final peerUpdate = <String, dynamic>{
+            'amount': newPeerAmount,
+            'date': Timestamp.fromDate(newDate),
+            'updated_at': FieldValue.serverTimestamp(),
+          };
+          if (newNotes != null) {
+            final trimmed = newNotes.trim();
+            thisUpdate['notes'] = trimmed;
+            peerUpdate['notes'] = trimmed;
+          }
+
+          transaction.update(txRef, thisUpdate);
+          transaction.update(resolved.peerRef!, peerUpdate);
+
+          _applyBalanceDeltas(transaction, userId, <String, double>{
+            oldAccountId: newThisAmount - oldAmount,
+            peerAccountId: newPeerAmount - peerAmount,
+          });
+          return TransactionEditOutcome.saved;
+        case TransactionEditDecision.editSelfOnly:
+          final signedAmount = oldAmount >= 0 ? absAmount : -absAmount;
+          final updateData = <String, dynamic>{
+            'amount': signedAmount,
+            'date': Timestamp.fromDate(newDate),
+            'updated_at': FieldValue.serverTimestamp(),
+          };
+          if (newNotes != null) {
+            updateData['notes'] = newNotes.trim();
+          }
+          transaction.update(txRef, updateData);
+
+          if (oldAccountId.isNotEmpty) {
+            final delta = signedAmount - oldAmount;
+            if (delta != 0) {
+              _applyBalanceDeltas(
+                transaction,
+                userId,
+                <String, double>{oldAccountId: delta},
+              );
+            }
+          }
+          return TransactionEditOutcome.saved;
+        case TransactionEditDecision.alreadyDeleted:
+        case TransactionEditDecision.notFound:
+        case TransactionEditDecision.scheduledPending:
+        case TransactionEditDecision.inconsistentPair:
+          return _mapEditDecision(decision)!;
+      }
+    });
+  }
+
+  TransactionEditOutcome? _mapEditDecision(
+    TransactionEditDecision decision,
+  ) {
+    switch (decision) {
+      case TransactionEditDecision.editSelfOnly:
+      case TransactionEditDecision.editPair:
+        return null; // εκτελέσιμη απόφαση
+      case TransactionEditDecision.alreadyDeleted:
+        return TransactionEditOutcome.alreadyDeleted;
+      case TransactionEditDecision.notFound:
+        return TransactionEditOutcome.notFound;
+      case TransactionEditDecision.scheduledPending:
+        return TransactionEditOutcome.scheduledPending;
+      case TransactionEditDecision.inconsistentPair:
+        return TransactionEditOutcome.inconsistentPair;
+    }
+  }
+
+  // ============================================================
+  // OFFLINE EDIT (σημερινό batch, χωρίς φρέσκα reads)
+  // ============================================================
+
+  Future<void> saveTransactionEditOffline({
     required String userId,
     required Map<String, dynamic> tx,
     required double newAmountAbs, // πάντα θετικό
@@ -963,15 +1336,31 @@ class TransactionsActionsService {
         .map((doc) => <String, dynamic>{'uuid': doc.id, ...doc.data()})
         .toList();
 
-    // Σκέλη χωρίς peer πεδία (scheduled/legacy) → 1 query ανά ομάδα.
+    // AUD-039: σύγχρονα ζεύγη → φρέσκια ανάγνωση κάθε peer doc.
+    // Αποτυχία ανάγνωσης ματαιώνει το preview (δεν υποθέτουμε «missing»).
+    final peerIdsToRead = <String>{};
+    for (final leg in activeLegs) {
+      if (leg['transaction_type'] != 'transfer') continue;
+      final peerId = (leg['transfer_peer_uuid'] as String?)?.trim() ?? '';
+      if (peerId.isNotEmpty) peerIdsToRead.add(peerId);
+    }
+
+    final peerLegsById = <String, Map<String, dynamic>?>{};
+    for (final peerId in peerIdsToRead) {
+      final peerSnap = await txCol.doc(peerId).get();
+      final peerData = peerSnap.data();
+      peerLegsById[peerId] =
+          peerSnap.exists && peerData != null
+              ? <String, dynamic>{'uuid': peerSnap.id, ...peerData}
+              : null;
+    }
+
+    // Σκέλη χωρίς peer pointer (scheduled/legacy) → 1 query ανά ομάδα.
     final groupsToRead = <String>{};
     for (final leg in activeLegs) {
       if (leg['transaction_type'] != 'transfer') continue;
       final hasPeer =
-          ((leg['transfer_peer_uuid'] as String?) ?? '').trim().isNotEmpty &&
-              ((leg['transfer_peer_account_id'] as String?) ?? '')
-                  .trim()
-                  .isNotEmpty;
+          ((leg['transfer_peer_uuid'] as String?) ?? '').trim().isNotEmpty;
       if (hasPeer) continue;
       final groupId = (leg['transfer_group_id'] as String?)?.trim() ?? '';
       if (groupId.isNotEmpty) groupsToRead.add(groupId);
@@ -1023,6 +1412,7 @@ class TransactionsActionsService {
       accountUuid: accountUuid,
       activeLegs: activeLegs,
       peerLegsByGroup: peerLegsByGroup,
+      peerLegsById: peerLegsById,
       budgetsCount: budgetUsage.total,
       inactiveBudgetsCount: budgetUsage.inactive,
       budgetsUnknown: budgetsUnknown,
@@ -1176,6 +1566,191 @@ class TransactionsActionsService {
 
   DocumentReference<Map<String, dynamic>> _accountRef(String userId, String accountId) {
     return _db.collection('users').doc(userId).collection('accounts').doc(accountId);
+  }
+
+  /// AUD-039: προ-ανάγνωση legacy peer από το `transfer_group_id`.
+  /// Για σύγχρονα ζεύγη (pointer) δεν γίνεται query — το peer διαβάζεται
+  /// φρέσκο μέσα στο transaction.
+  Future<_TransferPeerHint> _readLegacyPeerHint({
+    required String userId,
+    required String selfId,
+    required Map<String, dynamic> tx,
+  }) async {
+    if (tx['transaction_type'] != 'transfer') {
+      return const _TransferPeerHint.none();
+    }
+
+    final pointer = (tx['transfer_peer_uuid'] as String?)?.trim() ?? '';
+    if (pointer.isNotEmpty) return const _TransferPeerHint.none();
+
+    final groupId = (tx['transfer_group_id'] as String?)?.trim() ?? '';
+    if (groupId.isEmpty) return const _TransferPeerHint.none();
+
+    final snap = await _getQueryWithCacheFallback(
+      _db
+          .collection('users')
+          .doc(userId)
+          .collection('transactions')
+          .where('transfer_group_id', isEqualTo: groupId)
+          .where('deleted', isEqualTo: false),
+    );
+
+    String? peerId;
+    if (snap.docs.length == 2) {
+      for (final doc in snap.docs) {
+        if (doc.id == selfId) continue;
+        peerId = doc.id;
+        break;
+      }
+    }
+
+    return _TransferPeerHint(
+      groupId: groupId,
+      peerId: peerId,
+      hasGroup: true,
+    );
+  }
+
+  /// AUD-039: κατάσταση peer μέσα στο transaction (φρέσκια ανάγνωση).
+  Future<_ResolvedPeer> _resolvePeerState({
+    required Transaction transaction,
+    required CollectionReference<Map<String, dynamic>> txCol,
+    required Map<String, dynamic> self,
+    required String selfId,
+    required String freshPointer,
+    required String freshGroup,
+    required _TransferPeerHint hint,
+  }) async {
+    String? peerId;
+    var fromPointer = false;
+
+    if (freshPointer.isNotEmpty) {
+      peerId = freshPointer;
+      fromPointer = true;
+    } else if (hint.hasGroup) {
+      if (freshGroup != hint.groupId) {
+        return const _ResolvedPeer(
+          state: TransactionPeerState.inconsistent,
+        );
+      }
+      peerId = hint.peerId;
+    }
+
+    if (peerId != null && peerId == selfId) {
+      return const _ResolvedPeer(state: TransactionPeerState.inconsistent);
+    }
+
+    if (peerId == null || peerId.isEmpty) {
+      if (!fromPointer && freshGroup.isEmpty) {
+        // Ορφανό: ούτε pointer ούτε group.
+        return const _ResolvedPeer(state: TransactionPeerState.none);
+      }
+      // Legacy group χωρίς επαληθεύσιμο ζεύγος.
+      return const _ResolvedPeer(state: TransactionPeerState.missing);
+    }
+
+    final peerRef = txCol.doc(peerId);
+    final peerSnap = await transaction.get(peerRef);
+    final peer = peerSnap.data();
+
+    if (!peerSnap.exists || peer == null) {
+      return _ResolvedPeer(
+        state: TransactionPeerState.missing,
+        peerRef: peerRef,
+      );
+    }
+    if (peer['deleted'] == true) {
+      return _ResolvedPeer(
+        state: TransactionPeerState.deleted,
+        peer: peer,
+        peerRef: peerRef,
+      );
+    }
+    if (!_isConsistentTransferPair(
+      self: self,
+      selfId: selfId,
+      peer: peer,
+      requiredGroupId: fromPointer ? null : hint.groupId,
+    )) {
+      return _ResolvedPeer(
+        state: TransactionPeerState.inconsistent,
+        peer: peer,
+        peerRef: peerRef,
+      );
+    }
+
+    return _ResolvedPeer(
+      state: TransactionPeerState.active,
+      peer: peer,
+      peerRef: peerRef,
+    );
+  }
+
+  /// Το φρέσκο peer πρέπει να είναι ενεργό και συνεπές με το self.
+  bool _isConsistentTransferPair({
+    required Map<String, dynamic> self,
+    required String selfId,
+    required Map<String, dynamic> peer,
+    required String? requiredGroupId,
+  }) {
+    if (self['transaction_type'] != 'transfer') return false;
+    if (peer['transaction_type'] != 'transfer') return false;
+
+    final selfGroup = (self['transfer_group_id'] as String?)?.trim() ?? '';
+    final peerGroup = (peer['transfer_group_id'] as String?)?.trim() ?? '';
+    final requiredGroup = (requiredGroupId ?? '').trim();
+    if (requiredGroup.isNotEmpty &&
+        (selfGroup != requiredGroup || peerGroup != requiredGroup)) {
+      return false;
+    }
+    if (selfGroup.isNotEmpty &&
+        peerGroup.isNotEmpty &&
+        selfGroup != peerGroup) {
+      return false;
+    }
+
+    final selfAccount = (self['account_id'] as String?)?.trim() ?? '';
+    final peerAccount = (peer['account_id'] as String?)?.trim() ?? '';
+    if (selfAccount.isEmpty ||
+        peerAccount.isEmpty ||
+        selfAccount == peerAccount) {
+      return false;
+    }
+
+    final selfAmount = (self['amount'] as num?)?.toDouble() ?? 0.0;
+    final peerAmount = (peer['amount'] as num?)?.toDouble() ?? 0.0;
+    if (selfAmount.abs() < AccountDeleteGuard.epsilon) return false;
+    if (peerAmount.abs() < AccountDeleteGuard.epsilon) return false;
+    if ((selfAmount > 0) == (peerAmount > 0)) return false;
+    if ((selfAmount.abs() - peerAmount.abs()).abs() >=
+        AccountDeleteGuard.epsilon) {
+      return false;
+    }
+
+    final peerPointer = (peer['transfer_peer_uuid'] as String?)?.trim() ?? '';
+    if (peerPointer.isNotEmpty && peerPointer != selfId) return false;
+
+    return true;
+  }
+
+  Map<String, dynamic> _softDeleteFields() => <String, dynamic>{
+        'deleted': true,
+        'updated_at': FieldValue.serverTimestamp(),
+      };
+
+  void _applyBalanceDeltas(
+    Transaction transaction,
+    String userId,
+    Map<String, double> deltas,
+  ) {
+    deltas.forEach((accountId, delta) {
+      final id = accountId.trim();
+      if (id.isEmpty || delta.abs() < AccountDeleteGuard.epsilon) return;
+      transaction.update(_accountRef(userId, id), <String, dynamic>{
+        'current_balance': FieldValue.increment(delta),
+        'updated_at': FieldValue.serverTimestamp(),
+      });
+    });
   }
 
   /// Προσπαθεί να κάνει query στο server, αν αποτύχει χρησιμοποιεί cache
@@ -1463,4 +2038,35 @@ class _TransferPeer {
 
   final String accountId;
   final double oldSigned;
+}
+
+/// AUD-039: legacy peer hint από το `transfer_group_id` (πριν το transaction).
+class _TransferPeerHint {
+  const _TransferPeerHint({
+    required this.groupId,
+    required this.peerId,
+    required this.hasGroup,
+  });
+
+  const _TransferPeerHint.none()
+      : groupId = '',
+        peerId = null,
+        hasGroup = false;
+
+  final String groupId;
+  final String? peerId;
+  final bool hasGroup;
+}
+
+/// AUD-039: φρέσκια κατάσταση peer μέσα στο transaction.
+class _ResolvedPeer {
+  const _ResolvedPeer({
+    required this.state,
+    this.peer,
+    this.peerRef,
+  });
+
+  final TransactionPeerState state;
+  final Map<String, dynamic>? peer;
+  final DocumentReference<Map<String, dynamic>>? peerRef;
 }
