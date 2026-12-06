@@ -927,9 +927,11 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
                                   ),
                                 ),
                                 onPressed: isPendingScheduled
-                                    ? null
+                                    ? () => _showInfoSnack(
+                                  MessagePolicy.scheduledNotEditable,
+                                )
                                     : () async {
-                                        DebugConfig.print('TXEDIT: pressed');
+                                  DebugConfig.print('TXEDIT: pressed');
 
                                         if (isTransfer) {
                                           await showDialog<void>(
