@@ -1033,7 +1033,8 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
                                             newSubcategoryId:
                                                 result.subcategoryId,
                                             newAccountId: result.accountId,
-                                            newNotes: result.notes,
+                                            // AUD-044: κενό πεδίο → '' (σβήνει την παλιά σημείωση)
+                                            newNotes: result.notes ?? '',
                                           ),
                                         );
 
