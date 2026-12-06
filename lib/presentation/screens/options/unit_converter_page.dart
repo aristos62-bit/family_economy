@@ -21,6 +21,7 @@ import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/utils/number_display.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -1352,46 +1353,66 @@ class _ConverterPageState extends State<ConverterPage>
                   style: TextStyle(color: textSecondary, fontSize: 12),
                 ),
                 const SizedBox(height: 8),
-                TextField(
+                _BlurErrorField(
                   controller: _fromCurrCtrl,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
+                  builder: (focusNode, errorText) => TextField(
+                    controller: _fromCurrCtrl,
+                    focusNode: focusNode,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: primary.withValues(alpha: 0.06),
+                      prefixText: '$fromSymbol ',
+                      prefixStyle: TextStyle(
+                        color: textSecondary,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w500,
+                      ),
+                      errorText: errorText,
+                      errorMaxLines: 3,
+                      errorStyle: TextStyle(
+                        color: ColorsUI.getError(brightness),
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide.none,
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(color: primary, width: 2),
+                      ),
+                      errorBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(
+                          color: ColorsUI.getError(brightness),
+                          width: 1,
+                        ),
+                      ),
+                      focusedErrorBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(
+                          color: ColorsUI.getError(brightness),
+                          width: 2,
+                        ),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 16,
+                      ),
+                    ),
+                    style: TextStyle(
+                      color: textPrimary,
+                      fontSize: 28,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    onChanged: (v) {
+                      _currFromFocus = true;
+                      _calcCurrency();
+                      setState(() {});
+                    },
                   ),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
-                  ],
-                  decoration: InputDecoration(
-                    filled: true,
-                    fillColor: primary.withValues(alpha: 0.06),
-                    prefixText: '$fromSymbol ',
-                    prefixStyle: TextStyle(
-                      color: textSecondary,
-                      fontSize: 22,
-                      fontWeight: FontWeight.w500,
-                    ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide.none,
-                    ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(color: primary, width: 2),
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 16,
-                    ),
-                  ),
-                  style: TextStyle(
-                    color: textPrimary,
-                    fontSize: 28,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  onChanged: (v) {
-                    _currFromFocus = true;
-                    _calcCurrency();
-                    setState(() {});
-                  },
                 ),
               ],
             ),
@@ -2040,45 +2061,65 @@ class _ConverterPageState extends State<ConverterPage>
                 Row(
                   children: [
                     Expanded(
-                      child: TextField(
+                      child: _BlurErrorField(
                         controller: _convAmtCtrl,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
+                        builder: (focusNode, errorText) => TextField(
+                          controller: _convAmtCtrl,
+                          focusNode: focusNode,
+                          keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true,
+                          ),
+                          decoration: InputDecoration(
+                            filled: true,
+                            fillColor: primary.withValues(alpha: 0.06),
+                            prefixText: _convFromId != null
+                                ? '${(_watchedData[_convFromId]?.symbol ?? _convFromId!).toUpperCase()} '
+                                : '€ ',
+                            prefixStyle: TextStyle(
+                              color: textSecondary,
+                              fontSize: 16,
+                            ),
+                            hintText: '0',
+                            hintStyle: TextStyle(color: textSecondary),
+                            errorText: errorText,
+                            errorMaxLines: 3,
+                            errorStyle: TextStyle(
+                              color: ColorsUI.getError(brightness),
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide.none,
+                            ),
+                            focusedBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(color: primary, width: 2),
+                            ),
+                            errorBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(
+                                color: ColorsUI.getError(brightness),
+                                width: 1,
+                              ),
+                            ),
+                            focusedErrorBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(10),
+                              borderSide: BorderSide(
+                                color: ColorsUI.getError(brightness),
+                                width: 2,
+                              ),
+                            ),
+                            contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 14,
+                            ),
+                          ),
+                          style: TextStyle(
+                            color: textPrimary,
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                          ),
+                          onChanged: (_) => setState(() {}),
                         ),
-                        inputFormatters: [
-                          FilteringTextInputFormatter.allow(RegExp(r'[\d.,]')),
-                        ],
-                        decoration: InputDecoration(
-                          filled: true,
-                          fillColor: primary.withValues(alpha: 0.06),
-                          prefixText: _convFromId != null
-                              ? '${(_watchedData[_convFromId]?.symbol ?? _convFromId!).toUpperCase()} '
-                              : '€ ',
-                          prefixStyle: TextStyle(
-                            color: textSecondary,
-                            fontSize: 16,
-                          ),
-                          hintText: '0',
-                          hintStyle: TextStyle(color: textSecondary),
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: BorderSide.none,
-                          ),
-                          focusedBorder: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(10),
-                            borderSide: BorderSide(color: primary, width: 2),
-                          ),
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 14,
-                          ),
-                        ),
-                        style: TextStyle(
-                          color: textPrimary,
-                          fontSize: 24,
-                          fontWeight: FontWeight.bold,
-                        ),
-                        onChanged: (_) => setState(() {}),
                       ),
                     ),
                   ],
@@ -2300,39 +2341,59 @@ class _UnitField extends StatelessWidget {
               child: Semantics(
                 label: '$label τιμή',
                 textField: true,
-                child: TextField(
+                child: _BlurErrorField(
                   controller: ctrl,
-                  readOnly: readOnly,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(RegExp(r'[\d.,\-]')),
-                  ],
-                  decoration: InputDecoration(
-                    filled: true,
-                    fillColor: isFocused
-                        ? primary.withValues(alpha: 0.06)
-                        : inputFill,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide.none,
+                  builder: (focusNode, errorText) => TextField(
+                    controller: ctrl,
+                    focusNode: focusNode,
+                    readOnly: readOnly,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
                     ),
-                    focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(10),
-                      borderSide: BorderSide(color: primary, width: 2),
+                    decoration: InputDecoration(
+                      filled: true,
+                      fillColor: isFocused
+                          ? primary.withValues(alpha: 0.06)
+                          : inputFill,
+                      errorText: errorText,
+                      errorMaxLines: 3,
+                      errorStyle: TextStyle(
+                        color: ColorsUI.getError(brightness),
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide.none,
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(color: primary, width: 2),
+                      ),
+                      errorBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(
+                          color: ColorsUI.getError(brightness),
+                          width: 1,
+                        ),
+                      ),
+                      focusedErrorBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(10),
+                        borderSide: BorderSide(
+                          color: ColorsUI.getError(brightness),
+                          width: 2,
+                        ),
+                      ),
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 12,
+                      ),
                     ),
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 12,
+                    style: TextStyle(
+                      color: textPrimary,
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
                     ),
+                    onChanged: onChanged,
                   ),
-                  style: TextStyle(
-                    color: textPrimary,
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                  ),
-                  onChanged: onChanged,
                 ),
               ),
             ),
@@ -2355,6 +2416,68 @@ class _UnitField extends StatelessWidget {
         ),
       ],
     );
+  }
+}
+
+// ── AUD-057: μήνυμα σφάλματος ποσού στο blur ───────────────────
+
+/// Μήνυμα για άκυρο κείμενο στα πεδία του μετατροπέα (null = δεν υπάρχει
+/// σφάλμα). Το κενό και το «—» (placeholder αποτελέσματος) δεν είναι λάθος.
+String? _converterAmountError(String text) {
+  final t = text.trim();
+  if (t.isEmpty || t == '—') return null;
+  final result = validateAmountInput(t, AmountFieldPolicy.converter);
+  if (result is! AmountInvalid) return null;
+  switch (result.error) {
+    case AmountError.tooManyDecimals:
+      return MessagePolicy.numberTooManyDecimals(
+        AmountFieldPolicy.converter.maxDecimals,
+      );
+    case AmountError.negative:
+      return MessagePolicy.numberNegative;
+    default:
+      return MessagePolicy.invalidNumberFormat;
+  }
+}
+
+/// Δίνει στο πεδίο το `FocusNode` και το σφάλμα, το οποίο εμφανίζεται μόνο
+/// όταν το πεδίο δεν έχει focus (όχι όσο ο χρήστης πληκτρολογεί).
+class _BlurErrorField extends StatefulWidget {
+  const _BlurErrorField({required this.controller, required this.builder});
+
+  final TextEditingController controller;
+  final Widget Function(FocusNode focusNode, String? errorText) builder;
+
+  @override
+  State<_BlurErrorField> createState() => _BlurErrorFieldState();
+}
+
+class _BlurErrorFieldState extends State<_BlurErrorField> {
+  final FocusNode _focusNode = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focusNode.addListener(_onFocusChanged);
+  }
+
+  void _onFocusChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _focusNode.removeListener(_onFocusChanged);
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final errorText = _focusNode.hasFocus
+        ? null
+        : _converterAmountError(widget.controller.text);
+    return widget.builder(_focusNode, errorText);
   }
 }
 
