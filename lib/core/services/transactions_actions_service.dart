@@ -653,15 +653,27 @@ class TransactionsActionsService {
             .collection('transactions')
             .doc(peerUuid!);
 
-        final peerSnap = await _getDocWithCacheFallback(peerRef);
-        final peerData = peerSnap.data();
+        // AUD-041: οι σύγχρονες μεταφορές έχουν transfer_peer_account_id και
+        // τα legs είναι αντίθετα (ίδιο abs). Δεν χρειάζεται peer read, άρα
+        // δουλεύει σωστά offline χωρίς cache.
+        final peerAccountIdFromTx =
+        (tx['transfer_peer_account_id'] as String?)?.trim();
+        final hasPeerInfo = (peerAccountIdFromTx ?? '').isNotEmpty;
 
-        // Αν βρούμε peer doc (online ή cache), παίρνουμε ΑΛΗΘΙΝΑ oldPeerAmount & peerAccountId
-        if (peerData != null) {
-          final peerAccountIdFromDoc =
-          (peerData['account_id'] as String?)?.trim();
-          final oldPeerAmount =
-              (peerData['amount'] as num?)?.toDouble() ?? 0.0;
+        // Legacy μεταφορές (χωρίς peer account στο tx): διαβάζουμε το peer doc.
+        Map<String, dynamic>? peerData;
+        if (!hasPeerInfo) {
+          final peerSnap = await _getDocWithCacheFallback(peerRef);
+          peerData = peerSnap.data();
+        }
+
+        if (hasPeerInfo || peerData != null) {
+          final peerAccountIdFromDoc = hasPeerInfo
+              ? peerAccountIdFromTx
+              : (peerData!['account_id'] as String?)?.trim();
+          final oldPeerAmount = hasPeerInfo
+              ? -oldThisAmount
+              : ((peerData!['amount'] as num?)?.toDouble() ?? 0.0);
 
           if ((peerAccountIdFromDoc ?? '').isNotEmpty) {
             // κρατάμε πρόσημο σε κάθε leg όπως ήταν
