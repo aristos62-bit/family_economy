@@ -964,6 +964,30 @@ async function main() {
       );
     });
 
+    await check('transaction deleted+marker: δεύτερο soft delete -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(
+        UID,
+        'transactions',
+        't1',
+        txPayload({
+          deleted: true,
+          annulled_by_account_deleted: 'acc1',
+        }),
+      );
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({
+            deleted: true,
+            updated_at: firebase.firestore.FieldValue.serverTimestamp(),
+          }),
+      );
+    });
+
     await check('transaction deleted: un-delete με αλλαγή ποσού -> deny', async () => {
       await seed(UID, { deleted: false });
       await seedDoc(

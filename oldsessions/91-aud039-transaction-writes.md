@@ -30,10 +30,14 @@ offline batch ως fallback μετά από αμφίσημη online αποτυχ
 | `presentation/screens/transactions/transactions_show_page.dart` | `_isBusy` guard· offline/online επιλογή πριν τη γραφή· typed outcomes· επαναφορά backup + reload· μηνύματα `MessagePolicy` |
 | `core/utils/message_policy.dart` | `writeUnconfirmed`, `transactionAlreadyDeleted`, `scheduledDeleteNotAllowed`, `transferInconsistentPair` |
 | `firestore.rules` | `deletedUpdateOk()` στο `allow update` των `transactions`: un-delete ή marker cleanup μόνο |
-| `tools/rules_test/firestore.rules.test.js` | 10 νέα cases για deleted docs |
+| `tools/rules_test/firestore.rules.test.js` | 11 νέα cases για deleted docs |
 | `test/unit/core/utils/transaction_write_policy_test.dart` *(νέο)* | 18 cases αποφάσεων |
 | `test/unit/core/utils/write_outcome_test.dart` | 6 cases `awaitOnlineOutcome` |
 | `test/unit/core/utils/account_delete_guard_test.dart` | Ενημέρωση για `peerLegsById` + 9 cases φρέσκου peer |
+| `test/unit/core/services/transactions_actions_service_aud039_test.dart` *(νέο)* | 17 cases με `FakeFirebaseFirestore`: delete/edit μη μεταφοράς & μεταφοράς, φρέσκα self/peer reads, typed outcomes, deltas υπολοίπων |
+| `integration_test/stale_delete_emulator_test.dart` *(νέο)* | End-to-end stale delete σε Firestore emulator: δύο legs, δύο «συσκευές», `alreadyDeleted` χωρίς διπλή αντιστροφή/αλλαγή `updated_at` |
+| `tools/emulator_test/` *(νέο)* | Test-only `firebase.json` + open rules + `run-stale-delete.ps1`· demo project `demo-family-economy`, δεν αγγίζει production config |
+| `pubspec.yaml` (dev) | `fake_cloud_firestore 4.4.0` + `integration_test` (dev-only, εκτός release build) |
 
 **Τι δεν άλλαξε:** schema, indexes, providers, UI layout, μηνύματα εκτός
 `MessagePolicy`, `checkBalanceBeforeWrite`, scheduled execution, account
@@ -74,9 +78,12 @@ restore/cleanup.
 ## Tests
 
 - `flutter analyze` **0/0/0**.
-- `flutter test` **684/684**.
-- `npm run test:rules` **129 checks passed** (10 νέα AUD-039).
+- `flutter test` **701/701** (684 + 17 service tests AUD-039).
+- `npm run test:rules` **130 checks passed** (11 νέα AUD-039).
+- Integration test (Firestore emulator, stale delete) ✅ — `tools/emulator_test/run-stale-delete.ps1`.
+- `flutter build apk --release` ✅ (85,5 MB).
 - Device test: POCO X3 ✅ (build 2.3.30+37).
+- Device test (two-device, expense+transfer): Pixel 9 + Pixel 10 Pro ✅ (build 2.3.30+37).
 - Rules deploy: ✅ (μετά την εγκατάσταση της 2.3.30+37).
 
 ## Ρίσκα / σημειώσεις
@@ -88,6 +95,8 @@ restore/cleanup.
   `permission-denied` (στενό TOCTOU, ασφαλές ως προς τα δεδομένα).
 - Legacy transfer χωρίς επαληθεύσιμο ζεύγος δεν διαγράφεται πλέον από τη
   λίστα· απαιτείται έλεγχος/διόρθωση δεδομένων.
+- Τα fake-based service tests δεν αναπαράγουν retry/rollback του πραγματικού
+  transaction· το end-to-end stale-delete καλύπτεται από τον emulator.
 - Εκτός εύρους: AUD-047 (queued denial χωρίς άμεση ειδοποίηση), offline edit
   με stale ποσό, απώλεια web queue σε reload.
 
