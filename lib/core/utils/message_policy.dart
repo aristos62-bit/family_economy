@@ -59,6 +59,21 @@ class MessagePolicy {
   static const String writeQueued =
       'Η αλλαγή καταχωρήθηκε τοπικά και θα συγχρονιστεί μόλις υπάρξει σύνδεση.';
 
+  /// AUD-040/058: προγραμματισμένες κινήσεις — ακύρωση (μόνο online).
+  static const String scheduledNotEditable =
+      'Οι προγραμματισμένες κινήσεις δεν επεξεργάζονται· ακυρώστε και '
+      'δημιουργήστε νέα';
+  static const String scheduledCancelNeedsConnection =
+      'Η ακύρωση απαιτεί σύνδεση. Δοκιμάστε ξανά όταν συνδεθείτε.';
+  static const String scheduledCancelled = 'Η κίνηση ακυρώθηκε επιτυχώς';
+  static const String scheduledAlreadyExecuted =
+      'Η κίνηση έχει ήδη εκτελεστεί και δεν μπορεί να ακυρωθεί.';
+  static const String scheduledAlreadyCancelled = 'Η κίνηση έχει ήδη ακυρωθεί.';
+  static const String scheduledNotFound = 'Η κίνηση δεν βρέθηκε.';
+  static const String scheduledInconsistentPair =
+      'Η μεταφορά δεν είναι συνεπής· δεν έγινε καμία αλλαγή.';
+  static const String scheduledCancelError = 'Σφάλμα κατά την ακύρωση';
+
   /// E106: η κενή φόρμα δεν σβήνει προϋπολογισμό.
   static const String budgetNothingToSave =
       'Δεν υπάρχει ποσό για αποθήκευση. Συμπληρώστε τουλάχιστον ένα ποσό.';

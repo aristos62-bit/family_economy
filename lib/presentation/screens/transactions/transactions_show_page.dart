@@ -342,9 +342,7 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
     final isExecutedTx = tx['is_executed'] as bool? ?? false;
     if (isScheduledTx && !isExecutedTx) {
       if (scaffoldContext.read<ConnectivityService>().isConfirmedOffline) {
-        _showInfoSnack(
-          'Η ακύρωση απαιτεί σύνδεση. Δοκιμάστε ξανά όταν συνδεθείτε.',
-        );
+        _showInfoSnack(MessagePolicy.scheduledCancelNeedsConnection);
         return;
       }
 
@@ -359,23 +357,19 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
 
         switch (cancelOutcome) {
           case ScheduledCancelOutcome.cancelled:
-            _showSuccessSnack('Η κίνηση ακυρώθηκε επιτυχώς');
+            _showSuccessSnack(MessagePolicy.scheduledCancelled);
           case ScheduledCancelOutcome.alreadyExecuted:
-            _showInfoSnack(
-              'Η κίνηση έχει ήδη εκτελεστεί και δεν μπορεί να ακυρωθεί.',
-            );
+            _showInfoSnack(MessagePolicy.scheduledAlreadyExecuted);
           case ScheduledCancelOutcome.alreadyCancelled:
-            _showInfoSnack('Η κίνηση έχει ήδη ακυρωθεί.');
+            _showInfoSnack(MessagePolicy.scheduledAlreadyCancelled);
           case ScheduledCancelOutcome.notFound:
-            _showInfoSnack('Η κίνηση δεν βρέθηκε.');
+            _showInfoSnack(MessagePolicy.scheduledNotFound);
           case ScheduledCancelOutcome.inconsistentPair:
-            _showErrorSnack(
-              'Η μεταφορά δεν είναι συνεπής· δεν έγινε καμία αλλαγή.',
-            );
+            _showErrorSnack(MessagePolicy.scheduledInconsistentPair);
         }
       } catch (e) {
         DebugConfig.print('❌ Error cancelling scheduled transaction: $e');
-        if (mounted) _showErrorSnack('Σφάλμα κατά την ακύρωση');
+        if (mounted) _showErrorSnack(MessagePolicy.scheduledCancelError);
       }
 
       if (mounted) _loadTransactions(); // συμφωνία λίστας με τον server
@@ -916,11 +910,18 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
                                   minWidth: 28,
                                   minHeight: 28,
                                 ),
+                                tooltip: isPendingScheduled
+                                    ? MessagePolicy.scheduledNotEditable
+                                    : null,
                                 icon: ExcludeSemantics(
                                   child: Icon(
                                     Icons.edit,
                                     size: 16,
-                                    color: ColorsUI.getTextSecondary(
+                                    color: isPendingScheduled
+                                        ? ColorsUI.getTextSecondary(
+                                      brightness,
+                                    ).withValues(alpha: 0.38)
+                                        : ColorsUI.getTextSecondary(
                                       brightness,
                                     ),
                                   ),
