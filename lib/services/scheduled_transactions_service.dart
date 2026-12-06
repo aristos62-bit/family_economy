@@ -96,6 +96,8 @@ class ScheduledTransactionsService {
     required DateTime scheduledDate,
     String? notes,
     String currency = 'EUR',
+    // AUD-043: ετικέτες της κίνησης (όπως στην άμεση καταχώρηση)
+    List<String>? tagIds,
   }) async {
     try {
       final transactionUuid = _uuid.v4();
@@ -120,7 +122,7 @@ class ScheduledTransactionsService {
         'transfer_group_id': null,
         'is_recurring': false,
         'recurring_schedule_id': null,
-        'tags': <String>[],
+        'tags': tagIds ?? <String>[],
         'location_lat': null,
         'location_lng': null,
         'is_split': false,
@@ -157,6 +159,8 @@ class ScheduledTransactionsService {
     required DateTime scheduledDate,
     String? notes,
     String currency = 'EUR',
+    // AUD-043: ετικέτες της κίνησης (και στα δύο σκέλη)
+    List<String>? tagIds,
   }) async {
     try {
       final transferGroupId = _uuid.v4();

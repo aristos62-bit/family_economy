@@ -749,6 +749,7 @@ class _SaveButtonState extends State<_SaveButton> {
                             date: dateSnap,
                             notes: notesSnap,
                             currency: currencySnap,
+                            tagIds: tagIdsSnap,
                           ),
                         );
 
@@ -1248,6 +1249,7 @@ Future<void> _saveScheduledTransaction({
   required DateTime date,
   String? notes,
   required String currency,
+  List<String>? tagIds,
 }) async {
   final scheduledService = ScheduledTransactionsService();
 
@@ -1265,6 +1267,7 @@ Future<void> _saveScheduledTransaction({
         scheduledDate: date,
         notes: notes,
         currency: currency,
+        tagIds: tagIds,
       );
     } else {
       if (categoryUuid == null) {
@@ -1281,6 +1284,7 @@ Future<void> _saveScheduledTransaction({
         scheduledDate: date,
         notes: notes,
         currency: currency,
+        tagIds: tagIds,
       );
     }
 
