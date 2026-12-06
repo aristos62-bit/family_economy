@@ -17,6 +17,8 @@ import 'package:family_economy/core/session/session_scope.dart';
 import 'package:provider/provider.dart';
 import 'package:family_economy/providers/categories_provider.dart';
 import 'package:family_economy/core/services/transactions_actions_service.dart';
+import 'package:family_economy/core/services/connectivity_service.dart';
+import 'package:family_economy/services/scheduled_transactions_service.dart';
 import 'package:family_economy/presentation/screens/transactions/widgets/transaction_edit_sheet.dart';
 
 class TransactionsShowPage extends StatefulWidget {
@@ -333,6 +335,52 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
     final scaffoldContext = context;
     if (!context.mounted) return;
     final userId = scaffoldContext.session.userId;
+
+    // AUD-040: εκκρεμής scheduled → ακύρωση μόνο online και μέσω
+    // cancelScheduledTransaction (server truth σε transaction), όπως AUD-022.
+    final isScheduledTx = tx['is_scheduled'] as bool? ?? false;
+    final isExecutedTx = tx['is_executed'] as bool? ?? false;
+    if (isScheduledTx && !isExecutedTx) {
+      if (scaffoldContext.read<ConnectivityService>().isConfirmedOffline) {
+        _showInfoSnack(
+          'Η ακύρωση απαιτεί σύνδεση. Δοκιμάστε ξανά όταν συνδεθείτε.',
+        );
+        return;
+      }
+
+      try {
+        final cancelOutcome =
+        await ScheduledTransactionsService().cancelScheduledTransaction(
+          userId,
+          tx['uuid'] as String,
+        );
+
+        if (!mounted) return;
+
+        switch (cancelOutcome) {
+          case ScheduledCancelOutcome.cancelled:
+            _showSuccessSnack('Η κίνηση ακυρώθηκε επιτυχώς');
+          case ScheduledCancelOutcome.alreadyExecuted:
+            _showInfoSnack(
+              'Η κίνηση έχει ήδη εκτελεστεί και δεν μπορεί να ακυρωθεί.',
+            );
+          case ScheduledCancelOutcome.alreadyCancelled:
+            _showInfoSnack('Η κίνηση έχει ήδη ακυρωθεί.');
+          case ScheduledCancelOutcome.notFound:
+            _showInfoSnack('Η κίνηση δεν βρέθηκε.');
+          case ScheduledCancelOutcome.inconsistentPair:
+            _showErrorSnack(
+              'Η μεταφορά δεν είναι συνεπής· δεν έγινε καμία αλλαγή.',
+            );
+        }
+      } catch (e) {
+        DebugConfig.print('❌ Error cancelling scheduled transaction: $e');
+        if (mounted) _showErrorSnack('Σφάλμα κατά την ακύρωση');
+      }
+
+      if (mounted) _loadTransactions(); // συμφωνία λίστας με τον server
+      return;
+    }
 
     // ✅ OPTIMISTIC UI: αν είναι transfer, βγάλε ΑΜΕΣΩΣ και τα 2 legs από τη λίστα
     final txUuid = tx['uuid'] as String?;
