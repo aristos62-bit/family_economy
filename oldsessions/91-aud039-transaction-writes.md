@@ -76,6 +76,8 @@ restore/cleanup.
 - `flutter analyze` **0/0/0**.
 - `flutter test` **684/684**.
 - `npm run test:rules` **129 checks passed** (10 νέα AUD-039).
+- Device test: POCO X3 ✅ (build 2.3.30+37).
+- Rules deploy: ✅ (μετά την εγκατάσταση της 2.3.30+37).
 
 ## Ρίσκα / σημειώσεις
 

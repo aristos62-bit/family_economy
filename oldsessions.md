@@ -26,7 +26,7 @@
 |---|---|
 | Έκδοση | **2.3.30+37** |
 | Τελευταίο κεφάλαιο | **91** — AUD-039: ατομικές διαγραφές/επεξεργασίες κινήσεων |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **684/684** · rules emulator ✅ **129/129** · rules deploy ⏳ (μετά την κυκλοφορία της 2.3.30) · apk release ⏳ · Windows installer ✅ (2.3.24.31) · device test ⏳ |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **684/684** · rules emulator ✅ **129/129** · rules deploy ✅ (2.3.30+37) · apk release ✅ (2.3.30+37) · Windows installer ✅ (2.3.24.31) · device test ✅ (POCO X3, 2.3.30+37) |
 | Επόμενη εκκρεμότητα | **AUD-042** (P2 — πρώτη μεταφορά offline, προς device debug) ⏳ OPEN · μετά **AUD-026** (SEC-026) ⏳ Low · σύνολο **16 ανοιχτά** (9 audit + **AUD-006-R4** + **AUD-042** + **AUD-045…AUD-049**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
