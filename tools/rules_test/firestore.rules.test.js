@@ -1201,6 +1201,21 @@ async function main() {
       );
     });
 
+    await check('root delete δεύτερη φορά -> deny (AUD-058)', async () => {
+      await seed(UID, {
+        deleted: true,
+        deleted_at: new Date(),
+      });
+      await assertSucceeds(
+        db(UID).collection('users').doc(UID).delete(),
+      );
+      // Το doc δεν υπάρχει πια -> το resource είναι null -> deny. Γι' αυτό
+      // η finalizeDeletion δεν πρέπει να ξαναδιαγράφει το root.
+      await assertFails(
+        db(UID).collection('users').doc(UID).delete(),
+      );
+    });
+
     await check('marker create με deleted_at string -> deny', async () => {
       await assertFails(
         db(UID)

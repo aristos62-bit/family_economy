@@ -34,6 +34,7 @@ migrate_working_dir/
 /build/
 # Gradle-generated reports ανά module (το /build/ πιάνει μόνο το ριζικό)
 /android/build/
+/android/.kotlin/
 /coverage/
 
 # Symbolication related

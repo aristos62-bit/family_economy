@@ -110,9 +110,7 @@ class AccountDeletionService {
 
     // 3) Root doc — μόνο μετά από πλήρη cascade.
     try {
-      await _userRef
-          .delete()
-          .timeout(AccountDeletionPolicy.operationTimeout);
+      await _userRef.delete().timeout(AccountDeletionPolicy.operationTimeout);
       DebugConfig.print('✅ deletion root doc for uid=$userId');
     } catch (e) {
       DebugConfig.print('🔴 root user doc delete failed: $e');
@@ -146,15 +144,11 @@ class AccountDeletionService {
     try {
       await _db
           .runTransaction<void>((transaction) async {
-            transaction.set(
-              _userRef,
-              <String, dynamic>{
-                AccountDeletionPolicy.markerField: true,
-                AccountDeletionPolicy.markerTimestampField:
-                    FieldValue.serverTimestamp(),
-              },
-              SetOptions(merge: true),
-            );
+            transaction.set(_userRef, <String, dynamic>{
+              AccountDeletionPolicy.markerField: true,
+              AccountDeletionPolicy.markerTimestampField:
+                  FieldValue.serverTimestamp(),
+            }, SetOptions(merge: true));
           })
           .timeout(AccountDeletionPolicy.operationTimeout);
       return true;
@@ -206,7 +200,17 @@ class AccountDeletionService {
     }
 
     try {
-      await _userRef.delete().timeout(AccountDeletionPolicy.operationTimeout);
+      // AUD-058: το root doc έχει ήδη διαγραφεί από το `deleteAccountData()`.
+      // Μόνο σε retry μετά από αποτυχημένο Auth delete υπάρχει ξανά root doc
+      // (ο marker που ξαναγράφει το catch παρακάτω), οπότε τον σβήνουμε πριν
+      // το Auth delete. Έτσι δεν ξαναδιαγράφεται doc που δεν υπάρχει — κάτι
+      // που οι κανόνες απορρίπτουν (`isMarkedForDeletion()` βλέπει null).
+      final root = await _userRef
+          .get(_server)
+          .timeout(AccountDeletionPolicy.operationTimeout);
+      if (root.exists) {
+        await _userRef.delete().timeout(AccountDeletionPolicy.operationTimeout);
+      }
       await deleteAuthUser();
       return true;
     } catch (e) {
@@ -225,9 +229,9 @@ class AccountDeletionService {
   // COLLECTIONS
   // ══════════════════════════════════════════════
   Future<int> _deleteCollection(String name) async {
-    final snapshot = await _col(name)
-        .get(_server)
-        .timeout(AccountDeletionPolicy.operationTimeout);
+    final snapshot = await _col(
+      name,
+    ).get(_server).timeout(AccountDeletionPolicy.operationTimeout);
     return _deleteRefs(
       snapshot.docs.map((doc) => doc.reference).toList(growable: false),
     );
@@ -235,9 +239,9 @@ class AccountDeletionService {
 
   /// Υποκατηγορίες **πρώτα**, μετά οι κατηγορίες (νέο batch ανά chunk).
   Future<int> _deleteCategories() async {
-    final categories = await _col(AccountDeletionPolicy.categoriesCollection)
-        .get(_server)
-        .timeout(AccountDeletionPolicy.operationTimeout);
+    final categories = await _col(
+      AccountDeletionPolicy.categoriesCollection,
+    ).get(_server).timeout(AccountDeletionPolicy.operationTimeout);
 
     final subcategoryRefs = <DocumentReference<Map<String, dynamic>>>[];
     for (final category in categories.docs) {

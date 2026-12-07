@@ -24,9 +24,9 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.3.31+38** |
-| Τελευταίο κεφάλαιο | **92** — AUD-042: πρώτη μεταφορά offline |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **704/704** · rules emulator ✅ **130/130** · stale-delete emulator ✅ · aud042 emulator ✅ · rules deploy ✅ (2.3.30+37) · apk release ✅ (2.3.31+38) · Windows installer ✅ (2.3.24.31) · device test ✅ (Pixel 9, 2.3.31+38) |
+| Έκδοση | **2.3.32+39** |
+| Τελευταίο κεφάλαιο | **93** — AUD-058: διπλή διαγραφή root στην ολοκλήρωση διαγραφής |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **704/704** · rules emulator ✅ **131/131** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.3.30+37) · apk release ✅ (2.3.32+39) · Windows installer ✅ (2.3.24.31) · device test ✅ (Pixel 9, 2.3.32+39) |
 | Επόμενη εκκρεμότητα | **AUD-026** (SEC-026) ⏳ Low · μετά **AUD-045…AUD-049** (P3/P4) · σύνολο **15 ανοιχτά** (9 audit + **AUD-006-R4** + **AUD-045…AUD-049**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
@@ -125,6 +125,7 @@
 | 90 | 2026-12-06 | 79 | [Batch διορθώσεων 05–06/12: AUD-050/052–057, AUD-040/041/043/044](oldsessions/90-amount-scheduled-batch.md) | Ποσά: αρχικά μηδενικά, χωρίς φίλτρο, εμφάνιση σφάλματος, ελληνική μορφή ποσών/ποσοστών, 4 δεκαδικά τιμής/λίτρο, μετατροπέας· scheduled/μεταφορές: tags, σβήσιμο σημειώσεων, offline edit χωρίς peer read, ακύρωση pending μόνο online + disabled edit· **2.3.29+36**· analyze 0/0/0, **650/650**· 11 AUD ✅ FIXED |
 | 91 | 2026-12-06 | 80 | [AUD-039: ατομικές διαγραφές/επεξεργασίες κινήσεων](oldsessions/91-aud039-transaction-writes.md) | `runTransaction` με φρέσκα reads self/peer + `transaction_write_policy`· typed outcomes· offline batch μόνο όταν επιλεγεί πριν την εκτέλεση· `awaitOnlineOutcome` + `_isBusy`· `deletedUpdateOk()` στα rules· `buildPlan`/preview φρέσκα peer docs· **2.3.30+37**· analyze 0/0/0, **701/701**, rules **130/130**· 17 service tests + stale-delete emulator ✅· AUD-039 ✅ FIXED |
 | 92 | 2026-12-06 | 81 | [AUD-042: πρώτη μεταφορά offline](oldsessions/92-aud042-offline-transfer.md) | Device debug: warm app συγχρονίζει, force-stop χάνει· cache-only εύρεση κατηγορίας (`Source.cache`) + δημιουργία `cat-transfer` στο ίδιο batch με 2 σκέλη/2 balances (άμεσες + scheduled)· analyze 0/0/0, **704/704**, aud042 emulator ✅· AUD-042 ✅ FIXED |
+| 93 | 2026-12-07 | 82 | [AUD-058: διπλή διαγραφή root στην ολοκλήρωση](oldsessions/93-aud058-delete-finalize.md) | Η `finalizeDeletion()` ξαναδιαγράφει root που λείπει → `PERMISSION_DENIED` → marker + «Συνέχισε»· server read + διαγραφή μόνο αν υπάρχει· **2.3.32+39**· analyze 0/0/0, **704/704**, rules **131/131**, aud058 emulator ✅· AUD-058 ✅ FIXED |
 
 ## Έλεγχος συνέπειας
 
