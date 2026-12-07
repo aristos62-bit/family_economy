@@ -200,22 +200,6 @@ class _StatsPageState extends State<StatsPage> {
     });
   }
 
-  void _onWithoutSubcategoryChanged(String categoryId, bool? value) {
-    setState(() {
-      final selected = value ?? false;
-      _includeWithoutSubcategory[categoryId] = selected;
-
-      if (selected) {
-        _selectedCategories[categoryId] = true;
-      } else {
-        final anySubSelected =
-            _selectedSubcategories[categoryId]?.values.any((v) => v == true) ??
-            false;
-        if (!anySubSelected) _selectedCategories[categoryId] = false;
-      }
-    });
-  }
-
   bool _hasSelectedSubcategories(List<CategoryModel> visibleCats) {
     for (final cat in visibleCats) {
       if (_selectedCategories[cat.uuid] != true) continue;
@@ -1562,21 +1546,6 @@ class _StatsPageState extends State<StatsPage> {
                         ),
                     ],
                   ),
-                  if (catSelected)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 24.0),
-                      child: CheckboxListTile(
-                        dense: true,
-                        controlAffinity: ListTileControlAffinity.leading,
-                        title: Text(
-                          SubcategoryPolicy.withoutSubcategoryLabel,
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        value: _includeWithoutSubcategory[cat.uuid] ?? false,
-                        onChanged: (val) =>
-                            _onWithoutSubcategoryChanged(cat.uuid, val),
-                      ),
-                    ),
                   if (isExpanded && subs.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(left: 24.0),
@@ -1752,13 +1721,6 @@ class _StatsPageState extends State<StatsPage> {
       selectedSubcategoriesCount += subMap.values.where((v) => v).length;
     });
 
-    int selectedWithoutSubcategoryCount = 0;
-    _includeWithoutSubcategory.forEach((categoryId, selected) {
-      if (selected && _selectedCategories[categoryId] == true) {
-        selectedWithoutSubcategoryCount++;
-      }
-    });
-
     final periodText = (_fromDate != null && _toDate != null)
         ? '${_dateFormat.format(_fromDate!)} - ${_dateFormat.format(_toDate!)}'
         : '-';
@@ -1834,13 +1796,6 @@ class _StatsPageState extends State<StatsPage> {
                   'Υποκατηγορίες',
                   '$selectedSubcategoriesCount επιλεγμένες',
                 ),
-                if (selectedWithoutSubcategoryCount > 0)
-                  _summaryRow(
-                    Icons.remove_circle_outline,
-                    SubcategoryPolicy.withoutSubcategoryLabel,
-                    'Σε $selectedWithoutSubcategoryCount '
-                        '${selectedWithoutSubcategoryCount == 1 ? 'κατηγορία' : 'κατηγορίες'}',
-                  ),
                 _summaryRow(Icons.sort, 'Ταξινόμηση', _sortBy.label),
                 _summaryRow(Icons.grid_view, 'Ομαδοποίηση', _groupBy.label),
                 _summaryRow(
