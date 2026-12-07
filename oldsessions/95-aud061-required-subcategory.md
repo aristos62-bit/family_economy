@@ -44,4 +44,4 @@
 
 ### Device test
 
-(συμπληρώνεται μετά την επιτυχή ολοκλήρωση)
+Device test: Pixel 9 emulator ✅ (build 2.4.1+41)

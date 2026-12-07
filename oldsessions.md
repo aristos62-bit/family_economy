@@ -26,7 +26,7 @@
 |---|---|
 | Έκδοση | **2.4.1+41** |
 | Τελευταίο κεφάλαιο | **95** — AUD-061: υποχρεωτική πραγματική υποκατηγορία |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **728/728** · rules emulator ✅ **131/131** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.3.30+37) · apk release ✅ (2.4.0+40) · Windows installer ✅ (2.3.24.31) · device test ✅ (Pixel 9, 2.4.0+40) |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **728/728** · rules emulator ✅ **131/131** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.3.30+37) · apk release ✅ (2.4.0+40) · Windows installer ✅ (2.3.24.31) · device test ✅ (Pixel 9, 2.4.1+41) |
 | Επόμενη εκκρεμότητα | **AUD-060** (P2, γράφημα/αναφορές) · μετά **AUD-026** (SEC-026) ⏳ Low · **AUD-045…AUD-048** (P3/P4) · σύνολο **16 ανοιχτά** (9 audit + **AUD-006-R4** + **AUD-045…AUD-048** + **AUD-060**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
