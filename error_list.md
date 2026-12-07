@@ -317,6 +317,7 @@
 | E110 | Τα γραφήματα/αναλύσεις μετρούν **εκκρεμείς προγραμματισμένες** (`is_scheduled && !is_executed`) που δεν έχουν εκτελεστεί — ο κανόνας ίσχυε μόνο στο υπόλοιπο (E20) | `AccountBalanceRules.isPending`, `TransactionModel`, `getTransactionsForPeriod` | ✅ FIXED | 2026-12-01 |
 | P5 | `biometric_remember`: διαβάζεται/αποθηκεύεται αλλά δεν χρησιμοποιείται πουθενά | — | ✅ FIXED | 2026-12-01 |
 | E111 | Τα transient μηνύματα του `AppMessenger` (SnackBar) δεν καταγράφονται στο accessibility tree / `uiautomator dump` — σε 12 διαδοχικά dumps του two-device test (AUD-039) δεν εμφανίστηκε ούτε «Η κίνηση διαγράφηκε» ούτε «Η κίνηση έχει ήδη διαγραφεί», ενώ τα δεδομένα/υπόλοιπα ήταν σωστά | — | 🔵 OPEN | 2026-12-06 |
+| E112 | Στο `transaction_edit_sheet` το μήνυμα ελέγχου «Παρακαλώ επιλέξτε κατηγορία/υποκατηγορία» εμφανίζεται σε SnackBar του root Scaffold, **πίσω** από το full-height modal sheet → δεν είναι ορατό· το «Αποθήκευση» φαίνεται να μην κάνει τίποτα (Pixel 9 emulator, 2.4.1+41) | `transaction_edit_sheet.dart`, `app_messenger.dart` | ⏳ OPEN | 2026-12-07 |
 
 > **P4 & SEC-010 (01/12/2026):** μεταφέρθηκαν από τον πίνακα Ευρημάτων στην ενότητα **«Μελλοντικά Features»** — καμία πληροφορία δεν χάθηκε.
 
