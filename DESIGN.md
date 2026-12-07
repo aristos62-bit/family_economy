@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.3.29+36`** (`pubspec.yaml`) |
+| App version | **`2.4.0+40`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -246,7 +246,7 @@ pubspec.yaml  (version: 2.3.29+36)        ← ΜΟΝΟ εδώ αλλάζει η 
 
 | Στοιχείο | Πλήθος |
 |---|---|
-| Dart αρχεία στο `lib/` | **129** (0 tracked `*.backup`· τα τοπικά είναι ignored) |
+| Dart αρχεία στο `lib/` | **136** (0 tracked `*.backup`· τα τοπικά είναι ignored) |
 | Σελίδες (`*_page.dart`) | 32 |
 | Αρχεία Oil module | 13 (`oil_page.dart` + `oil/`) |
 | Providers | 7 |
@@ -301,6 +301,7 @@ lib/
       deletion_guard_policy.dart               # SEC-006a: server-confirmed snapshot → lock/ignore (καθαρό Dart)
       firestore_cache_policy.dart              # AUD-014: persistence/cache ανά πλατφόρμα, one-time legacy Web flag (καθαρό Dart)
       session_cleanup_policy.dart              # AUD-016: pending record, startup action, per-uid keys, no downgrade (καθαρό Dart)
+      subcategory_policy.dart                  # AUD-059: κλειδί/κείμενο/κενό + κανόνας επιλογής «χωρίς υποκατηγορία» (καθαρό Dart)
       write_outcome.dart                       # AUD-021: confirmed/queued/denied/failed για εγγραφές κινήσεων (καθαρό Dart)
       scheduled_execution_policy.dart          # AUD-022: due/skip/cancel για προγραμματισμένες κινήσεις (καθαρό Dart)
       account_deletion_policy.dart             # Κανόνας πλήρους διαγραφής: σειρά 12 συλλογών, chunks, μηνύματα (SEC-005, καθαρό Dart)

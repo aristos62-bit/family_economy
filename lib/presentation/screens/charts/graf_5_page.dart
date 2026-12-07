@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 import 'package:family_economy/providers/categories_provider.dart';
 import 'package:family_economy/providers/transactions_provider.dart';
 import 'package:family_economy/core/utils/chart_helpers.dart';
+import 'package:family_economy/core/utils/subcategory_policy.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
@@ -204,8 +205,13 @@ class _Graf5PageState extends State<Graf5Page> {
         _selectedCategoryUuid!,
       );
 
-      final Map<String, double> subcategoryTotals = {};
-      final Map<String, String> subcategoryNames = {};
+      final Map<String, double> subcategoryTotals = {
+        SubcategoryPolicy.withoutSubcategoryKey: 0.0,
+      };
+      final Map<String, String> subcategoryNames = {
+        SubcategoryPolicy.withoutSubcategoryKey:
+            SubcategoryPolicy.withoutSubcategoryLabel,
+      };
 
       for (final subcat in subcategories) {
         subcategoryTotals[subcat.uuid] = 0.0;
@@ -223,12 +229,16 @@ class _Graf5PageState extends State<Graf5Page> {
         if (t.categoryId != _selectedCategoryUuid) continue;
 
         final subcategoryId = t.subcategoryId;
-        if (subcategoryId == null || !subcategoryTotals.containsKey(subcategoryId)) {
+        final bucketId =
+            SubcategoryPolicy.isWithoutSubcategory(subcategoryId)
+                ? SubcategoryPolicy.withoutSubcategoryKey
+                : subcategoryId!;
+        if (!subcategoryTotals.containsKey(bucketId)) {
           continue;
         }
 
-        subcategoryTotals[subcategoryId] =
-            (subcategoryTotals[subcategoryId] ?? 0.0) + t.amount.abs();
+        subcategoryTotals[bucketId] =
+            (subcategoryTotals[bucketId] ?? 0.0) + t.amount.abs();
       }
 
       // Build result list

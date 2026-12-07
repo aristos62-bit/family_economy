@@ -24,6 +24,7 @@ import 'package:provider/provider.dart';
 import 'package:family_economy/core/session/session_scope.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/subcategory_policy.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/services/connectivity_service.dart';
@@ -355,7 +356,9 @@ class _TagStatsPageState extends State<TagStatsPage> {
             : null;
 
         String subName = '';
-        if (t.categoryId != null && t.subcategoryId != null) {
+        if (SubcategoryPolicy.isWithoutSubcategory(t.subcategoryId)) {
+          subName = SubcategoryPolicy.withoutSubcategoryLabel;
+        } else if (t.categoryId != null) {
           final sub = categoriesP.getSubcategoryByUuid(
             t.categoryId!,
             t.subcategoryId!,

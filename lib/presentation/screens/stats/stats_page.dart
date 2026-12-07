@@ -22,6 +22,7 @@ import 'package:provider/provider.dart';
 import 'package:family_economy/core/session/session_scope.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/subcategory_policy.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
@@ -53,6 +54,7 @@ class _StatsPageState extends State<StatsPage> {
   final Map<String, bool> _selectedAccounts = {};
   final Map<String, bool> _selectedCategories = {};
   final Map<String, Map<String, bool>> _selectedSubcategories = {};
+  final Map<String, bool> _includeWithoutSubcategory = {};
   final Map<String, bool> _expandedCategories = {};
 
   _SortOption _sortBy = _SortOption.dateDesc;
@@ -134,6 +136,7 @@ class _StatsPageState extends State<StatsPage> {
       // reset selections when type changes
       _selectedCategories.clear();
       _selectedSubcategories.clear();
+      _includeWithoutSubcategory.clear();
       _expandedCategories.clear();
       _lastReportRows = [];
     });
@@ -159,11 +162,13 @@ class _StatsPageState extends State<StatsPage> {
         for (final s in subs) {
           _selectedSubcategories[categoryId]![s.uuid] = true;
         }
+        _includeWithoutSubcategory[categoryId] = true;
         _expandedCategories[categoryId] = true;
       } else {
         for (final s in subs) {
           _selectedSubcategories[categoryId]![s.uuid] = false;
         }
+        _includeWithoutSubcategory[categoryId] = false;
       }
     });
   }
@@ -174,10 +179,33 @@ class _StatsPageState extends State<StatsPage> {
     bool? value,
   ) {
     setState(() {
+      final wasCategorySelected = _selectedCategories[categoryId] ?? false;
       _selectedSubcategories.putIfAbsent(categoryId, () => {});
       _selectedSubcategories[categoryId]![subcategoryId] = value ?? false;
 
       if (value == true) {
+        _selectedCategories[categoryId] = true;
+        if (!wasCategorySelected) {
+          _includeWithoutSubcategory[categoryId] = true;
+        }
+      } else {
+        final anySubSelected =
+            _selectedSubcategories[categoryId]?.values.any((v) => v == true) ??
+            false;
+        final includeWithout = _includeWithoutSubcategory[categoryId] ?? false;
+        if (!anySubSelected && !includeWithout) {
+          _selectedCategories[categoryId] = false;
+        }
+      }
+    });
+  }
+
+  void _onWithoutSubcategoryChanged(String categoryId, bool? value) {
+    setState(() {
+      final selected = value ?? false;
+      _includeWithoutSubcategory[categoryId] = selected;
+
+      if (selected) {
         _selectedCategories[categoryId] = true;
       } else {
         final anySubSelected =
@@ -190,9 +218,10 @@ class _StatsPageState extends State<StatsPage> {
 
   bool _hasSelectedSubcategories(List<CategoryModel> visibleCats) {
     for (final cat in visibleCats) {
+      if (_selectedCategories[cat.uuid] != true) continue;
+      if (_includeWithoutSubcategory[cat.uuid] == true) return true;
       final subMap = _selectedSubcategories[cat.uuid];
-      if (subMap == null) continue;
-      if (subMap.values.any((v) => v == true)) return true;
+      if (subMap != null && subMap.values.any((v) => v == true)) return true;
     }
     return false;
   }
@@ -307,6 +336,15 @@ class _StatsPageState extends State<StatsPage> {
         });
       });
 
+      // «Χωρίς υποκατηγορία»: μόνο τσεκαρισμένες, ορατές κατηγορίες.
+      final selectedWithoutSubcategoryCategoryIds = <String>{};
+      for (final cat in visibleCategories) {
+        if (_selectedCategories[cat.uuid] == true &&
+            _includeWithoutSubcategory[cat.uuid] == true) {
+          selectedWithoutSubcategoryCategoryIds.add(cat.uuid);
+        }
+      }
+
       // ✅ Single-source filter (provider helper) — no duplicated filters here
       final filtered = transactionsP.getFilteredTransactionsForPeriod(
         _periodKey,
@@ -318,6 +356,8 @@ class _StatsPageState extends State<StatsPage> {
         accountIds: selectedAccountIds,
         categoryIds: selectedCategoryIds,
         subcategoryIds: selectedSubIds,
+        withoutSubcategoryCategoryIds:
+            selectedWithoutSubcategoryCategoryIds,
         movementType: _movementType, // 'income' | 'expense'
         categoryTypeOf: (categoryId) {
           final cat = categoriesP.getCategoryByUuid(categoryId);
@@ -353,7 +393,9 @@ class _StatsPageState extends State<StatsPage> {
             : null;
 
         String subName = '';
-        if (t.categoryId != null && t.subcategoryId != null) {
+        if (SubcategoryPolicy.isWithoutSubcategory(t.subcategoryId)) {
+          subName = SubcategoryPolicy.withoutSubcategoryLabel;
+        } else if (t.categoryId != null) {
           final sub = categoriesP.getSubcategoryByUuid(
             t.categoryId!,
             t.subcategoryId!,
@@ -1520,6 +1562,21 @@ class _StatsPageState extends State<StatsPage> {
                         ),
                     ],
                   ),
+                  if (catSelected)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 24.0),
+                      child: CheckboxListTile(
+                        dense: true,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        title: Text(
+                          SubcategoryPolicy.withoutSubcategoryLabel,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        value: _includeWithoutSubcategory[cat.uuid] ?? false,
+                        onChanged: (val) =>
+                            _onWithoutSubcategoryChanged(cat.uuid, val),
+                      ),
+                    ),
                   if (isExpanded && subs.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(left: 24.0),
@@ -1695,6 +1752,13 @@ class _StatsPageState extends State<StatsPage> {
       selectedSubcategoriesCount += subMap.values.where((v) => v).length;
     });
 
+    int selectedWithoutSubcategoryCount = 0;
+    _includeWithoutSubcategory.forEach((categoryId, selected) {
+      if (selected && _selectedCategories[categoryId] == true) {
+        selectedWithoutSubcategoryCount++;
+      }
+    });
+
     final periodText = (_fromDate != null && _toDate != null)
         ? '${_dateFormat.format(_fromDate!)} - ${_dateFormat.format(_toDate!)}'
         : '-';
@@ -1770,6 +1834,13 @@ class _StatsPageState extends State<StatsPage> {
                   'Υποκατηγορίες',
                   '$selectedSubcategoriesCount επιλεγμένες',
                 ),
+                if (selectedWithoutSubcategoryCount > 0)
+                  _summaryRow(
+                    Icons.remove_circle_outline,
+                    SubcategoryPolicy.withoutSubcategoryLabel,
+                    'Σε $selectedWithoutSubcategoryCount '
+                        '${selectedWithoutSubcategoryCount == 1 ? 'κατηγορία' : 'κατηγορίες'}',
+                  ),
                 _summaryRow(Icons.sort, 'Ταξινόμηση', _sortBy.label),
                 _summaryRow(Icons.grid_view, 'Ομαδοποίηση', _groupBy.label),
                 _summaryRow(

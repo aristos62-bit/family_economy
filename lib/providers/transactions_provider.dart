@@ -13,6 +13,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:family_economy/core/utils/account_balance.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/subcategory_policy.dart';
 
 /// Transaction model για charts (lightweight)
 class TransactionModel {
@@ -130,6 +131,15 @@ class TransactionsProvider extends ChangeNotifier {
     final cached = _periodCache[period] ?? const <TransactionModel>[];
     if (includePendingScheduled) return cached;
     return cached.where((t) => !t.isPendingScheduled).toList(growable: false);
+  }
+
+  /// Test-only: γεμίζει το cache μιας περιόδου χωρίς Firebase.
+  @visibleForTesting
+  void seedPeriodCacheForTest(
+    String period,
+    List<TransactionModel> transactions,
+  ) {
+    _periodCache[period] = List<TransactionModel>.of(transactions);
   }
 
   /// Check if a period is currently loading
@@ -383,6 +393,7 @@ class TransactionsProvider extends ChangeNotifier {
         Set<String>? accountIds,
         Set<String>? categoryIds,
         Set<String>? subcategoryIds,
+        Set<String> withoutSubcategoryCategoryIds = const <String>{},
         String? movementType, // 'income' | 'expense'
         String? Function(String categoryId)? categoryTypeOf,
       }) {
@@ -423,10 +434,18 @@ class TransactionsProvider extends ChangeNotifier {
         if (catId == null || !categoryIds.contains(catId)) return false;
       }
 
-      // selected subcategories
-      if (subcategoryIds != null && subcategoryIds.isNotEmpty) {
-        final subId = t.subcategoryId;
-        if (subId == null || !subcategoryIds.contains(subId)) return false;
+      // selected subcategories (and «χωρίς υποκατηγορία» per category)
+      final hasSubcategoryFilter =
+          (subcategoryIds?.isNotEmpty ?? false) ||
+          withoutSubcategoryCategoryIds.isNotEmpty;
+      if (hasSubcategoryFilter) {
+        final matches = SubcategoryPolicy.matchesSelection(
+          subcategoryId: t.subcategoryId,
+          categoryId: catId,
+          subcategoryIds: subcategoryIds ?? const <String>{},
+          withoutSubcategoryCategoryIds: withoutSubcategoryCategoryIds,
+        );
+        if (!matches) return false;
       }
 
       return true;
