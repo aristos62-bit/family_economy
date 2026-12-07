@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:family_economy/core/data/user_doc_policy.dart';
-import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
@@ -77,6 +76,15 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
   String? _categoryId;
   String? _subcategoryId;
   bool _creatingDefault = false;
+
+  // E112: inline validation μέσα στο sheet — το SnackBar του root Scaffold
+  // κρύβεται πίσω από το full-height bottom sheet.
+  String? _amountError;
+  String? _categoryError;
+  String? _subcategoryError;
+
+  String? get _formError =>
+      _amountError ?? _categoryError ?? _subcategoryError;
 
   late TextEditingController _amountController;
   late TextEditingController _notesController; // ✅ ΝΕΟ
@@ -313,10 +321,13 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
                     setState(() {
                       _categoryId = v;
                       _subcategoryId = null;
+                      _categoryError = null;
+                      _subcategoryError = null;
                     });
                   },
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
+                  decoration: InputDecoration(
+                    border: const OutlineInputBorder(),
+                    errorText: _categoryError,
                   ),
                 ),
               ),
@@ -341,9 +352,13 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
                       onChanged:
                           (_categoryId == null || subcategoryItems.isEmpty)
                           ? null
-                          : (v) => setState(() => _subcategoryId = v),
-                      decoration: const InputDecoration(
-                        border: OutlineInputBorder(),
+                          : (v) => setState(() {
+                              _subcategoryId = v;
+                              _subcategoryError = null;
+                            }),
+                      decoration: InputDecoration(
+                        border: const OutlineInputBorder(),
+                        errorText: _subcategoryError,
                       ),
                     ),
                     if (showSubcategoryLoading)
@@ -394,6 +409,12 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
                 hint: '0,00',
                 policy: AmountFieldPolicy.moneyRequired,
                 textInputAction: TextInputAction.done,
+                externalErrorText: _amountError,
+                onChanged: (_) {
+                  if (_amountError != null) {
+                    setState(() => _amountError = null);
+                  }
+                },
               ),
             ),
 
@@ -421,6 +442,50 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
 
             const SizedBox(height: 12),
 
+            if (_formError != null) ...[
+              Semantics(
+                liveRegion: true,
+                label: _formError,
+                child: ExcludeSemantics(
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color: ColorsUI.getError(
+                        brightness,
+                      ).withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: ColorsUI.getError(brightness),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.error_outline,
+                          size: 20,
+                          color: ColorsUI.getError(brightness),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _formError!,
+                            style: TypographyUI.bodySmall(brightness).copyWith(
+                              color: ColorsUI.getError(brightness),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+            ],
+
             Semantics(
               button: true,
               label: 'Αποθήκευση κίνησης',
@@ -439,13 +504,14 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
                     AmountFieldPolicy.moneyRequired,
                   );
                   if (parsed is! AmountValid) {
-                    AppMessenger.error(
-                      context,
-                      MessagePolicy.amountError(
+                    setState(() {
+                      _amountError = MessagePolicy.amountError(
                         parsed,
                         AmountFieldPolicy.moneyRequired,
-                      ),
-                    );
+                      );
+                      _categoryError = null;
+                      _subcategoryError = null;
+                    });
                     return;
                   }
 
@@ -453,17 +519,20 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
                   // (ισχύει και για παλιές κινήσεις με null).
                   if (!isTransfer) {
                     if (_categoryId == null) {
-                      AppMessenger.error(
-                        context,
-                        'Παρακαλώ επιλέξτε κατηγορία',
-                      );
+                      setState(() {
+                        _amountError = null;
+                        _categoryError = 'Παρακαλώ επιλέξτε κατηγορία';
+                        _subcategoryError = null;
+                      });
                       return;
                     }
                     if (_subcategoryId == null) {
-                      AppMessenger.error(
-                        context,
-                        'Παρακαλώ επιλέξτε υποκατηγορία',
-                      );
+                      setState(() {
+                        _amountError = null;
+                        _categoryError = null;
+                        _subcategoryError =
+                            'Παρακαλώ επιλέξτε υποκατηγορία';
+                      });
                       return;
                     }
                   }
@@ -510,17 +579,15 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
     final model = result.model;
     setState(() {
       _creatingDefault = false;
-      if (model != null) _subcategoryId = model.uuid;
+      if (model != null) {
+        _subcategoryId = model.uuid;
+        _subcategoryError = null;
+      } else {
+        _subcategoryError = result.outcome == DefaultSubcategoryOutcome.denied
+            ? MessagePolicy.writeDenied
+            : MessagePolicy.actionError('δημιουργίας υποκατηγορίας');
+      }
     });
-
-    if (model != null) return;
-
-    AppMessenger.error(
-      context,
-      result.outcome == DefaultSubcategoryOutcome.denied
-          ? MessagePolicy.writeDenied
-          : MessagePolicy.actionError('δημιουργίας υποκατηγορίας'),
-    );
   }
 
   Widget _fieldCard(
