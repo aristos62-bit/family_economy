@@ -6,6 +6,7 @@ import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
+import 'package:family_economy/core/utils/subcategory_policy.dart';
 import 'package:family_economy/core/widgets/custom_currency_field.dart';
 import 'package:provider/provider.dart';
 import 'package:family_economy/providers/categories_provider.dart';
@@ -75,6 +76,7 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
   String? _accountId;
   String? _categoryId;
   String? _subcategoryId;
+  bool _creatingDefault = false;
 
   late TextEditingController _amountController;
   late TextEditingController _notesController; // ✅ ΝΕΟ
@@ -89,8 +91,8 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
     _date = ts is Timestamp ? ts.toDate() : DateTime.now();
 
     _accountId = tx['account_id'] as String?;
-    _categoryId = tx['category_id'] as String?;
-    _subcategoryId = tx['subcategory_id'] as String?;
+    _categoryId = _normalizeId(tx['category_id'] as String?);
+    _subcategoryId = _normalizeId(tx['subcategory_id'] as String?);
 
     final amount = parseStoredAmount(tx['amount'])?.abs() ?? 0.0;
     _amountController = TextEditingController(
@@ -104,6 +106,11 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
       context,
       'Επεξεργασία Κίνησης. Τροποποιήστε τα στοιχεία και πατήστε Αποθήκευση.',
     );
+  }
+
+  static String? _normalizeId(String? value) {
+    final trimmed = value?.trim();
+    return trimmed == null || trimmed.isEmpty ? null : trimmed;
   }
 
   @override
@@ -131,19 +138,46 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
           ) // δεν θα χρησιμοποιηθεί, απλά για να μην είναι null
         : categoriesProvider.getCategoriesByType(txType);
 
-    // ✅ Reset category ΜΟΝΟ για income/expense
-    if (!isTransfer && _categoryId != null && _categoryId!.isNotEmpty) {
-      final existsInFiltered = categories.any((c) => c.uuid == _categoryId);
-      if (!existsInFiltered) {
-        _categoryId = null;
-        _subcategoryId = null;
-      }
-    }
+    // AUD-061/AUD-049: κράτα τα raw ids ακόμη κι αν η κατηγορία/υποκατηγορία
+    // δεν είναι πλέον ενεργή· το dropdown παίρνει synthetic item.
+    final categoryIsActive = _categoryId != null &&
+        categories.any((c) => c.uuid == _categoryId);
+    final categoryItems = <DropdownMenuItem<String>>[
+      ...categories.map(
+        (c) => DropdownMenuItem(value: c.uuid, child: Text(c.name)),
+      ),
+      if (_categoryId != null && !categoryIsActive)
+        DropdownMenuItem(
+          value: _categoryId!,
+          child: const Text('(Διαγραμμένη κατηγορία)'),
+        ),
+    ];
 
     // ✅ Υποκατηγορίες μόνο για την επιλεγμένη κατηγορία
-    final subcategories = (_categoryId == null || _categoryId!.isEmpty)
+    final subcategories = _categoryId == null
         ? const <SubcategoryModel>[]
         : categoriesProvider.getSubcategoriesForCategory(_categoryId!);
+    final subcategoryItems = <DropdownMenuItem<String>>[
+      ...subcategories.map(
+        (s) => DropdownMenuItem(value: s.uuid, child: Text(s.name)),
+      ),
+      if (_subcategoryId != null &&
+          !subcategories.any((s) => s.uuid == _subcategoryId))
+        DropdownMenuItem(
+          value: _subcategoryId!,
+          child: const Text('(Διαγραμμένη υποκατηγορία)'),
+        ),
+    ];
+
+    final subcategoriesLoaded = categoryIsActive &&
+        categoriesProvider.hasSubcategoriesLoadedFor(_categoryId!);
+    final showSubcategoryLoading =
+        !isTransfer && categoryIsActive && !subcategoriesLoaded;
+    final showDefaultAction = !isTransfer &&
+        categoryIsActive &&
+        subcategoriesLoaded &&
+        subcategories.isEmpty &&
+        _subcategoryId == null;
 
     // E16/E26: κρατά τον λογαριασμό της κίνησης ακόμη κι αν έχει
     // αρχειοθετηθεί, ώστε το dropdown να μην έχει orphan `initialValue`.
@@ -273,14 +307,8 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
                 title: 'Κατηγορία',
                 child: DropdownButtonFormField<String>(
                   initialValue: _categoryId,
-                  items: categories
-                      .map(
-                        (c) => DropdownMenuItem(
-                          value: c.uuid,
-                          child: Text(c.name),
-                        ),
-                      )
-                      .toList(),
+                  items: categoryItems,
+                  hint: const Text('Επιλέξτε κατηγορία'),
                   onChanged: (v) {
                     setState(() {
                       _categoryId = v;
@@ -299,22 +327,57 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
               _fieldCard(
                 brightness,
                 title: 'Υποκατηγορία',
-                child: DropdownButtonFormField<String>(
-                  initialValue: _subcategoryId,
-                  items: subcategories
-                      .map(
-                        (s) => DropdownMenuItem(
-                          value: s.uuid,
-                          child: Text(s.name),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    DropdownButtonFormField<String>(
+                      key: ValueKey<String>(
+                        'subcategory-${_categoryId ?? ''}-'
+                        '${_subcategoryId ?? ''}',
+                      ),
+                      initialValue: _subcategoryId,
+                      items: subcategoryItems,
+                      hint: const Text('Επιλέξτε υποκατηγορία'),
+                      onChanged:
+                          (_categoryId == null || subcategoryItems.isEmpty)
+                          ? null
+                          : (v) => setState(() => _subcategoryId = v),
+                      decoration: const InputDecoration(
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                    if (showSubcategoryLoading)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          'Φόρτωση υποκατηγοριών...',
+                          style: TypographyUI.bodySmall(brightness),
                         ),
-                      )
-                      .toList(),
-                  onChanged: (_categoryId == null || _categoryId!.isEmpty)
-                      ? null
-                      : (v) => setState(() => _subcategoryId = v),
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
-                  ),
+                      ),
+                    if (showDefaultAction)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: TextButton.icon(
+                          onPressed: _creatingDefault
+                              ? null
+                              : () => _createDefaultSubcategory(txType),
+                          icon: _creatingDefault
+                              ? const ExcludeSemantics(
+                                  child: SizedBox(
+                                    width: 16,
+                                    height: 16,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  ),
+                                )
+                              : const Icon(Icons.add_circle_outline),
+                          label: Text(
+                            SubcategoryPolicy.defaultNameForType(txType),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
               ),
 
@@ -386,6 +449,25 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
                     return;
                   }
 
+                  // AUD-061: καμία αποθήκευση χωρίς πραγματική υποκατηγορία
+                  // (ισχύει και για παλιές κινήσεις με null).
+                  if (!isTransfer) {
+                    if (_categoryId == null) {
+                      AppMessenger.error(
+                        context,
+                        'Παρακαλώ επιλέξτε κατηγορία',
+                      );
+                      return;
+                    }
+                    if (_subcategoryId == null) {
+                      AppMessenger.error(
+                        context,
+                        'Παρακαλώ επιλέξτε υποκατηγορία',
+                      );
+                      return;
+                    }
+                  }
+
                   Navigator.pop(
                     context,
                     TransactionEditResult(
@@ -409,6 +491,35 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
           ],
         ),
       ),
+    );
+  }
+
+  Future<void> _createDefaultSubcategory(String txType) async {
+    final categoryId = _categoryId;
+    if (categoryId == null || _creatingDefault) return;
+
+    setState(() => _creatingDefault = true);
+    final result = await context
+        .read<CategoriesProvider>()
+        .ensureDefaultSubcategory(
+          categoryUuid: categoryId,
+          transactionType: txType,
+        );
+    if (!mounted) return;
+
+    final model = result.model;
+    setState(() {
+      _creatingDefault = false;
+      if (model != null) _subcategoryId = model.uuid;
+    });
+
+    if (model != null) return;
+
+    AppMessenger.error(
+      context,
+      result.outcome == DefaultSubcategoryOutcome.denied
+          ? MessagePolicy.writeDenied
+          : MessagePolicy.actionError('δημιουργίας υποκατηγορίας'),
     );
   }
 

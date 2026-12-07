@@ -21,6 +21,7 @@ import 'package:family_economy/core/session/session_scope.dart';
 import 'package:family_economy/core/widgets/custom_text_field.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
+import 'package:family_economy/core/utils/subcategory_policy.dart';
 import 'package:family_economy/core/utils/write_outcome.dart';
 import 'package:family_economy/services/scheduled_transactions_service.dart';
 import 'package:family_economy/core/services/transactions_actions_service.dart';
@@ -167,7 +168,7 @@ class _CategoryGrid extends StatelessWidget {
 // SUBCATEGORY GRID
 // ============================================================
 
-class _SubcategoryGrid extends StatelessWidget {
+class _SubcategoryGrid extends StatefulWidget {
   final String categoryUuid;
   final CategoriesProvider categoriesProvider;
   final String actualCategoryType;
@@ -179,12 +180,25 @@ class _SubcategoryGrid extends StatelessWidget {
   });
 
   @override
+  State<_SubcategoryGrid> createState() => _SubcategoryGridState();
+}
+
+class _SubcategoryGridState extends State<_SubcategoryGrid> {
+  bool _creatingDefault = false;
+
+  @override
   Widget build(BuildContext context) {
     final state = context.read<TransactionEntryState>();
     final brightness = Theme.of(context).brightness;
 
-    final subcategories = categoriesProvider.getSubcategoriesForCategory(
-      categoryUuid,
+    final subcategories = widget.categoriesProvider
+        .getSubcategoriesForCategory(widget.categoryUuid);
+    final loaded = widget.categoriesProvider.hasSubcategoriesLoadedFor(
+      widget.categoryUuid,
+    );
+    final showDefaultTile = SubcategoryPolicy.shouldOfferDefaultTile(
+      loaded: loaded,
+      activeCount: subcategories.length,
     );
 
     return Column(
@@ -192,48 +206,36 @@ class _SubcategoryGrid extends StatelessWidget {
       children: [
         const SizedBox(height: 12),
 
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Semantics(
-              header: true,
-              child: Text(
-                'Επίλεξε υποκατηγορία',
-                style: TypographyUI.titleMedium(brightness),
-              ),
-            ),
-            Semantics(
-              button: true,
-              label: 'Παράλειψη υποκατηγορίας',
-              child: TextButton(
-                onPressed: () {
-                  state.selectSubcategory(null, null);
-                  AccessibilityService.announcePolite(
-                    'Παράλειψη υποκατηγορίας',
-                  );
-                },
-                child: Text(
-                  'Παράλειψη',
-                  style: TypographyUI.bodyMedium(
-                    brightness,
-                  ).copyWith(color: ColorsUI.getPrimary(brightness)),
-                ),
-              ),
-            ),
-          ],
+        Semantics(
+          header: true,
+          child: Text(
+            'Επίλεξε υποκατηγορία',
+            style: TypographyUI.titleMedium(brightness),
+          ),
         ),
 
         const SizedBox(height: 12),
 
-        if (subcategories.isEmpty)
+        if (!loaded)
           Padding(
-            padding: const EdgeInsets.all(24.0),
+            padding: const EdgeInsets.symmetric(vertical: 24),
             child: Center(
-              child: Text(
-                'Δεν υπάρχουν υποκατηγορίες',
-                style: TypographyUI.bodyMedium(brightness),
+              child: Semantics(
+                liveRegion: true,
+                label: 'Φόρτωση υποκατηγοριών. Παρακαλώ περιμένετε.',
+                child: const ExcludeSemantics(
+                  child: CircularProgressIndicator(),
+                ),
               ),
             ),
+          )
+        else if (showDefaultTile)
+          _DefaultSubcategoryTile(
+            name: SubcategoryPolicy.defaultNameForType(
+              widget.actualCategoryType,
+            ),
+            busy: _creatingDefault,
+            onTap: _createDefault,
           )
         else
           GridView.builder(
@@ -264,7 +266,7 @@ class _SubcategoryGrid extends StatelessWidget {
                   iconPath: IconMapper.getIconPath(
                     'subcategory',
                     iconIndex,
-                    categoryType: actualCategoryType,
+                    categoryType: widget.actualCategoryType,
                   ),
                   onTap: () {
                     state.selectSubcategory(uuid, name);
@@ -280,11 +282,99 @@ class _SubcategoryGrid extends StatelessWidget {
     );
   }
 
+  Future<void> _createDefault() async {
+    if (_creatingDefault) return;
+
+    setState(() => _creatingDefault = true);
+    final result = await widget.categoriesProvider.ensureDefaultSubcategory(
+      categoryUuid: widget.categoryUuid,
+      transactionType: widget.actualCategoryType,
+    );
+    if (!mounted) return;
+    setState(() => _creatingDefault = false);
+
+    final model = result.model;
+    if (model != null) {
+      context.read<TransactionEntryState>().selectSubcategory(
+        model.uuid,
+        model.name,
+      );
+      AccessibilityService.announcePolite('Επιλέχθηκε ${model.name}');
+      return;
+    }
+
+    AppMessenger.error(
+      context,
+      result.outcome == DefaultSubcategoryOutcome.denied
+          ? MessagePolicy.writeDenied
+          : MessagePolicy.actionError('δημιουργίας υποκατηγορίας'),
+    );
+  }
+
   int _getCrossAxisCount(BuildContext context) {
     final width = MediaQuery.of(context).size.width;
     if (width > 900) return 5;
     if (width > 600) return 4;
     return 3;
+  }
+}
+
+/// Πλακίδιο δημιουργίας πραγματικής default υποκατηγορίας (AUD-061).
+class _DefaultSubcategoryTile extends StatelessWidget {
+  final String name;
+  final bool busy;
+  final VoidCallback onTap;
+
+  const _DefaultSubcategoryTile({
+    required this.name,
+    required this.busy,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+
+    return AccessibilityService.accessibleButton(
+      label: name,
+      hint: 'Δημιουργία και επιλογή default υποκατηγορίας',
+      onPressed: busy ? null : onTap,
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: ColorsUI.getSurface(brightness),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: ColorsUI.getBorder(brightness)),
+        ),
+        child: Row(
+          children: [
+            if (busy)
+              const ExcludeSemantics(
+                child: SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              )
+            else
+              ExcludeSemantics(
+                child: Icon(
+                  Icons.add_circle_outline,
+                  color: ColorsUI.getPrimary(brightness),
+                ),
+              ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                name,
+                style: TypographyUI.bodyMedium(brightness),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -667,6 +757,16 @@ class _SaveButtonState extends State<_SaveButton> {
 
                   if (!state.isTransfer && state.selectedCategoryUuid == null) {
                     AppMessenger.error(context, 'Παρακαλώ επιλέξτε κατηγορία');
+                    return;
+                  }
+
+                  // AUD-061: καμία νέα κίνηση χωρίς πραγματική υποκατηγορία.
+                  if (!state.isTransfer &&
+                      state.selectedSubcategoryUuid == null) {
+                    AppMessenger.error(
+                      context,
+                      'Παρακαλώ επιλέξτε υποκατηγορία',
+                    );
                     return;
                   }
                   // ✅ SNAPSHOT values BEFORE dialog

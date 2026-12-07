@@ -1,11 +1,28 @@
 // ============================================================
 // FILE: subcategory_policy.dart
 // Path: lib/core/utils/subcategory_policy.dart
-// Ρόλος: Ένα σημείο αλήθειας για κινήσεις χωρίς υποκατηγορία (AUD-059).
+// Ρόλος: Ένα σημείο αλήθειας για κινήσεις χωρίς υποκατηγορία (AUD-059)
+// και για την πραγματική default υποκατηγορία (AUD-061).
 // - Κλειδί, κείμενο και αναγνώριση κενού (null / '' / whitespace).
 // - Κανόνας επιλογής για αναφορές, exports και γραφήματα.
+// - Σταθερό id/όνομα και πλάνο δημιουργίας default υποκατηγορίας.
 // - Χωρίς Flutter/Firebase: μόνο καθαρές συναρτήσεις.
 // ============================================================
+
+/// Πλάνο για την εξασφάλιση πραγματικής default υποκατηγορίας (AUD-061).
+enum DefaultSubcategoryPlan {
+  /// Υπάρχει ήδη ενεργή default με το αναμενόμενο όνομα.
+  useActive,
+
+  /// Υπάρχει διαγραμμένη default (όχι hidden) → μόνο un-delete.
+  restoreDeleted,
+
+  /// Δεν υπάρχει default και το σταθερό id είναι ελεύθερο.
+  createFixedId,
+
+  /// Το σταθερό id είναι κατειλημμένο ή υπάρχει hidden default → auto id.
+  createAutoId,
+}
 
 /// Κανόνας για κινήσεις χωρίς υποκατηγορία («Παράλειψη»).
 class SubcategoryPolicy {
@@ -43,5 +60,40 @@ class SubcategoryPolicy {
     }
 
     return subcategoryIds.contains(subcategoryId);
+  }
+
+  // ============================================================
+  // AUD-061 — πραγματική default υποκατηγορία
+  // ============================================================
+
+  /// Σταθερό doc id όταν είναι ελεύθερο. Δεν συγκρούεται με τα ids του
+  /// onboarding (`sub-N`, `cat-type-N`) ούτε με Firestore auto-ids.
+  static const String defaultSubcategoryDocId = 'sub-default';
+
+  /// Όνομα default ανά τύπο κίνησης.
+  static String defaultNameForType(String type) =>
+      type == 'income' ? 'Χωρίς Υποκατηγορία' : 'Χωρίς Κατηγορία';
+
+  /// Το πλακίδιο default εμφανίζεται μόνο όταν η κατηγορία έχει φορτώσει
+  /// και δεν έχει καμία ενεργή υποκατηγορία.
+  static bool shouldOfferDefaultTile({
+    required bool loaded,
+    required int activeCount,
+  }) => loaded && activeCount == 0;
+
+  /// Απόφαση πριν από κάθε εγγραφή· τηρεί τους περιορισμούς των rules
+  /// (καμία αλλαγή `hidden`, κανένα update σε υπάρχον doc με `created_at`).
+  static DefaultSubcategoryPlan planDefaultSubcategory({
+    required bool hasActive,
+    required bool hasDeleted,
+    required bool hasHidden,
+    required bool fixedIdOccupied,
+  }) {
+    if (hasActive) return DefaultSubcategoryPlan.useActive;
+    if (hasDeleted) return DefaultSubcategoryPlan.restoreDeleted;
+    if (hasHidden || fixedIdOccupied) {
+      return DefaultSubcategoryPlan.createAutoId;
+    }
+    return DefaultSubcategoryPlan.createFixedId;
   }
 }

@@ -9,6 +9,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/subcategory_policy.dart';
+import 'package:family_economy/core/utils/write_outcome.dart';
 
 class CategoryModel {
   final String uuid;
@@ -157,6 +159,26 @@ class SubcategoryModel {
   }
 }
 
+/// Έκβαση της εξασφάλισης πραγματικής default υποκατηγορίας (AUD-061).
+enum DefaultSubcategoryOutcome {
+  created,
+  restored,
+  existing,
+  denied,
+  failed,
+  notLoaded,
+}
+
+/// Αποτέλεσμα με το μοντέλο (όταν υπάρχει) και την έκβαση για σωστό μήνυμα.
+class DefaultSubcategoryResult {
+  final SubcategoryModel? model;
+  final DefaultSubcategoryOutcome outcome;
+
+  const DefaultSubcategoryResult({required this.outcome, this.model});
+
+  bool get isSuccess => model != null;
+}
+
 class CategoriesProvider extends ChangeNotifier {
   final String userId;
 
@@ -174,6 +196,13 @@ class CategoriesProvider extends ChangeNotifier {
 
   bool _subcategoriesLoaded = false;
   bool get hasSubcategoriesLoaded => _subcategoriesLoaded;
+
+  /// AUD-061: φόρτωση **της συγκεκριμένης** κατηγορίας.
+  ///
+  /// Δεν συνδυάζεται με το global [_subcategoriesLoaded]: εκείνο γίνεται true
+  /// μόλις φτάσει το πρώτο snapshot οποιασδήποτε κατηγορίας.
+  bool hasSubcategoriesLoadedFor(String categoryUuid) =>
+      _subcategoriesByCategory.containsKey(categoryUuid);
 
   // ============================================================
   // ✅ NEW: firstLoad readiness (complete after first snapshot OR error/early-exit)
@@ -459,6 +488,227 @@ class CategoriesProvider extends ChangeNotifier {
     } catch (_) {
       return null;
     }
+  }
+
+  // ============================================================
+  // AUD-061 — πραγματική default υποκατηγορία
+  // ============================================================
+
+  /// Εξασφαλίζει ενεργή default υποκατηγορία για την [categoryUuid].
+  ///
+  /// Χρησιμοποιεί μόνο τον τοπικό χάρτη (καμία επιπλέον ανάγνωση):
+  /// - ενεργή με το σωστό όνομα → επιστροφή,
+  /// - διαγραμμένη → μόνο `deleted: false` + `updated_at`,
+  /// - hidden ή κατειλημμένο σταθερό id → νέα default με auto id,
+  /// - αλλιώς → δημιουργία στο σταθερό id χωρίς merge.
+  Future<DefaultSubcategoryResult> ensureDefaultSubcategory({
+    required String categoryUuid,
+    required String transactionType,
+  }) async {
+    final uid = userId.trim();
+    if (uid.isEmpty) {
+      return const DefaultSubcategoryResult(
+        outcome: DefaultSubcategoryOutcome.failed,
+      );
+    }
+
+    if (!_subcategoriesByCategory.containsKey(categoryUuid)) {
+      return const DefaultSubcategoryResult(
+        outcome: DefaultSubcategoryOutcome.notLoaded,
+      );
+    }
+
+    final name = SubcategoryPolicy.defaultNameForType(transactionType);
+    final normalizedName = name.trim().toLowerCase();
+    final fixedId = SubcategoryPolicy.defaultSubcategoryDocId;
+    final raw =
+        _subcategoriesByCategory[categoryUuid] ?? const <SubcategoryModel>[];
+
+    bool matchesName(SubcategoryModel s) =>
+        s.name.trim().toLowerCase() == normalizedName;
+
+    final nameMatches = raw.where(matchesName).toList();
+
+    SubcategoryModel? fixedDoc;
+    for (final sub in raw) {
+      if (sub.uuid == fixedId) {
+        fixedDoc = sub;
+        break;
+      }
+    }
+
+    final hasActive = nameMatches.any((s) => !s.deleted && !s.hidden);
+    final hasDeleted = nameMatches.any((s) => s.deleted && !s.hidden);
+    final hasHidden = nameMatches.any((s) => s.hidden);
+    final fixedIdOccupied = fixedDoc != null && !matchesName(fixedDoc);
+
+    final plan = SubcategoryPolicy.planDefaultSubcategory(
+      hasActive: hasActive,
+      hasDeleted: hasDeleted,
+      hasHidden: hasHidden,
+      fixedIdOccupied: fixedIdOccupied,
+    );
+
+    final collection = FirebaseFirestore.instance
+        .collection('users')
+        .doc(uid)
+        .collection('categories')
+        .doc(categoryUuid)
+        .collection('subcategories');
+
+    switch (plan) {
+      case DefaultSubcategoryPlan.useActive:
+        final model = nameMatches.firstWhere((s) => !s.deleted && !s.hidden);
+        DebugConfig.print(
+          'AUD-061 default subcategory: plan=$plan outcome=existing',
+        );
+        return DefaultSubcategoryResult(
+          outcome: DefaultSubcategoryOutcome.existing,
+          model: model,
+        );
+
+      case DefaultSubcategoryPlan.restoreDeleted:
+        final target = nameMatches.firstWhere((s) => s.deleted && !s.hidden);
+        final writeOutcome = await awaitWriteOutcome(
+          collection.doc(target.uuid).update({
+            'deleted': false,
+            'updated_at': FieldValue.serverTimestamp(),
+          }),
+        );
+
+        if (writeOutcome == WriteOutcome.confirmed ||
+            writeOutcome == WriteOutcome.queued) {
+          DebugConfig.print(
+            'AUD-061 default subcategory: plan=$plan outcome=restored',
+          );
+          return DefaultSubcategoryResult(
+            outcome: DefaultSubcategoryOutcome.restored,
+            model: _copySubcategory(
+              target,
+              deleted: false,
+              updatedAt: DateTime.now(),
+            ),
+          );
+        }
+
+        final recheck = _activeDefaultByName(categoryUuid, normalizedName);
+        if (recheck != null) {
+          return DefaultSubcategoryResult(
+            outcome: DefaultSubcategoryOutcome.existing,
+            model: recheck,
+          );
+        }
+
+        DebugConfig.print(
+          'AUD-061 default subcategory: plan=$plan outcome=$writeOutcome',
+        );
+        return DefaultSubcategoryResult(
+          outcome: writeOutcome == WriteOutcome.denied
+              ? DefaultSubcategoryOutcome.denied
+              : DefaultSubcategoryOutcome.failed,
+        );
+
+      case DefaultSubcategoryPlan.createFixedId:
+      case DefaultSubcategoryPlan.createAutoId:
+        final ref = plan == DefaultSubcategoryPlan.createFixedId
+            ? collection.doc(fixedId)
+            : collection.doc();
+        final writeOutcome = await awaitWriteOutcome(
+          ref.set({
+            'uuid': ref.id,
+            'user_id': uid,
+            'category_id': categoryUuid,
+            'name': name,
+            'icon_index': 0,
+            'color': null,
+            'is_system': false,
+            'hidden': false,
+            'display_order': 0,
+            'created_at': FieldValue.serverTimestamp(),
+            'updated_at': FieldValue.serverTimestamp(),
+            'deleted': false,
+          }),
+        );
+
+        if (writeOutcome == WriteOutcome.confirmed ||
+            writeOutcome == WriteOutcome.queued) {
+          DebugConfig.print(
+            'AUD-061 default subcategory: plan=$plan outcome=created',
+          );
+          final now = DateTime.now();
+          return DefaultSubcategoryResult(
+            outcome: DefaultSubcategoryOutcome.created,
+            model: SubcategoryModel(
+              uuid: ref.id,
+              userId: uid,
+              categoryId: categoryUuid,
+              name: name,
+              iconIndex: 0,
+              color: null,
+              isSystem: false,
+              hidden: false,
+              displayOrder: 0,
+              createdAt: now,
+              updatedAt: now,
+              deleted: false,
+            ),
+          );
+        }
+
+        final recheck = _activeDefaultByName(categoryUuid, normalizedName);
+        if (recheck != null) {
+          return DefaultSubcategoryResult(
+            outcome: DefaultSubcategoryOutcome.existing,
+            model: recheck,
+          );
+        }
+
+        DebugConfig.print(
+          'AUD-061 default subcategory: plan=$plan outcome=$writeOutcome',
+        );
+        return DefaultSubcategoryResult(
+          outcome: writeOutcome == WriteOutcome.denied
+              ? DefaultSubcategoryOutcome.denied
+              : DefaultSubcategoryOutcome.failed,
+        );
+    }
+  }
+
+  SubcategoryModel? _activeDefaultByName(
+    String categoryUuid,
+    String normalizedName,
+  ) {
+    final raw = _subcategoriesByCategory[categoryUuid];
+    if (raw == null) return null;
+    for (final sub in raw) {
+      if (!sub.deleted &&
+          !sub.hidden &&
+          sub.name.trim().toLowerCase() == normalizedName) {
+        return sub;
+      }
+    }
+    return null;
+  }
+
+  SubcategoryModel _copySubcategory(
+    SubcategoryModel source, {
+    required bool deleted,
+    required DateTime updatedAt,
+  }) {
+    return SubcategoryModel(
+      uuid: source.uuid,
+      userId: source.userId,
+      categoryId: source.categoryId,
+      name: source.name,
+      iconIndex: source.iconIndex,
+      color: source.color,
+      isSystem: source.isSystem,
+      hidden: source.hidden,
+      displayOrder: source.displayOrder,
+      createdAt: source.createdAt,
+      updatedAt: updatedAt,
+      deleted: deleted,
+    );
   }
 
   // ============================================================

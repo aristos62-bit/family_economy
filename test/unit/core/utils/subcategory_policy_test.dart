@@ -177,4 +177,110 @@ void main() {
       );
     });
   });
+
+  group('SubcategoryPolicy default subcategory — AUD-061', () {
+    test('default name follows transaction type', () {
+      expect(
+        SubcategoryPolicy.defaultNameForType('income'),
+        'Χωρίς Υποκατηγορία',
+      );
+      expect(
+        SubcategoryPolicy.defaultNameForType('expense'),
+        'Χωρίς Κατηγορία',
+      );
+      expect(
+        SubcategoryPolicy.defaultNameForType('other'),
+        'Χωρίς Κατηγορία',
+      );
+    });
+
+    test('default doc id does not collide with onboarding ids', () {
+      expect(SubcategoryPolicy.defaultSubcategoryDocId, 'sub-default');
+      expect(SubcategoryPolicy.defaultSubcategoryDocId, isNot('sub-1'));
+    });
+
+    test('default tile only after load and zero active subcategories', () {
+      expect(
+        SubcategoryPolicy.shouldOfferDefaultTile(
+          loaded: false,
+          activeCount: 0,
+        ),
+        isFalse,
+      );
+      expect(
+        SubcategoryPolicy.shouldOfferDefaultTile(
+          loaded: true,
+          activeCount: 0,
+        ),
+        isTrue,
+      );
+      expect(
+        SubcategoryPolicy.shouldOfferDefaultTile(
+          loaded: true,
+          activeCount: 1,
+        ),
+        isFalse,
+      );
+    });
+
+    test('active default wins over deleted or hidden copies', () {
+      expect(
+        SubcategoryPolicy.planDefaultSubcategory(
+          hasActive: true,
+          hasDeleted: true,
+          hasHidden: true,
+          fixedIdOccupied: true,
+        ),
+        DefaultSubcategoryPlan.useActive,
+      );
+    });
+
+    test('deleted default is restored before creating a new one', () {
+      expect(
+        SubcategoryPolicy.planDefaultSubcategory(
+          hasActive: false,
+          hasDeleted: true,
+          hasHidden: true,
+          fixedIdOccupied: false,
+        ),
+        DefaultSubcategoryPlan.restoreDeleted,
+      );
+    });
+
+    test('hidden default forces a new auto-id default', () {
+      expect(
+        SubcategoryPolicy.planDefaultSubcategory(
+          hasActive: false,
+          hasDeleted: false,
+          hasHidden: true,
+          fixedIdOccupied: false,
+        ),
+        DefaultSubcategoryPlan.createAutoId,
+      );
+    });
+
+    test('occupied fixed id forces a new auto-id default', () {
+      expect(
+        SubcategoryPolicy.planDefaultSubcategory(
+          hasActive: false,
+          hasDeleted: false,
+          hasHidden: false,
+          fixedIdOccupied: true,
+        ),
+        DefaultSubcategoryPlan.createAutoId,
+      );
+    });
+
+    test('free fixed id is used when nothing exists', () {
+      expect(
+        SubcategoryPolicy.planDefaultSubcategory(
+          hasActive: false,
+          hasDeleted: false,
+          hasHidden: false,
+          fixedIdOccupied: false,
+        ),
+        DefaultSubcategoryPlan.createFixedId,
+      );
+    });
+  });
 }

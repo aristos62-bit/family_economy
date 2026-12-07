@@ -134,7 +134,8 @@ class TransactionEntryState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void selectSubcategory(String? uuid, String? name) {
+  /// AUD-061: υποχρεωτική πραγματική υποκατηγορία — όχι null/κενό.
+  void selectSubcategory(String uuid, String name) {
     selectedSubcategoryUuid = uuid;
     selectedSubcategoryName = name;
     _currentStep = EntryStep.details;
@@ -266,6 +267,8 @@ class TransactionEntryState extends ChangeNotifier {
     if (isTransfer) {
       return selectedAccountUuid != null && selectedTargetAccountUuid != null;
     }
-    return selectedAccountUuid != null && selectedCategoryUuid != null;
+    return selectedAccountUuid != null &&
+        selectedCategoryUuid != null &&
+        selectedSubcategoryUuid != null;
   }
 }

@@ -24,10 +24,10 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.4.0+40** |
-| Τελευταίο κεφάλαιο | **94** — AUD-059: «Χωρίς υποκατηγορία» σε αναφορές, exports και graf_5 |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **720/720** · rules emulator ✅ **131/131** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.3.30+37) · apk release ✅ (2.4.0+40) · Windows installer ✅ (2.3.24.31) · device test ✅ (Pixel 9, 2.4.0+40) |
-| Επόμενη εκκρεμότητα | **AUD-060** (P2, γράφημα/αναφορές) · μετά **AUD-026** (SEC-026) ⏳ Low · **AUD-045…AUD-049** (P3/P4) · σύνολο **16 ανοιχτά** (9 audit + **AUD-006-R4** + **AUD-045…AUD-049** + **AUD-060**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Έκδοση | **2.4.1+41** |
+| Τελευταίο κεφάλαιο | **95** — AUD-061: υποχρεωτική πραγματική υποκατηγορία |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **728/728** · rules emulator ✅ **131/131** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.3.30+37) · apk release ✅ (2.4.0+40) · Windows installer ✅ (2.3.24.31) · device test ✅ (Pixel 9, 2.4.0+40) |
+| Επόμενη εκκρεμότητα | **AUD-060** (P2, γράφημα/αναφορές) · μετά **AUD-026** (SEC-026) ⏳ Low · **AUD-045…AUD-048** (P3/P4) · σύνολο **16 ανοιχτά** (9 audit + **AUD-006-R4** + **AUD-045…AUD-048** + **AUD-060**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
@@ -127,14 +127,15 @@
 | 92 | 2026-12-06 | 81 | [AUD-042: πρώτη μεταφορά offline](oldsessions/92-aud042-offline-transfer.md) | Device debug: warm app συγχρονίζει, force-stop χάνει· cache-only εύρεση κατηγορίας (`Source.cache`) + δημιουργία `cat-transfer` στο ίδιο batch με 2 σκέλη/2 balances (άμεσες + scheduled)· analyze 0/0/0, **704/704**, aud042 emulator ✅· AUD-042 ✅ FIXED |
 | 93 | 2026-12-07 | 82 | [AUD-058: διπλή διαγραφή root στην ολοκλήρωση](oldsessions/93-aud058-delete-finalize.md) | Η `finalizeDeletion()` ξαναδιαγράφει root που λείπει → `PERMISSION_DENIED` → marker + «Συνέχισε»· server read + διαγραφή μόνο αν υπάρχει· **2.3.32+39**· analyze 0/0/0, **704/704**, rules **131/131**, aud058 emulator ✅· AUD-058 ✅ FIXED |
 | 94 | 2026-12-07 | 83 | [AUD-059: «Χωρίς υποκατηγορία» σε αναφορές, exports και graf_5](oldsessions/94-aud059-null-subcategory-reports.md) | Νέο `SubcategoryPolicy`· φίλτρο null/κενού ανά κατηγορία· default ON με κατηγορία, label σε stats/tag_stats, bucket `__none__` στο graf_5· **2.4.0+40**· analyze 0/0/0, **720/720**· AUD-059 ✅ FIXED, AUD-060 ⏳ OPEN |
+| 95 | 2026-12-07 | 84 | [AUD-061: υποχρεωτική πραγματική υποκατηγορία](oldsessions/95-aud061-required-subcategory.md) | Κατάργηση «Παράλειψης»· `selectSubcategory` μόνο πραγματικό id· per-category loaded gate· `ensureDefaultSubcategory` (fixed/auto id, μόνο un-delete)· synthetic items για διαγραμμένα στο edit sheet· AUD-049 ✅ FIXED· **2.4.1+41**· analyze 0/0/0, **728/728**· AUD-061 ✅ FIXED, AUD-060 ⏳ OPEN |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **94** (01–94) |
+| Κεφάλαια στον φάκελο | **95** (01–95) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **5877** |
+| Σύνολο γραμμών κεφαλαίων | **5924** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 
