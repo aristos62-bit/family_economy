@@ -24,10 +24,10 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.3.30+37** |
-| Τελευταίο κεφάλαιο | **91** — AUD-039: ατομικές διαγραφές/επεξεργασίες κινήσεων |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **701/701** · rules emulator ✅ **130/130** · stale-delete emulator ✅ · rules deploy ✅ (2.3.30+37) · apk release ✅ (2.3.30+37) · Windows installer ✅ (2.3.24.31) · device test ✅ (POCO X3, 2.3.30+37) |
-| Επόμενη εκκρεμότητα | **AUD-042** (P2 — πρώτη μεταφορά offline, προς device debug) ⏳ OPEN · μετά **AUD-026** (SEC-026) ⏳ Low · σύνολο **16 ανοιχτά** (9 audit + **AUD-006-R4** + **AUD-042** + **AUD-045…AUD-049**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Έκδοση | **2.3.31+38** |
+| Τελευταίο κεφάλαιο | **92** — AUD-042: πρώτη μεταφορά offline |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **704/704** · rules emulator ✅ **130/130** · stale-delete emulator ✅ · aud042 emulator ✅ · rules deploy ✅ (2.3.30+37) · apk release ✅ (2.3.31+38) · Windows installer ✅ (2.3.24.31) · device test ✅ (Pixel 9, 2.3.31+38) |
+| Επόμενη εκκρεμότητα | **AUD-026** (SEC-026) ⏳ Low · μετά **AUD-045…AUD-049** (P3/P4) · σύνολο **15 ανοιχτά** (9 audit + **AUD-006-R4** + **AUD-045…AUD-049**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
@@ -124,14 +124,15 @@
 | 89 | 2026-12-05 | 78 | [AUD-038: δέσμευση διαστάσεων δεξαμενής](oldsessions/89-aud038-oil-save-gate.md) | `DimensionsCardState.commitPendingValues()` πριν τη γραφή (κενό = 0)· inline σφάλμα σε κάθε μη έγκυρο πεδίο + κεντρικό μήνυμα + scroll· καμία εγγραφή/success σε μη έγκυρη διάσταση· conditional `_syncControllers` (διατηρεί έγκυρο μη δεσμευμένο κείμενο)· `KeyedSubtree` ανά τύπο· **2.3.29+36**· analyze 0/0/0, **642/642**· AUD-038 ✅ FIXED |
 | 90 | 2026-12-06 | 79 | [Batch διορθώσεων 05–06/12: AUD-050/052–057, AUD-040/041/043/044](oldsessions/90-amount-scheduled-batch.md) | Ποσά: αρχικά μηδενικά, χωρίς φίλτρο, εμφάνιση σφάλματος, ελληνική μορφή ποσών/ποσοστών, 4 δεκαδικά τιμής/λίτρο, μετατροπέας· scheduled/μεταφορές: tags, σβήσιμο σημειώσεων, offline edit χωρίς peer read, ακύρωση pending μόνο online + disabled edit· **2.3.29+36**· analyze 0/0/0, **650/650**· 11 AUD ✅ FIXED |
 | 91 | 2026-12-06 | 80 | [AUD-039: ατομικές διαγραφές/επεξεργασίες κινήσεων](oldsessions/91-aud039-transaction-writes.md) | `runTransaction` με φρέσκα reads self/peer + `transaction_write_policy`· typed outcomes· offline batch μόνο όταν επιλεγεί πριν την εκτέλεση· `awaitOnlineOutcome` + `_isBusy`· `deletedUpdateOk()` στα rules· `buildPlan`/preview φρέσκα peer docs· **2.3.30+37**· analyze 0/0/0, **701/701**, rules **130/130**· 17 service tests + stale-delete emulator ✅· AUD-039 ✅ FIXED |
+| 92 | 2026-12-06 | 81 | [AUD-042: πρώτη μεταφορά offline](oldsessions/92-aud042-offline-transfer.md) | Device debug: warm app συγχρονίζει, force-stop χάνει· cache-only εύρεση κατηγορίας (`Source.cache`) + δημιουργία `cat-transfer` στο ίδιο batch με 2 σκέλη/2 balances (άμεσες + scheduled)· analyze 0/0/0, **704/704**, aud042 emulator ✅· AUD-042 ✅ FIXED |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **91** (01–91) |
+| Κεφάλαια στον φάκελο | **92** (01–92) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **5691** |
+| Σύνολο γραμμών κεφαλαίων | **5761** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

@@ -165,8 +165,11 @@ class ScheduledTransactionsService {
     try {
       final transferGroupId = _uuid.v4();
 
-      // Get or create Transfer category
-      final transferCategoryUuid = await _getOrCreateTransferCategory(userId);
+      // AUD-042: μόνο cache ανάγνωση — καμία αναμονή δικτύου πριν χτιστεί το
+      // batch. Αν η κατηγορία λείπει, μπαίνει στο ίδιο batch με τα σκέλη.
+      final cachedCategoryId = await _readTransferCategoryFromCache(userId);
+      final transferCategoryUuid =
+          cachedCategoryId ?? OnboardingDefaults.transferCategoryId;
 
       // Transaction 1: Source account (outgoing = negative)
       final sourceTransactionUuid = _uuid.v4();
@@ -238,6 +241,12 @@ class ScheduledTransactionsService {
 
       // Batch write
       final batch = _firestore.batch();
+
+      // AUD-042: η κατηγορία «Μεταφορά» δημιουργείται στο ίδιο batch όταν δεν
+      // βρέθηκε στην cache (νέος χρήστης ή cache miss).
+      if (cachedCategoryId == null) {
+        _addTransferCategoryToBatch(batch, userId, transferCategoryUuid);
+      }
 
       batch.set(
         _firestore
@@ -312,15 +321,16 @@ class ScheduledTransactionsService {
 
     while (true) {
       try {
-        final result = await _firestore.runTransaction<ScheduledExecutionResult>(
-          (transaction) => _executeInTransaction(
-            transaction: transaction,
-            userId: userId,
-            transactionUuid: transactionUuid,
-            legacyPairIds: legacyPairIds,
-            now: now,
-          ),
-        );
+        final result = await _firestore
+            .runTransaction<ScheduledExecutionResult>(
+              (transaction) => _executeInTransaction(
+                transaction: transaction,
+                userId: userId,
+                transactionUuid: transactionUuid,
+                legacyPairIds: legacyPairIds,
+                now: now,
+              ),
+            );
 
         if (result.status == ScheduledExecutionStatus.executed) {
           await _notifyExecuted(result);
@@ -351,8 +361,9 @@ class ScheduledTransactionsService {
   /// Κρατά το ίδιο query/order/index (D6). Κάθε doc εκτελείται σε δικό του
   /// transaction και σε δικό του try/catch· ένα σφάλμα δεν σταματά τα
   /// επόμενα. Επιστρέφονται μόνο τα executed summaries.
-  Future<List<ScheduledExecutionResult>>
-  checkAndExecutePendingTransactions(String userId) async {
+  Future<List<ScheduledExecutionResult>> checkAndExecutePendingTransactions(
+    String userId,
+  ) async {
     try {
       final now = DateTime.now();
       final today = DateTime(now.year, now.month, now.day);
@@ -398,9 +409,7 @@ class ScheduledTransactionsService {
             executed.add(result);
           }
         } catch (e) {
-          DebugConfig.print(
-            '🔴 Scheduled execution failed for ${doc.id}: $e',
-          );
+          DebugConfig.print('🔴 Scheduled execution failed for ${doc.id}: $e');
         }
       }
 
@@ -471,8 +480,7 @@ class ScheduledTransactionsService {
         return _missingDataResult(transactionUuid, main);
       }
       final account = accountSnapshot.data()!;
-      final balance =
-          (account['current_balance'] as num?)?.toDouble() ?? 0.0;
+      final balance = (account['current_balance'] as num?)?.toDouble() ?? 0.0;
 
       if (transactionType == 'expense' &&
           !CurrencyFormatter.covers(balance, amount.abs())) {
@@ -645,16 +653,11 @@ class ScheduledTransactionsService {
         .doc(accountId);
   }
 
-  bool _accountUsable(
-    DocumentSnapshot<Map<String, dynamic>> snapshot,
-  ) {
+  bool _accountUsable(DocumentSnapshot<Map<String, dynamic>> snapshot) {
     return snapshot.exists && snapshot.data()?['deleted'] != true;
   }
 
-  ScheduledTransferLeg _legFromDoc(
-    String uuid,
-    Map<String, dynamic> data,
-  ) {
+  ScheduledTransferLeg _legFromDoc(String uuid, Map<String, dynamic> data) {
     return ScheduledTransferLeg(
       uuid: uuid,
       groupId: (data['transfer_group_id'] as String?)?.trim(),
@@ -663,8 +666,7 @@ class ScheduledTransactionsService {
       isScheduled: data['is_scheduled'] as bool? ?? false,
       isExecuted: data['is_executed'] as bool? ?? false,
       isDeleted: data['deleted'] as bool? ?? false,
-      annulledByAccountDeleted:
-          data['annulled_by_account_deleted'] as String?,
+      annulledByAccountDeleted: data['annulled_by_account_deleted'] as String?,
       peerUuid: (data['transfer_peer_uuid'] as String?)?.trim(),
     );
   }
@@ -822,7 +824,9 @@ class ScheduledTransactionsService {
   Future<void> _notifyInsufficient(ScheduledExecutionResult result) async {
     try {
       final transactionType = result.transactionType;
-      final typeLabel = transactionType == 'transfer' ? 'Η μεταφορά' : 'Το έξοδο';
+      final typeLabel = transactionType == 'transfer'
+          ? 'Η μεταφορά'
+          : 'Το έξοδο';
       final date = result.scheduledForDate ?? DateTime.now();
       final dateStr = '${date.day}/${date.month}/${date.year}';
       final accountName = result.accountName ?? 'Άγνωστος Λογαριασμός';
@@ -831,7 +835,7 @@ class ScheduledTransactionsService {
       await NotificationsService().showImmediateNotification(
         title: 'Προγραμματισμένη Κίνηση',
         message:
-        '$typeLabel ${CurrencyFormatter.format(amount.toDouble())} '
+            '$typeLabel ${CurrencyFormatter.format(amount.toDouble())} '
             'ημερομηνίας $dateStr από «$accountName» δεν εκτελέστηκε '
             'λόγω ανεπαρκούς υπολοίπου.',
       );
@@ -843,8 +847,8 @@ class ScheduledTransactionsService {
   /// Κινήσεις που απέτυχαν λόγω ανεπαρκούς υπολοίπου και περιμένουν απόφαση χρήστη.
   /// Για μεταφορά επιστρέφεται μία εγγραφή (το σκέλος χρέωσης).
   Future<List<Map<String, dynamic>>> getFailedScheduledTransactions(
-      String userId,
-      ) async {
+    String userId,
+  ) async {
     final snap = await _firestore
         .collection('users')
         .doc(userId)
@@ -873,17 +877,17 @@ class ScheduledTransactionsService {
     }
 
     result.sort(
-          (a, b) => (a['date'] as DateTime).compareTo(b['date'] as DateTime),
+      (a, b) => (a['date'] as DateTime).compareTo(b['date'] as DateTime),
     );
     return result;
   }
 
   /// Αλλαγή ημερομηνίας εκτέλεσης αποτυχημένης κίνησης (και των δύο σκελών αν είναι μεταφορά)
   Future<void> rescheduleFailedTransaction(
-      String userId,
-      String transactionUuid,
-      DateTime newDate,
-      ) async {
+    String userId,
+    String transactionUuid,
+    DateTime newDate,
+  ) async {
     final txCol = _firestore
         .collection('users')
         .doc(userId)
@@ -935,8 +939,7 @@ class ScheduledTransactionsService {
 
     String? peerId;
     if (hintData['transaction_type'] == 'transfer') {
-      final pointer =
-          (hintData['transfer_peer_uuid'] as String?)?.trim() ?? '';
+      final pointer = (hintData['transfer_peer_uuid'] as String?)?.trim() ?? '';
       if (pointer.isNotEmpty) {
         peerId = pointer;
       } else {
@@ -956,7 +959,9 @@ class ScheduledTransactionsService {
       }
     }
 
-    return _firestore.runTransaction<ScheduledCancelOutcome>((transaction) async {
+    return _firestore.runTransaction<ScheduledCancelOutcome>((
+      transaction,
+    ) async {
       final mainSnapshot = await transaction.get(txRef);
       if (!mainSnapshot.exists) {
         return ScheduledCancelOutcome.notFound;
@@ -976,8 +981,7 @@ class ScheduledTransactionsService {
         currentLeg = _legFromDoc(transactionUuid, main);
         final freshPointer =
             (main['transfer_peer_uuid'] as String?)?.trim() ?? '';
-        final resolvedPeerId =
-            freshPointer.isNotEmpty ? freshPointer : peerId;
+        final resolvedPeerId = freshPointer.isNotEmpty ? freshPointer : peerId;
 
         if (resolvedPeerId != null &&
             resolvedPeerId.isNotEmpty &&
@@ -1013,9 +1017,7 @@ class ScheduledTransactionsService {
     });
   }
 
-  ScheduledCancelOutcome _toCancelOutcome(
-    ScheduledCancelDecision decision,
-  ) {
+  ScheduledCancelOutcome _toCancelOutcome(ScheduledCancelDecision decision) {
     switch (decision) {
       case ScheduledCancelDecision.cancelled:
         return ScheduledCancelOutcome.cancelled;
@@ -1057,8 +1059,11 @@ class ScheduledTransactionsService {
         });
   }
 
-  /// Helper: Get or create Transfer category
-  Future<String> _getOrCreateTransferCategory(String userId) async {
+  /// Διαβάζει το id της κατηγορίας «Μεταφορά» **μόνο από την cache**.
+  ///
+  /// AUD-042: δεν περιμένει δίκτυο — επιστρέφει `null` σε cache miss ώστε ο
+  /// caller να βάλει τη δημιουργία της κατηγορίας στο ίδιο batch.
+  Future<String?> _readTransferCategoryFromCache(String userId) async {
     try {
       final query = await _firestore
           .collection('users')
@@ -1067,41 +1072,49 @@ class ScheduledTransactionsService {
           .where('type', isEqualTo: 'transfer')
           .where('is_system', isEqualTo: true)
           .limit(1)
-          .get();
+          .get(const GetOptions(source: Source.cache));
 
       if (query.docs.isNotEmpty) {
         return query.docs.first.id;
       }
+    } catch (e) {
+      DebugConfig.print('Transfer category cache read failed: $e');
+    }
 
-      // E5: σταθερό id → δύο συσκευές γράφουν το ίδιο document (χωρίς διπλότυπα).
-      final categoryUuid = OnboardingDefaults.transferCategoryId;
+    return null;
+  }
 
-      await _firestore
+  /// Προσθέτει στο batch τη δημιουργία/ενημέρωση της κατηγορίας «Μεταφορά».
+  ///
+  /// E5: σταθερό id → δύο συσκευές γράφουν το ίδιο document. Με merge το
+  /// ίδιο batch είναι ασφαλές και όταν το document υπάρχει ήδη.
+  void _addTransferCategoryToBatch(
+    WriteBatch batch,
+    String userId,
+    String categoryUuid,
+  ) {
+    batch.set(
+      _firestore
           .collection('users')
           .doc(userId)
           .collection('categories')
-          .doc(categoryUuid)
-          .set({
-            'user_id': userId,
-            'name': 'Μεταφορά',
-            'type': 'transfer',
-            'icon_index': null,
-            'color': '#0277BD',
-            'is_system': true,
-            'hidden': true,
-            'display_order': 999,
-            'created_at': FieldValue.serverTimestamp(),
-            'updated_at': FieldValue.serverTimestamp(),
-            'last_modified_device_id': '',
-            'deleted': false,
-          }, SetOptions(merge: true));
-
-      DebugConfig.print('✅ Transfer category created: $categoryUuid');
-      return categoryUuid;
-    } catch (e) {
-      DebugConfig.print('🔴 Error getting/creating transfer category: $e');
-      rethrow;
-    }
+          .doc(categoryUuid),
+      {
+        'user_id': userId,
+        'name': 'Μεταφορά',
+        'type': 'transfer',
+        'icon_index': null,
+        'color': '#0277BD',
+        'is_system': true,
+        'hidden': true,
+        'display_order': 999,
+        'created_at': FieldValue.serverTimestamp(),
+        'updated_at': FieldValue.serverTimestamp(),
+        'last_modified_device_id': '',
+        'deleted': false,
+      },
+      SetOptions(merge: true),
+    );
   }
 
   /// Helper: Λήψη account name

@@ -609,7 +609,7 @@ lib/
 | Offline | Καμία εκτέλεση/ακύρωση· αναβολή στον επόμενο έλεγχο (χωρίς offline ουρά) |
 | Policy | `lib/core/utils/scheduled_execution_policy.dart` — due ημερομηνία, skip reasons, ακεραιότητα ζεύγους, cancel decision |
 | Server guard | `firestore.rules`: εκτέλεση μόνο `is_executed` false→true, με `scheduled_for_date.toMillis() <= request.time` |
-| Μεταφορές | Δημιουργία transfer category μέσω `_getOrCreateTransferCategory` |
+| Μεταφορές | Cache-only εύρεση κατηγορίας «Μεταφορά»· αν λείπει, δημιουργείται στο ίδιο batch με τα 2 σκέλη (AUD-042) |
 
 ### 5.12 Oil module & exports
 
@@ -931,7 +931,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 | Μεταφορά | **2 docs** με κοινό `transfer_group_id` (πηγή αρνητική, προορισμός θετική) — δεκάδες αναφορές |
 | Peer δείκτες | `transfer_peer_uuid` + `transfer_peer_account_id` σε κάθε σκέλος (νέα ζεύγη) → 0 reads για το άλλο σκέλος |
 | Ακύρωση ζεύγους | Διαγραφή λογαριασμού → marker `annulled_by_account_deleted` + αντιστροφή και των 2 υπολοίπων (ολοκληρωμένο) ή 0 deltas (εκκρεμές) — §5.13 |
-| Κατηγορία μεταφοράς | Δημιουργείται αυτόματα (`_getOrCreateTransferCategory`) όταν χρειάζεται |
+| Κατηγορία μεταφοράς | Cache-only (`Source.cache`)· αν λείπει, `cat-transfer` + δημιουργία στο ίδιο batch με τα σκέλη — κανένα `await` δικτύου πριν το commit (AUD-042) |
 | Tags | Array πεδίο μέσα στο transaction (`'tags': [...]`), όχι ξεχωριστή συλλογή |
 | Συνάλλαγμα | `currency` + `exchange_rate` (σήμερα πάντα `1.0`) |
 
