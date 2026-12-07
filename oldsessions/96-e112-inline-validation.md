@@ -44,15 +44,6 @@
 - `flutter build apk --debug` → ✅
 - Device test: Pixel 9 emulator ✅ (build 2.4.2+42)
 
-Στο device test ελέγχθηκαν:
-
-1. Παλιά κίνηση 1.000,00 € με `subcategory_id = null`: «Αποθήκευση» χωρίς
-   υποκατηγορία → inline «Παρακαλώ επιλέξτε υποκατηγορία» στο πεδίο **και** στο
-   banner πάνω από το κουμπί· το sheet έμεινε ανοιχτό.
-2. Επιλογή «Ενοίκια» → το σφάλμα καθάρισε και το κουμπί επανήλθε.
-3. Κενό ποσό → inline «Συμπληρώστε ένα ποσό.» στο πεδίο και στο banner.
-4. Κλείσιμο χωρίς αποθήκευση → η κίνηση έμεινε ανέπαφη («Άλλα Έσοδα» 1.000,00 €).
-
 ## Αρχεία
 
 - `lib/presentation/screens/transactions/widgets/transaction_edit_sheet.dart`
