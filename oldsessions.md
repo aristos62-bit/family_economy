@@ -24,9 +24,9 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.4.4+44** |
-| Τελευταίο κεφάλαιο | **98** — E114: «Χωρίς υποκατηγορία» και σε κατηγορίες χωρίς υποκατηγορίες |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **740/740** · rules emulator ✅ **131/131** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.3.30+37) · apk release ✅ (2.4.0+40) · apk debug ✅ (2.4.4+44) · Windows installer ✅ (2.3.24.31) · device test ✅ (POCO X3, 2.4.4+44) |
+| Έκδοση | **2.4.5+45** |
+| Τελευταίο κεφάλαιο | **99** — E115: stats3 — σημερινές κινήσεις & σύνολα κλεισμένων μηνών |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **755/755** · rules emulator ✅ **131/131** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.3.30+37) · apk release ✅ (2.4.0+40) · apk debug ✅ (2.4.5+45) · Windows installer ✅ (2.3.24.31) · device test ✅ (Pixel 9 emulator, 2.4.5+45) |
 | Επόμενη εκκρεμότητα | **AUD-060** (P2, γράφημα/αναφορές) · μετά **AUD-026** (SEC-026) ⏳ Low · **AUD-045…AUD-048** (P3/P4) · σύνολο **16 ανοιχτά** (9 audit + **AUD-006-R4** + **AUD-045…AUD-048** + **AUD-060**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
@@ -131,14 +131,15 @@
 | 96 | 2026-12-07 | 85 | [E112: inline validation στο edit sheet](oldsessions/96-e112-inline-validation.md) | Αντικατάσταση κρυφών SnackBar με `errorText` σε ποσό/κατηγορία/υποκατηγορία + ορατό banner πάνω από «Αποθήκευση» (liveRegion)· καθαρισμός σφαλμάτων σε αλλαγή· inline αποτυχία default υποκατηγορίας· **2.4.2+42**· analyze 0/0/0, **728/728**, apk debug ✅· device test Pixel 9 ✅· E112 ✅ FIXED |
 | 97 | 2026-12-07 | 86 | [E113: απόκρυψη «Χωρίς υποκατηγορία» από την Ανάλυση](oldsessions/97-e113-hide-without-subcategory.md) | Αφαίρεση checkbox + γραμμής περίληψης· διατήρηση παλιών null κινήσεων στις αναφορές· **2.4.3+43**· analyze 0/0/0, **728/728**, apk debug ✅· device test Pixel 9 ✅· E113 ✅ FIXED |
 | 98 | 2026-12-08 | 87 | [E114: «Χωρίς υποκατηγορία» σε κατηγορίες χωρίς υποκατηγορίες](oldsessions/98-e114-zero-subcategory-without.md) | `selectsWithoutSubcategory`/`hasAnySelection`· κενό σύνολο = όλες επιλεγμένες· gate δέχεται τσεκαρισμένη κατηγορία χωρίς subs· **2.4.4+44**· analyze 0/0/0, **740/740**, apk debug ✅· E114 ✅ FIXED |
+| 99 | 2026-12-08 | 88 | [E115: stats3 — σημερινές κινήσεις & σύνολα κλεισμένων μηνών](oldsessions/99-e115-stats3-today-closed-months.md) | Ημερολογιακή σύγκριση ημέρας (όχι μεσάνυχτα)· `isClosedMonth`· ΣΥΝΟΛΟ μόνο κλεισμένων μηνών· ίδιο σε Excel/PDF· σημείωση· **2.4.5+45**· analyze 0/0/0, **755/755**, apk debug ✅· E115 ✅ FIXED |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **98** (01–98) |
+| Κεφάλαια στον φάκελο | **99** (01–99) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **6092** |
+| Σύνολο γραμμών κεφαλαίων | **6148** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

@@ -24,6 +24,7 @@ import 'package:family_economy/core/utils/number_display.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
+import 'package:family_economy/core/utils/stats3_policy.dart';
 
 import 'package:family_economy/providers/categories_provider.dart';
 import 'package:family_economy/providers/transactions_provider.dart';
@@ -31,6 +32,13 @@ import 'package:family_economy/providers/transactions_provider.dart';
 // ─────────────────────────────────────────────
 // Data model για κάθε μήνα
 // ─────────────────────────────────────────────
+typedef _MonthTotals = ({
+  double expenses,
+  double income,
+  double diff,
+  double pct,
+});
+
 class _MonthRow {
   final int month; // 1..12
   final double expenses; // ΕΞΟΔΑ
@@ -95,6 +103,7 @@ class _Stats3PageState extends State<Stats3Page> {
   // Τελευταίοι υπολογισμοί (για export)
   List<_MonthRow> _lastRows = [];
   int? _lastExportYear;
+  _MonthTotals? _lastTotals;
 
   // ── INIT ──────────────────────────────────
   @override
@@ -151,7 +160,6 @@ class _Stats3PageState extends State<Stats3Page> {
       ) {
     final allTxs = transP.getTransactionsForPeriod(_periodKey);
     final now = DateTime.now();
-    final today = DateTime(now.year, now.month, now.day); // μηδενίζει την ώρα
 
     final rows = <_MonthRow>[];
     for (int m = 1; m <= 12; m++) {
@@ -161,9 +169,9 @@ class _Stats3PageState extends State<Stats3Page> {
       for (final t in allTxs) {
         if (t.date.year != _selectedYear || t.date.month != m) continue;
 
-        // ---------- ΠΡΟΣΘΗΚΗ: Εξαίρεση μελλοντικών κινήσεων ----------
-        if (t.date.isAfter(today)) continue;
-        // -----------------------------------------------------------
+        // Εξαίρεση μελλοντικών ημερομηνιών — η σύγκριση γίνεται
+        // ημερολογιακά, ώστε οι σημερινές κινήσεις με ώρα να μη χάνονται.
+        if (!Stats3Policy.isOnOrBeforeToday(t.date, now)) continue;
 
         if (t.isTransfer) continue;
 
@@ -186,6 +194,39 @@ class _Stats3PageState extends State<Stats3Page> {
     }
     return rows;
   }
+
+  // ── Σύνολα μόνο για κλεισμένους μήνες ──────
+  _MonthTotals _closedTotals(
+    List<_MonthRow> rows,
+    int year,
+    DateTime now,
+  ) {
+    var expenses = 0.0;
+    var income = 0.0;
+    for (final row in rows) {
+      if (!Stats3Policy.isClosedMonth(
+        year: year,
+        month: row.month,
+        now: now,
+      )) {
+        continue;
+      }
+      expenses += row.expenses;
+      income += row.income;
+    }
+
+    final diff = income - expenses;
+    final pct = income == 0 ? 0.0 : diff / income * 100;
+    return (expenses: expenses, income: income, diff: diff, pct: pct);
+  }
+
+  _MonthTotals get _exportTotals =>
+      _lastTotals ??
+      _closedTotals(
+        _lastRows,
+        _lastExportYear ?? _selectedYear,
+        DateTime.now(),
+      );
 
   // ── FORMAT helpers ─────────────────────────
   String _fmtAmt(double v) => CurrencyFormatter.format(v);
@@ -212,13 +253,15 @@ class _Stats3PageState extends State<Stats3Page> {
         _lastRows = rows;
         _lastExportYear = _selectedYear;
 
-        // Totals
-        final totalExpenses = rows.fold(0.0, (s, r) => s + r.expenses);
-        final totalIncome = rows.fold(0.0, (s, r) => s + r.income);
-        final totalDiff = totalIncome - totalExpenses;
-        final totalPct = totalIncome == 0
-            ? 0.0
-            : (totalIncome - totalExpenses) / totalIncome * 100;
+        // Σύνολα μόνο για κλεισμένους μήνες· ο τρέχων μήνας μένει
+        // ορατός στον πίνακα αλλά δεν προστίθεται στο ΣΥΝΟΛΟ.
+        final totals = _closedTotals(rows, _selectedYear, DateTime.now());
+        _lastTotals = totals;
+
+        final totalExpenses = totals.expenses;
+        final totalIncome = totals.income;
+        final totalDiff = totals.diff;
+        final totalPct = totals.pct;
 
         return Scaffold(
           backgroundColor: context.cBg,
@@ -620,6 +663,17 @@ class _Stats3PageState extends State<Stats3Page> {
                         ),
                       ],
                     ),
+                  ),
+                ),
+
+                Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 4,
+                  ),
+                  child: Text(
+                    'Το ΣΥΝΟΛΟ περιλαμβάνει μόνο κλεισμένους μήνες.',
+                    style: TextStyle(fontSize: 11, color: text2Color),
                   ),
                 ),
 
@@ -1136,13 +1190,12 @@ class _Stats3PageState extends State<Stats3Page> {
         ]);
       }
 
-      // ── Total row ─────────────────────────────
-      final totalExpenses = _lastRows.fold(0.0, (s, r) => s + r.expenses);
-      final totalIncome = _lastRows.fold(0.0, (s, r) => s + r.income);
-      final totalDiff = totalIncome - totalExpenses;
-      final totalPct = totalIncome == 0
-          ? 0.0
-          : (totalIncome - totalExpenses) / totalIncome * 100;
+      // ── Total row (μόνο κλεισμένοι μήνες) ─────
+      final totals = _exportTotals;
+      final totalExpenses = totals.expenses;
+      final totalIncome = totals.income;
+      final totalDiff = totals.diff;
+      final totalPct = totals.pct;
       final totalDiffPrefix = totalDiff >= 0 ? '+' : '';
 
       sheet.appendRow([TextCellValue('')]);
@@ -1152,6 +1205,11 @@ class _Stats3PageState extends State<Stats3Page> {
         TextCellValue(_fmtAmt(totalIncome)),
         TextCellValue('$totalDiffPrefix${_fmtAmt(totalDiff.abs())}'),
         TextCellValue(_fmtPct(totalPct)),
+      ]);
+      sheet.appendRow([
+        TextCellValue(
+          'Σημείωση: Το ΣΥΝΟΛΟ περιλαμβάνει μόνο κλεισμένους μήνες.',
+        ),
       ]);
 
       // ── Save ──────────────────────────────────
@@ -1208,12 +1266,11 @@ class _Stats3PageState extends State<Stats3Page> {
       final now = DateTime.now();
       final dtFmt = DateFormat('dd/MM/yyyy HH:mm');
 
-      final totalExpenses = _lastRows.fold(0.0, (s, r) => s + r.expenses);
-      final totalIncome = _lastRows.fold(0.0, (s, r) => s + r.income);
-      final totalDiff = totalIncome - totalExpenses;
-      final totalPct = totalIncome == 0
-          ? 0.0
-          : (totalIncome - totalExpenses) / totalIncome * 100;
+      final totals = _exportTotals;
+      final totalExpenses = totals.expenses;
+      final totalIncome = totals.income;
+      final totalDiff = totals.diff;
+      final totalPct = totals.pct;
 
       pdf.addPage(
         pw.MultiPage(
@@ -1474,6 +1531,17 @@ class _Stats3PageState extends State<Stats3Page> {
             content.add(
               pw.Text(
                 '* Διαφορά = Έσοδα − Έξοδα  |  Ποσοστό = (Έξοδα − Έσοδα) / Έσοδα × 100',
+                style: pw.TextStyle(
+                  font: ttf,
+                  fontSize: 8,
+                  color: PdfColors.grey600,
+                ),
+              ),
+            );
+            content.add(pw.SizedBox(height: 2));
+            content.add(
+              pw.Text(
+                'Το ΣΥΝΟΛΟ περιλαμβάνει μόνο κλεισμένους μήνες.',
                 style: pw.TextStyle(
                   font: ttf,
                   fontSize: 8,
