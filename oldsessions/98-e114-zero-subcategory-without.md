@@ -45,6 +45,7 @@
 - `flutter analyze` → **No issues found**
 - `flutter test` → **740/740 passed**
 - `flutter build apk --debug` → ✅ (2.4.4+44)
+- Device test: POCO X3 ✅ (build 2.4.4+44)
 
 ## Αρχεία
 

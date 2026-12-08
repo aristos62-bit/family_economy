@@ -26,7 +26,7 @@
 |---|---|
 | Έκδοση | **2.4.4+44** |
 | Τελευταίο κεφάλαιο | **98** — E114: «Χωρίς υποκατηγορία» και σε κατηγορίες χωρίς υποκατηγορίες |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **740/740** · rules emulator ✅ **131/131** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.3.30+37) · apk release ✅ (2.4.0+40) · apk debug ✅ (2.4.4+44) · Windows installer ✅ (2.3.24.31) · device test ✅ (Pixel 9, 2.4.3+43) |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **740/740** · rules emulator ✅ **131/131** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.3.30+37) · apk release ✅ (2.4.0+40) · apk debug ✅ (2.4.4+44) · Windows installer ✅ (2.3.24.31) · device test ✅ (POCO X3, 2.4.4+44) |
 | Επόμενη εκκρεμότητα | **AUD-060** (P2, γράφημα/αναφορές) · μετά **AUD-026** (SEC-026) ⏳ Low · **AUD-045…AUD-048** (P3/P4) · σύνολο **16 ανοιχτά** (9 audit + **AUD-006-R4** + **AUD-045…AUD-048** + **AUD-060**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
@@ -138,7 +138,7 @@
 |---|---|
 | Κεφάλαια στον φάκελο | **98** (01–98) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **6091** |
+| Σύνολο γραμμών κεφαλαίων | **6092** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 
