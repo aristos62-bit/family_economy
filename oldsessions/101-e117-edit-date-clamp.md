@@ -48,3 +48,5 @@
 - `error_list.md` (E117)
 - `oldsessions.md` (νέο κεφάλαιο)
 - Backups: `backups/2026-12-08-e117/`
+
+- Device test: POCO X3 ✅ (build 2.4.7+47)
