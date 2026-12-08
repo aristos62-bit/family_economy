@@ -61,6 +61,7 @@ stats3 έναν ανά έτος, μέχρι logout. Αποτέλεσμα: ενε
 - `flutter analyze` → **No issues found**
 - `flutter test` → **764/764 passed**
 - `flutter build apk --debug` → ✅ (2.4.8+48)
+- Device test: POCO X3 ✅ (build 2.4.8+48)
 
 ## Αρχεία
 
