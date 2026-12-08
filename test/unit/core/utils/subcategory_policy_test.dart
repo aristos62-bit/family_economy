@@ -15,6 +15,30 @@ bool _matches({
   );
 }
 
+bool _selectsWithout({
+  required bool categorySelected,
+  List<String> active = const <String>[],
+  Map<String, bool> selected = const <String, bool>{},
+}) {
+  return SubcategoryPolicy.selectsWithoutSubcategory(
+    categorySelected: categorySelected,
+    activeSubcategoryIds: active,
+    selectedBySubcategoryId: selected,
+  );
+}
+
+bool _hasAnySelection({
+  required bool categorySelected,
+  List<String> active = const <String>[],
+  Map<String, bool> selected = const <String, bool>{},
+}) {
+  return SubcategoryPolicy.hasAnySelection(
+    categorySelected: categorySelected,
+    activeSubcategoryIds: active,
+    selectedBySubcategoryId: selected,
+  );
+}
+
 void main() {
   group('SubcategoryPolicy.matchesSelection — AUD-059', () {
     test('both sets empty keeps every transaction', () {
@@ -174,6 +198,138 @@ void main() {
           subcategoryIds: {'s1'},
         ),
         isFalse,
+      );
+    });
+  });
+
+  group('SubcategoryPolicy.selectsWithoutSubcategory — E114', () {
+    test('unchecked category never selects without', () {
+      expect(
+        _selectsWithout(
+          categorySelected: false,
+          active: ['s1'],
+          selected: {'s1': true},
+        ),
+        isFalse,
+      );
+    });
+
+    test('checked category without active subcategories selects without', () {
+      expect(_selectsWithout(categorySelected: true), isTrue);
+    });
+
+    test('checked category with all active subcategories selected', () {
+      expect(
+        _selectsWithout(
+          categorySelected: true,
+          active: ['s1', 's2'],
+          selected: {'s1': true, 's2': true},
+        ),
+        isTrue,
+      );
+    });
+
+    test('one unselected active subcategory excludes without', () {
+      expect(
+        _selectsWithout(
+          categorySelected: true,
+          active: ['s1', 's2'],
+          selected: {'s1': true, 's2': false},
+        ),
+        isFalse,
+      );
+      expect(
+        _selectsWithout(
+          categorySelected: true,
+          active: ['s1', 's2'],
+          selected: {'s1': true},
+        ),
+        isFalse,
+      );
+    });
+
+    test('stale selected ids outside the active list do not count', () {
+      expect(
+        _selectsWithout(
+          categorySelected: true,
+          active: ['s1'],
+          selected: {'deleted-sub': true},
+        ),
+        isFalse,
+      );
+    });
+
+    test('extra selected ids do not break all-active selection', () {
+      expect(
+        _selectsWithout(
+          categorySelected: true,
+          active: ['s1'],
+          selected: {'s1': true, 'deleted-sub': true},
+        ),
+        isTrue,
+      );
+    });
+
+    test('only literal true counts', () {
+      expect(
+        _selectsWithout(
+          categorySelected: true,
+          active: ['s1'],
+          selected: {'s1': false},
+        ),
+        isFalse,
+      );
+    });
+  });
+
+  group('SubcategoryPolicy.hasAnySelection — E114', () {
+    test('any selected subcategory counts', () {
+      expect(
+        _hasAnySelection(
+          categorySelected: false,
+          active: ['s1', 's2'],
+          selected: {'s1': true},
+        ),
+        isTrue,
+      );
+    });
+
+    test('no selection does not count', () {
+      expect(_hasAnySelection(categorySelected: false), isFalse);
+      expect(
+        _hasAnySelection(
+          categorySelected: false,
+          active: ['s1'],
+          selected: {'s1': false},
+        ),
+        isFalse,
+      );
+    });
+
+    test('checked category without active subcategories counts', () {
+      expect(_hasAnySelection(categorySelected: true), isTrue);
+    });
+
+    test('unchecked category without active subcategories does not count', () {
+      expect(_hasAnySelection(categorySelected: false), isFalse);
+    });
+
+    test('checked category with active subs needs a selected sub', () {
+      expect(
+        _hasAnySelection(
+          categorySelected: true,
+          active: ['s1'],
+          selected: <String, bool>{},
+        ),
+        isFalse,
+      );
+      expect(
+        _hasAnySelection(
+          categorySelected: true,
+          active: ['s1'],
+          selected: {'s1': true},
+        ),
+        isTrue,
       );
     });
   });

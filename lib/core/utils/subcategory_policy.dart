@@ -63,6 +63,42 @@ class SubcategoryPolicy {
   }
 
   // ============================================================
+  // E114 — κινήσεις «χωρίς υποκατηγορία» στις αναφορές
+  // ============================================================
+
+  /// Η κατηγορία συμμετέχει στις κινήσεις «χωρίς υποκατηγορία».
+  ///
+  /// Ισχύει όταν η κατηγορία είναι τσεκαρισμένη **και** όλες οι ενεργές
+  /// υποκατηγορίες της είναι επιλεγμένες. Κατηγορία χωρίς ενεργές
+  /// υποκατηγορίες θεωρείται ότι τις έχει επιλέξει όλες (κενό σύνολο), ώστε
+  /// παλιές κινήσεις με `subcategory_id == null` να μη χάνονται σιωπηλά.
+  static bool selectsWithoutSubcategory({
+    required bool categorySelected,
+    required Iterable<String> activeSubcategoryIds,
+    required Map<String, bool> selectedBySubcategoryId,
+  }) {
+    if (!categorySelected) return false;
+
+    for (final id in activeSubcategoryIds) {
+      if (selectedBySubcategoryId[id] != true) return false;
+    }
+    return true;
+  }
+
+  /// Υπάρχει έγκυρη επιλογή για το report.
+  ///
+  /// Μία πραγματική υποκατηγορία αρκεί· κατηγορία χωρίς ενεργές
+  /// υποκατηγορίες μετράει όταν είναι τσεκαρισμένη.
+  static bool hasAnySelection({
+    required bool categorySelected,
+    required Iterable<String> activeSubcategoryIds,
+    required Map<String, bool> selectedBySubcategoryId,
+  }) {
+    if (selectedBySubcategoryId.values.any((v) => v == true)) return true;
+    return activeSubcategoryIds.isEmpty && categorySelected;
+  }
+
+  // ============================================================
   // AUD-061 — πραγματική default υποκατηγορία
   // ============================================================
 

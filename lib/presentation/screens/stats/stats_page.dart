@@ -54,7 +54,6 @@ class _StatsPageState extends State<StatsPage> {
   final Map<String, bool> _selectedAccounts = {};
   final Map<String, bool> _selectedCategories = {};
   final Map<String, Map<String, bool>> _selectedSubcategories = {};
-  final Map<String, bool> _includeWithoutSubcategory = {};
   final Map<String, bool> _expandedCategories = {};
 
   _SortOption _sortBy = _SortOption.dateDesc;
@@ -136,7 +135,6 @@ class _StatsPageState extends State<StatsPage> {
       // reset selections when type changes
       _selectedCategories.clear();
       _selectedSubcategories.clear();
-      _includeWithoutSubcategory.clear();
       _expandedCategories.clear();
       _lastReportRows = [];
     });
@@ -162,13 +160,11 @@ class _StatsPageState extends State<StatsPage> {
         for (final s in subs) {
           _selectedSubcategories[categoryId]![s.uuid] = true;
         }
-        _includeWithoutSubcategory[categoryId] = true;
         _expandedCategories[categoryId] = true;
       } else {
         for (final s in subs) {
           _selectedSubcategories[categoryId]![s.uuid] = false;
         }
-        _includeWithoutSubcategory[categoryId] = false;
       }
     });
   }
@@ -179,43 +175,49 @@ class _StatsPageState extends State<StatsPage> {
     bool? value,
   ) {
     setState(() {
-      final wasCategorySelected = _selectedCategories[categoryId] ?? false;
       _selectedSubcategories.putIfAbsent(categoryId, () => {});
       _selectedSubcategories[categoryId]![subcategoryId] = value ?? false;
 
       if (value == true) {
         _selectedCategories[categoryId] = true;
-        if (!wasCategorySelected) {
-          _includeWithoutSubcategory[categoryId] = true;
-        }
       } else {
         final anySubSelected =
             _selectedSubcategories[categoryId]?.values.any((v) => v == true) ??
             false;
-        final includeWithout = _includeWithoutSubcategory[categoryId] ?? false;
-        if (!anySubSelected && !includeWithout) {
-          _selectedCategories[categoryId] = false;
-        }
+        if (!anySubSelected) _selectedCategories[categoryId] = false;
       }
     });
   }
 
-  bool _hasSelectedSubcategories(List<CategoryModel> visibleCats) {
+  bool _hasSelectedSubcategories(
+    List<CategoryModel> visibleCats,
+    Map<String, List<SubcategoryModel>> subsByCategory,
+  ) {
     for (final cat in visibleCats) {
-      if (_selectedCategories[cat.uuid] != true) continue;
-      if (_includeWithoutSubcategory[cat.uuid] == true) return true;
-      final subMap = _selectedSubcategories[cat.uuid];
-      if (subMap != null && subMap.values.any((v) => v == true)) return true;
+      final subMap =
+          _selectedSubcategories[cat.uuid] ?? const <String, bool>{};
+      final subs = subsByCategory[cat.uuid] ?? const <SubcategoryModel>[];
+
+      if (SubcategoryPolicy.hasAnySelection(
+        categorySelected: _selectedCategories[cat.uuid] == true,
+        activeSubcategoryIds: subs.map((s) => s.uuid),
+        selectedBySubcategoryId: subMap,
+      )) {
+        return true;
+      }
     }
     return false;
   }
 
-  bool _canGenerateReport(List<CategoryModel> visibleCats) {
+  bool _canGenerateReport(
+    List<CategoryModel> visibleCats,
+    Map<String, List<SubcategoryModel>> subsByCategory,
+  ) {
     return _fromDate != null &&
         _toDate != null &&
         _movementType != null &&
         _selectedAccounts.values.any((v) => v == true) &&
-        _hasSelectedSubcategories(visibleCats);
+        _hasSelectedSubcategories(visibleCats, subsByCategory);
   }
 
   double _calculateTotal(List<_ReportRow> rows) {
@@ -276,7 +278,7 @@ class _StatsPageState extends State<StatsPage> {
       return;
     }
 
-    if (!_hasSelectedSubcategories(visibleCategories)) {
+    if (!_hasSelectedSubcategories(visibleCategories, subsByCategory)) {
       AppMessenger.warning(
         context,
         'Παρακαλώ επιλέξτε τουλάχιστον μία υποκατηγορία.',
@@ -320,11 +322,20 @@ class _StatsPageState extends State<StatsPage> {
         });
       });
 
-      // «Χωρίς υποκατηγορία»: μόνο τσεκαρισμένες, ορατές κατηγορίες.
+      // «Χωρίς υποκατηγορία» (παλιές κινήσεις): μόνο όταν η κατηγορία είναι
+      // τσεκαρισμένη και είναι επιλεγμένες ΟΛΕΣ οι υποκατηγορίες της — ή όταν
+      // δεν έχει καμία ενεργή (E114).
       final selectedWithoutSubcategoryCategoryIds = <String>{};
       for (final cat in visibleCategories) {
-        if (_selectedCategories[cat.uuid] == true &&
-            _includeWithoutSubcategory[cat.uuid] == true) {
+        final subs = subsByCategory[cat.uuid] ?? const <SubcategoryModel>[];
+        final subMap =
+            _selectedSubcategories[cat.uuid] ?? const <String, bool>{};
+
+        if (SubcategoryPolicy.selectsWithoutSubcategory(
+          categorySelected: _selectedCategories[cat.uuid] == true,
+          activeSubcategoryIds: subs.map((s) => s.uuid),
+          selectedBySubcategoryId: subMap,
+        )) {
           selectedWithoutSubcategoryCategoryIds.add(cat.uuid);
         }
       }
@@ -340,8 +351,7 @@ class _StatsPageState extends State<StatsPage> {
         accountIds: selectedAccountIds,
         categoryIds: selectedCategoryIds,
         subcategoryIds: selectedSubIds,
-        withoutSubcategoryCategoryIds:
-            selectedWithoutSubcategoryCategoryIds,
+        withoutSubcategoryCategoryIds: selectedWithoutSubcategoryCategoryIds,
         movementType: _movementType, // 'income' | 'expense'
         categoryTypeOf: (categoryId) {
           final cat = categoriesP.getCategoryByUuid(categoryId);
@@ -1109,7 +1119,10 @@ class _StatsPageState extends State<StatsPage> {
           }
         }
 
-        final canGenerate = _canGenerateReport(visibleCategories);
+        final canGenerate = _canGenerateReport(
+          visibleCategories,
+          subsByCategory,
+        );
 
         return Scaffold(
           backgroundColor: context.cBg,

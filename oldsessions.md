@@ -24,9 +24,9 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.4.3+43** |
-| Τελευταίο κεφάλαιο | **97** — E113: απόκρυψη «Χωρίς υποκατηγορία» από την Ανάλυση |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **728/728** · rules emulator ✅ **131/131** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.3.30+37) · apk release ✅ (2.4.0+40) · apk debug ✅ (2.4.3+43) · Windows installer ✅ (2.3.24.31) · device test ✅ (Pixel 9, 2.4.3+43) |
+| Έκδοση | **2.4.4+44** |
+| Τελευταίο κεφάλαιο | **98** — E114: «Χωρίς υποκατηγορία» και σε κατηγορίες χωρίς υποκατηγορίες |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **740/740** · rules emulator ✅ **131/131** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.3.30+37) · apk release ✅ (2.4.0+40) · apk debug ✅ (2.4.4+44) · Windows installer ✅ (2.3.24.31) · device test ✅ (Pixel 9, 2.4.3+43) |
 | Επόμενη εκκρεμότητα | **AUD-060** (P2, γράφημα/αναφορές) · μετά **AUD-026** (SEC-026) ⏳ Low · **AUD-045…AUD-048** (P3/P4) · σύνολο **16 ανοιχτά** (9 audit + **AUD-006-R4** + **AUD-045…AUD-048** + **AUD-060**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
@@ -130,14 +130,15 @@
 | 95 | 2026-12-07 | 84 | [AUD-061: υποχρεωτική πραγματική υποκατηγορία](oldsessions/95-aud061-required-subcategory.md) | Κατάργηση «Παράλειψης»· `selectSubcategory` μόνο πραγματικό id· per-category loaded gate· `ensureDefaultSubcategory` (fixed/auto id, μόνο un-delete)· synthetic items για διαγραμμένα στο edit sheet· AUD-049 ✅ FIXED· **2.4.1+41**· analyze 0/0/0, **728/728**· AUD-061 ✅ FIXED, AUD-060 ⏳ OPEN |
 | 96 | 2026-12-07 | 85 | [E112: inline validation στο edit sheet](oldsessions/96-e112-inline-validation.md) | Αντικατάσταση κρυφών SnackBar με `errorText` σε ποσό/κατηγορία/υποκατηγορία + ορατό banner πάνω από «Αποθήκευση» (liveRegion)· καθαρισμός σφαλμάτων σε αλλαγή· inline αποτυχία default υποκατηγορίας· **2.4.2+42**· analyze 0/0/0, **728/728**, apk debug ✅· device test Pixel 9 ✅· E112 ✅ FIXED |
 | 97 | 2026-12-07 | 86 | [E113: απόκρυψη «Χωρίς υποκατηγορία» από την Ανάλυση](oldsessions/97-e113-hide-without-subcategory.md) | Αφαίρεση checkbox + γραμμής περίληψης· διατήρηση παλιών null κινήσεων στις αναφορές· **2.4.3+43**· analyze 0/0/0, **728/728**, apk debug ✅· device test Pixel 9 ✅· E113 ✅ FIXED |
+| 98 | 2026-12-08 | 87 | [E114: «Χωρίς υποκατηγορία» σε κατηγορίες χωρίς υποκατηγορίες](oldsessions/98-e114-zero-subcategory-without.md) | `selectsWithoutSubcategory`/`hasAnySelection`· κενό σύνολο = όλες επιλεγμένες· gate δέχεται τσεκαρισμένη κατηγορία χωρίς subs· **2.4.4+44**· analyze 0/0/0, **740/740**, apk debug ✅· E114 ✅ FIXED |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **97** (01–97) |
+| Κεφάλαια στον φάκελο | **98** (01–98) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **6033** |
+| Σύνολο γραμμών κεφαλαίων | **6091** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 
