@@ -25,7 +25,7 @@
 | | |
 |---|---|
 | Έκδοση | **2.4.8+48** |
-| Τελευταίο κεφάλαιο | **101** — E117: όριο σημερινής ημέρας στην επεξεργασία κίνησης |
+| Τελευταίο κεφάλαιο | **102** — E118: κλείσιμο listeners περιόδων με lease |
 | Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **764/764** · rules emulator ✅ **131/131** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.3.30+37) · apk release ✅ (2.4.0+40) · apk debug ✅ (2.4.8+48) · Windows installer ✅ (2.3.24.31) · device test ✅ (POCO X3, 2.4.8+48) |
 | Επόμενη εκκρεμότητα | **AUD-060** (P2, γράφημα/αναφορές) · μετά **AUD-026** (SEC-026) ⏳ Low · **AUD-045…AUD-048** (P3/P4) · σύνολο **16 ανοιχτά** (9 audit + **AUD-006-R4** + **AUD-045…AUD-048** + **AUD-060**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
