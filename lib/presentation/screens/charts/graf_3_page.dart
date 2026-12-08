@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:provider/provider.dart';
 import 'package:family_economy/core/utils/chart_helpers.dart';
+import 'package:family_economy/core/utils/period_lease_policy.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/providers/categories_provider.dart';
@@ -36,6 +37,9 @@ class _Graf3PageState extends State<Graf3Page> {
   // ✅ NEW: prevents repeat announcements for same stats
   String? _lastStatsKey;
 
+  /// E118: lease της περιόδου — ο listener κλείνει με το release.
+  PeriodLease? _periodLease;
+
   @override
   void initState() {
     super.initState();
@@ -61,6 +65,7 @@ class _Graf3PageState extends State<Graf3Page> {
   @override
   void dispose() {
     _debounceTimer?.cancel();
+    _periodLease?.release();
     super.dispose();
   }
 
@@ -114,14 +119,24 @@ class _Graf3PageState extends State<Graf3Page> {
       final startDate = DateTime.parse(startStr);
       final endDate = DateTime.parse(endStr);
 
-      // Real-time: στήσε listener (αν δεν υπάρχει). Δεν κάνουμε setState εδώ.
+      // Real-time: lease + listener. Ο listener κλείνει όταν φύγει η
+      // σελίδα (E118). Δεν κάνουμε setState εδώ.
       final currentPeriod = widget.selectedPeriod;
 
-      await transactionsProvider.loadPeriod(
-        widget.selectedPeriod,
-        startDate,
-        endDate,
-      );
+      if (_periodLease?.key == currentPeriod) {
+        await transactionsProvider.loadPeriod(
+          currentPeriod,
+          startDate,
+          endDate,
+        );
+      } else {
+        _periodLease?.release();
+        _periodLease = transactionsProvider.retainPeriod(
+          currentPeriod,
+          startDate,
+          endDate,
+        );
+      }
 
       if (!mounted || currentPeriod != widget.selectedPeriod) return;
 

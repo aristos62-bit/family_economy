@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:provider/provider.dart';
 import 'package:family_economy/core/utils/chart_helpers.dart';
+import 'package:family_economy/core/utils/period_lease_policy.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/providers/categories_provider.dart';
@@ -36,6 +37,9 @@ class _Graf2PageState extends State<Graf2Page> {
   // ✅ ΔΙΟΡΘΩΣΗ 1: Track last announcement to avoid spam
   String? _lastAnnouncement;
 
+  /// E118: lease της περιόδου — ο listener κλείνει με το release.
+  PeriodLease? _periodLease;
+
   @override
   void initState() {
     super.initState();
@@ -61,6 +65,7 @@ class _Graf2PageState extends State<Graf2Page> {
   @override
   void dispose() {
     _debounceTimer?.cancel();
+    _periodLease?.release();
     super.dispose();
   }
 
@@ -103,12 +108,22 @@ class _Graf2PageState extends State<Graf2Page> {
       final startDate = DateTime.parse(dateRange['start']!);
       final endDate = DateTime.parse(dateRange['end']!);
 
-      // Real-time: στήσε listener (αν δεν υπάρχει). Δεν κάνουμε setState εδώ.
-      await transactionsProvider.loadPeriod(
-        widget.selectedPeriod,
-        startDate,
-        endDate,
-      );
+      // Real-time: lease + listener. Ο listener κλείνει όταν φύγει η
+      // σελίδα (E118). Δεν κάνουμε setState εδώ.
+      if (_periodLease?.key == widget.selectedPeriod) {
+        await transactionsProvider.loadPeriod(
+          widget.selectedPeriod,
+          startDate,
+          endDate,
+        );
+      } else {
+        _periodLease?.release();
+        _periodLease = transactionsProvider.retainPeriod(
+          widget.selectedPeriod,
+          startDate,
+          endDate,
+        );
+      }
 
       DebugConfig.print('GRAF2 ✅ TP.loadPeriod finished');
 

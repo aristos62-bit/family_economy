@@ -24,6 +24,7 @@ import 'package:family_economy/core/utils/number_display.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
+import 'package:family_economy/core/utils/period_lease_policy.dart';
 import 'package:family_economy/core/utils/stats3_policy.dart';
 
 import 'package:family_economy/providers/categories_provider.dart';
@@ -100,6 +101,9 @@ class _Stats3PageState extends State<Stats3Page> {
   bool _loadScheduled = false;
   int? _loadedYear;
 
+  /// E118: lease του τρέχοντος έτους — ένας listener ανά χρόνο ζωής σελίδας.
+  PeriodLease? _periodLease;
+
   // Τελευταίοι υπολογισμοί (για export)
   List<_MonthRow> _lastRows = [];
   int? _lastExportYear;
@@ -132,7 +136,16 @@ class _Stats3PageState extends State<Stats3Page> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadScheduled = false;
       if (!mounted) return;
-      transactionsP.loadPeriod(_periodKey, _yearStart, _yearEnd);
+      if (_periodLease?.key == _periodKey) {
+        transactionsP.loadPeriod(_periodKey, _yearStart, _yearEnd);
+      } else {
+        _periodLease?.release();
+        _periodLease = transactionsP.retainPeriod(
+          _periodKey,
+          _yearStart,
+          _yearEnd,
+        );
+      }
     });
   }
 
@@ -1588,5 +1601,11 @@ class _Stats3PageState extends State<Stats3Page> {
     } else {
       AppMessenger.success(context, msg);
     }
+  }
+
+  @override
+  void dispose() {
+    _periodLease?.release();
+    super.dispose();
   }
 }

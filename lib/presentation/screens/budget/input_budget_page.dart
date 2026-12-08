@@ -15,6 +15,7 @@ import 'package:family_economy/core/widgets/custom_currency_field.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
+import 'package:family_economy/core/utils/period_lease_policy.dart';
 import 'package:family_economy/core/utils/budget_edit_policy.dart';
 
 import 'package:family_economy/models/budget_model.dart';
@@ -91,6 +92,9 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
   bool _txLoadScheduled = false;
   DateTime? _listeningStart;
   DateTime? _listeningEnd;
+
+  /// E118: lease του 'INPUT_BUDGET_PAGE' — κρατά έναν listener όσο ζει η σελίδα.
+  PeriodLease? _periodLease;
 
   // ✅ NEW: για να κάνουμε refresh “Έσοδα περιόδου” μόνο όταν αλλάξει το snapshot
   int _lastTxCount = -1;
@@ -362,7 +366,13 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
         _txLoadScheduled = false;
         if (!mounted) return;
 
-        transactionsP.loadPeriod(_periodKey(), start, end);
+        final periodKey = _periodKey();
+        if (_periodLease?.key == periodKey) {
+          transactionsP.loadPeriod(periodKey, start, end);
+        } else {
+          _periodLease?.release();
+          _periodLease = transactionsP.retainPeriod(periodKey, start, end);
+        }
       });
     }
   }
@@ -1632,6 +1642,8 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
     for (final c in _subAmountControllers.values) {
       c.dispose();
     }
+
+    _periodLease?.release();
 
     super.dispose();
   }

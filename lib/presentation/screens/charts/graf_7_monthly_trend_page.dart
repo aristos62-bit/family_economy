@@ -16,6 +16,7 @@ import 'package:family_economy/core/utils/monthly_trend.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/period_lease_policy.dart';
 import 'package:family_economy/core/utils/number_display.dart';
 
 class Graf7MonthlyTrendPage extends StatefulWidget {
@@ -35,6 +36,9 @@ class _Graf7MonthlyTrendPageState extends State<Graf7MonthlyTrendPage> {
   Timer? _debounceTimer;
   String? _lastAnnouncement;
 
+  /// E118: lease του 'YEAR_TREND' — ο listener κλείνει με το release.
+  PeriodLease? _periodLease;
+
   @override
   void initState() {
     super.initState();
@@ -46,6 +50,7 @@ class _Graf7MonthlyTrendPageState extends State<Graf7MonthlyTrendPage> {
   @override
   void dispose() {
     _debounceTimer?.cancel();
+    _periodLease?.release();
     super.dispose();
   }
 
@@ -110,7 +115,14 @@ class _Graf7MonthlyTrendPageState extends State<Graf7MonthlyTrendPage> {
       final start = DateTime.parse(range['start']!);
       final end = DateTime.parse(range['end']!);
       DebugConfig.print('GRAF7 📅 yearRange=${range['start']}..${range['end']}');
-      await tp.loadPeriod(_periodKey, start, end);
+
+      // E118: lease + listener. Ο listener κλείνει όταν φύγει η σελίδα.
+      if (_periodLease?.key == _periodKey) {
+        await tp.loadPeriod(_periodKey, start, end);
+      } else {
+        _periodLease?.release();
+        _periodLease = tp.retainPeriod(_periodKey, start, end);
+      }
       DebugConfig.print('GRAF7 ✅ TP.loadPeriod finished docs=${tp.getTransactionsForPeriod(_periodKey).length}');
       if (mounted) {
         final m = _computeMonthly(tp);

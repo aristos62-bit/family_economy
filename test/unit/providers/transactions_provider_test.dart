@@ -128,4 +128,58 @@ void main() {
       expect(result, isEmpty);
     });
   });
+
+  group('TransactionsProvider — E118 period leases', () {
+    final start = DateTime(2026, 12, 1);
+    final end = DateTime(2027, 1, 1);
+
+    test('retain δύο φορές για ίδιο κλειδί μετρά 2 κατόχους', () {
+      final provider = TransactionsProvider(userId: '');
+
+      final first = provider.retainPeriod('P', start, end);
+      final second = provider.retainPeriod('P', start, end);
+
+      expect(provider.leaseHoldersForTest('P'), 2);
+      expect(first.release(), isFalse);
+      expect(provider.leaseHoldersForTest('P'), 1);
+      expect(second.release(), isTrue);
+      expect(provider.leaseHoldersForTest('P'), 0);
+
+      provider.dispose();
+    });
+
+    test('retain με κενό userId δεν ανοίγει listener', () {
+      final provider = TransactionsProvider(userId: '');
+
+      final lease = provider.retainPeriod('P', start, end);
+
+      expect(provider.hasActiveListener('P'), isFalse);
+      expect(provider.leaseHoldersForTest('P'), 1);
+      expect(lease.release(), isTrue);
+
+      provider.dispose();
+    });
+
+    test('release μετά το dispose του provider είναι no-op', () {
+      final provider = TransactionsProvider(userId: '');
+      final lease = provider.retainPeriod('P', start, end);
+
+      provider.dispose();
+
+      expect(() => lease.release(), returnsNormally);
+      expect(provider.leaseHoldersForTest('P'), 0);
+    });
+
+    test('clearAllCache μηδενίζει τους μετρητές', () async {
+      final provider = TransactionsProvider(userId: '');
+      final lease = provider.retainPeriod('P', start, end);
+
+      await provider.clearAllCache();
+
+      expect(provider.leaseHoldersForTest('P'), 0);
+      expect(lease.release(), isFalse);
+
+      provider.dispose();
+    });
+  });
 }

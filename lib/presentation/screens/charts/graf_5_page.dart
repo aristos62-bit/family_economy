@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 import 'package:family_economy/providers/categories_provider.dart';
 import 'package:family_economy/providers/transactions_provider.dart';
 import 'package:family_economy/core/utils/chart_helpers.dart';
+import 'package:family_economy/core/utils/period_lease_policy.dart';
 import 'package:family_economy/core/utils/subcategory_policy.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
@@ -33,6 +34,9 @@ class _Graf5PageState extends State<Graf5Page> {
 
   // ✅ ΔΙΟΡΘΩΣΗ 1: Track last announcement
   String? _lastAnnouncement;
+
+  /// E118: lease της περιόδου — ο listener κλείνει με το release.
+  PeriodLease? _periodLease;
 
   // ✅ ΔΙΟΡΘΩΣΗ 2: Dropdown selection state (μόνο αυτό κρατάμε)
   String? _selectedCategoryUuid;
@@ -64,6 +68,7 @@ class _Graf5PageState extends State<Graf5Page> {
   @override
   void dispose() {
     _debounceTimer?.cancel();
+    _periodLease?.release();
     super.dispose();
   }
 
@@ -160,12 +165,22 @@ class _Graf5PageState extends State<Graf5Page> {
       final startDate = DateTime.parse(dateRange['start']!);
       final endDate = DateTime.parse(dateRange['end']!);
 
-      // Real-time: στήσε listener
-      await transactionsProvider.loadPeriod(
-        widget.selectedPeriod,
-        startDate,
-        endDate,
-      );
+      // Real-time: lease + listener. Ο listener κλείνει όταν φύγει η
+      // σελίδα (E118).
+      if (_periodLease?.key == widget.selectedPeriod) {
+        await transactionsProvider.loadPeriod(
+          widget.selectedPeriod,
+          startDate,
+          endDate,
+        );
+      } else {
+        _periodLease?.release();
+        _periodLease = transactionsProvider.retainPeriod(
+          widget.selectedPeriod,
+          startDate,
+          endDate,
+        );
+      }
 
       DebugConfig.print('GRAF5 ✅ TP.loadPeriod finished');
 

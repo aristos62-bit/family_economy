@@ -24,9 +24,9 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.4.7+47** |
+| Έκδοση | **2.4.8+48** |
 | Τελευταίο κεφάλαιο | **101** — E117: όριο σημερινής ημέρας στην επεξεργασία κίνησης |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **755/755** · rules emulator ✅ **131/131** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.3.30+37) · apk release ✅ (2.4.0+40) · apk debug ✅ (2.4.7+47) · Windows installer ✅ (2.3.24.31) · device test ✅ (POCO X3, 2.4.7+47) |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **764/764** · rules emulator ✅ **131/131** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.3.30+37) · apk release ✅ (2.4.0+40) · apk debug ✅ (2.4.8+48) · Windows installer ✅ (2.3.24.31) · device test ✅ (POCO X3, 2.4.7+47) |
 | Επόμενη εκκρεμότητα | **AUD-060** (P2, γράφημα/αναφορές) · μετά **AUD-026** (SEC-026) ⏳ Low · **AUD-045…AUD-048** (P3/P4) · σύνολο **16 ανοιχτά** (9 audit + **AUD-006-R4** + **AUD-045…AUD-048** + **AUD-060**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
@@ -134,14 +134,15 @@
 | 99 | 2026-12-08 | 88 | [E115: stats3 — σημερινές κινήσεις & σύνολα κλεισμένων μηνών](oldsessions/99-e115-stats3-today-closed-months.md) | Ημερολογιακή σύγκριση ημέρας (όχι μεσάνυχτα)· `isClosedMonth`· ΣΥΝΟΛΟ μόνο κλεισμένων μηνών· ίδιο σε Excel/PDF· σημείωση· **2.4.5+45**· analyze 0/0/0, **755/755**, apk debug ✅· E115 ✅ FIXED |
 | 100 | 2026-12-08 | 89 | [E116: «Άμεση» αποθήκευση με σημερινή ημερομηνία](oldsessions/100-e116-immediate-save-today.md) | `saveDate`· άμεση μελλοντική → `DateTime.now()`· προγραμματισμός κρατά ημερομηνία· μήνυμα/διάλογος· **2.4.6+46**· analyze 0/0/0, **755/755**, apk debug ✅· E116 ✅ FIXED |
 | 101 | 2026-12-08 | 90 | [E117: όριο σημερινής ημέρας στην επεξεργασία κίνησης](oldsessions/101-e117-edit-date-clamp.md) | `lastDate: today`· clamp `initialDate` για παλιές μελλοντικές· **2.4.7+47**· analyze 0/0/0, **755/755**, apk debug ✅· E117 ✅ FIXED |
+| 102 | 2026-12-08 | 91 | [E118: κλείσιμο listeners περιόδων με lease](oldsessions/102-e118-period-listeners-lease.md) | Νέο `PeriodLeasePolicy`/`PeriodLease`· `retainPeriod`/`releasePeriod`· stop μόνο στον τελευταίο κάτοχο· cache μένει· stop-before-cancel· 9 σελίδες (Ημερολόγιο, stats3, Προϋπολογισμός, input budget, graf_1/2/3/5/7)· **2.4.8+48**· analyze 0/0/0, **764/764**, apk debug ✅· E118 ✅ FIXED |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **101** (01–101) |
+| Κεφάλαια στον φάκελο | **102** (01–102) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **6253** |
+| Σύνολο γραμμών κεφαλαίων | **6328** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

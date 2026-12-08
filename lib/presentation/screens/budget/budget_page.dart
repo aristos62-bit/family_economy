@@ -13,6 +13,7 @@ import 'package:provider/provider.dart';
 
 import 'package:family_economy/core/session/session_scope.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/period_lease_policy.dart';
 
 import 'package:family_economy/core/utils/icon_mapper.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
@@ -42,6 +43,9 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
 
   DateTime? _listeningStart;
   DateTime? _listeningEnd;
+
+  /// E118: lease του 'BUDGETS_PAGE' — κρατά έναν listener όσο ζει η σελίδα.
+  PeriodLease? _periodLease;
 
   DateTime? _lastResumed;
 
@@ -79,6 +83,7 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _recalcDebounce?.cancel();
+    _periodLease?.release();
     super.dispose();
   }
 
@@ -642,7 +647,17 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
         DebugConfig.print(
           '📅 BudgetPage: loading BUDGETS_PAGE period $minStart → $maxEnd',
         );
-        transactionsP.loadPeriod('BUDGETS_PAGE', minStart, maxEnd);
+
+        if (_periodLease?.key == 'BUDGETS_PAGE') {
+          transactionsP.loadPeriod('BUDGETS_PAGE', minStart, maxEnd);
+        } else {
+          _periodLease?.release();
+          _periodLease = transactionsP.retainPeriod(
+            'BUDGETS_PAGE',
+            minStart,
+            maxEnd,
+          );
+        }
       });
     }
 

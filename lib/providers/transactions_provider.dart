@@ -13,6 +13,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:family_economy/core/utils/account_balance.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/period_lease_policy.dart';
 import 'package:family_economy/core/utils/subcategory_policy.dart';
 
 /// Transaction model για charts (lightweight)
@@ -89,13 +90,18 @@ class TransactionModel {
 class TransactionsProvider extends ChangeNotifier {
   final String userId;
 
-  TransactionsProvider({required this.userId});
+  TransactionsProvider({required this.userId}) {
+    _periodLeases = PeriodLeasePolicy(onRelease: _onPeriodLeaseReleased);
+  }
 
   // ============================================================
   // STATE
   // ============================================================
 
   bool _disposed = false;
+
+  /// E118: μετρητές κατόχων ανά κλειδί περιόδου (listener lease).
+  late final PeriodLeasePolicy _periodLeases;
 
   /// Cache: period → transactions
   final Map<String, List<TransactionModel>> _periodCache = {};
@@ -141,6 +147,10 @@ class TransactionsProvider extends ChangeNotifier {
   ) {
     _periodCache[period] = List<TransactionModel>.of(transactions);
   }
+
+  /// Test-only: πόσοι κάτοχοι κρατούν το [period] αυτή τη στιγμή.
+  @visibleForTesting
+  int leaseHoldersForTest(String period) => _periodLeases.holdersOf(period);
 
   /// Check if a period is currently loading
   bool isLoadingPeriod(String period) {
@@ -350,6 +360,73 @@ class TransactionsProvider extends ChangeNotifier {
   // PUBLIC CONTROL
   // ============================================================
 
+  /// E118: κρατά lease για το [period] και εξασφαλίζει listener για το εύρος.
+  ///
+  /// Αν το κλειδί έχει ήδη κάτοχο, ο listener δεν ξανανοίγει (το
+  /// `loadPeriod` είναι idempotent για ίδιο εύρος). Ο κάτοχος πρέπει να
+  /// καλέσει `lease.release()` όταν φύγει από τη σελίδα/tab.
+  PeriodLease retainPeriod(
+    String period,
+    DateTime startDate,
+    DateTime endDate,
+  ) {
+    final lease = _periodLeases.acquire(period);
+    DebugConfig.print(
+      'TP 📌 retain period=$period holders=${_periodLeases.holdersOf(period)}',
+    );
+    unawaited(loadPeriod(period, startDate, endDate));
+    return lease;
+  }
+
+  /// E118: απελευθερώνει ένα lease για το [period].
+  ///
+  /// Ο listener σταματά μόνο όταν φύγει ο τελευταίος κάτοχος· το cache
+  /// μένει ώστε η επιστροφή στη σελίδα να δείχνει αμέσως τα προηγούμενα
+  /// δεδομένα. Αν ο provider έχει ήδη disposed, δεν κάνει τίποτα.
+  void releasePeriod(String period) {
+    if (_disposed) return;
+    _periodLeases.release(period);
+  }
+
+  void _onPeriodLeaseReleased(String period, int remaining, bool isLast) {
+    DebugConfig.print(
+      'TP 📤 release period=$period holders=$remaining last=$isLast',
+    );
+    if (isLast) _stopPeriodListener(period);
+  }
+
+  void _stopPeriodListener(String period) {
+    if (_disposed) return;
+
+    // Πρώτα αφαιρείται από τον χάρτη, ώστε ένα νέο retain να μη βρει
+    // listener που μόλις ακυρώνεται.
+    final subscription = _periodListeners.remove(period);
+    if (subscription != null) {
+      unawaited(_cancelQuietly(subscription));
+    }
+
+    _periodRanges.remove(period);
+    _loadingStates.remove(period);
+    _errorStates.remove(period);
+
+    DebugConfig.print('TP 🔇 last lease released, stopped period=$period');
+
+    // Το notify αναβάλλεται σε microtask: το release μπορεί να τρέξει μέσα
+    // στο dispose ενός widget (π.χ. αφαίρεση γραφήματος), όπου ένα άμεσο
+    // notifyListeners θα έσπαγε το build phase.
+    scheduleMicrotask(() {
+      if (!_disposed) notifyListeners();
+    });
+  }
+
+  Future<void> _cancelQuietly(
+    StreamSubscription<QuerySnapshot> subscription,
+  ) async {
+    try {
+      await subscription.cancel();
+    } catch (_) {}
+  }
+
   /// Reload current period (cancel and restart listener)
   Future<void> reloadCurrentPeriod(DateTime startDate, DateTime endDate) async {
     if (_currentPeriod == null) return;
@@ -366,11 +443,15 @@ class TransactionsProvider extends ChangeNotifier {
 
   /// Stop listening to a period (cleanup)
   Future<void> stopListeningToPeriod(String period) async {
-    try {
-      await _periodListeners[period]?.cancel();
-    } catch (_) {}
-    _periodListeners.remove(period);
+    // E118: πρώτα αφαιρείται από τον χάρτη, πριν το await της ακύρωσης,
+    // ώστε ένα νέο retain να μη δει listener που μόλις ακυρώνεται.
+    final subscription = _periodListeners.remove(period);
     _periodRanges.remove(period);
+    if (subscription != null) {
+      try {
+        await subscription.cancel();
+      } catch (_) {}
+    }
     DebugConfig.print('TP 🔇 stopped listener for period=$period');
   }
 
@@ -601,6 +682,7 @@ class TransactionsProvider extends ChangeNotifier {
     _periodCache.clear();
     _loadingStates.clear();
     _errorStates.clear();
+    _periodLeases.releaseAll();
     _currentPeriod = null;
     if (!_disposed) notifyListeners();
   }
@@ -631,6 +713,7 @@ class TransactionsProvider extends ChangeNotifier {
     _periodCache.clear();
     _loadingStates.clear();
     _errorStates.clear();
+    _periodLeases.releaseAll();
     super.dispose();
   }
 }

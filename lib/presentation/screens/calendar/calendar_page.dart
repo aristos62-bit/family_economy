@@ -12,6 +12,7 @@ import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/period_lease_policy.dart';
 
 import 'package:family_economy/providers/transactions_provider.dart';
 import 'package:family_economy/providers/categories_provider.dart';
@@ -36,6 +37,9 @@ class _CalendarPageState extends State<CalendarPage> {
 
   int _monthLoadSeq = 0;
 
+  /// E118: lease του τρέχοντος μήνα — κρατά έναν μόνο listener.
+  PeriodLease? _periodLease;
+
   @override
   void initState() {
     super.initState();
@@ -52,6 +56,12 @@ class _CalendarPageState extends State<CalendarPage> {
 
       _loadMonthData();
     });
+  }
+
+  @override
+  void dispose() {
+    _periodLease?.release();
+    super.dispose();
   }
 
   Future<void> _loadMonthData() async {
@@ -71,7 +81,16 @@ class _CalendarPageState extends State<CalendarPage> {
 
     final periodKey = _getPeriodKey(month);
 
-    await transactionsProvider.loadPeriod(periodKey, startDate, endDate);
+    if (_periodLease?.key == periodKey) {
+      await transactionsProvider.loadPeriod(periodKey, startDate, endDate);
+    } else {
+      _periodLease?.release();
+      _periodLease = transactionsProvider.retainPeriod(
+        periodKey,
+        startDate,
+        endDate,
+      );
+    }
   }
 
   String _getPeriodKey(DateTime month) {
