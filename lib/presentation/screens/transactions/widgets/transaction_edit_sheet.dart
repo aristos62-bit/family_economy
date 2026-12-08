@@ -268,11 +268,16 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
                   ),
                   TextButton.icon(
                     onPressed: () async {
+                      final now = DateTime.now();
+                      final today = DateTime(now.year, now.month, now.day);
+                      // Παλιές κινήσεις με μελλοντική ημερομηνία: το
+                      // initialDate δεν επιτρέπεται να ξεπερνά το lastDate.
+                      final initialDate = _date.isAfter(today) ? today : _date;
                       final picked = await showDatePicker(
                         context: context,
-                        initialDate: _date,
+                        initialDate: initialDate,
                         firstDate: DateTime(2000),
-                        lastDate: DateTime(2100),
+                        lastDate: today,
                       );
                       if (picked != null) setState(() => _date = picked);
                     },

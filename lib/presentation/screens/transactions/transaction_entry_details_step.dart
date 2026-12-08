@@ -780,6 +780,8 @@ class _SaveButtonState extends State<_SaveButton> {
                   final subcategoryUuidSnap = state.selectedSubcategoryUuid;
                   final amountSnap = amountCheck.value;
                   final dateSnap = state.selectedDate;
+                  // Ημερομηνία άμεσης αποθήκευσης: ποτέ μελλοντική.
+                  var saveDate = dateSnap;
                   final notesSnap = state.notes;
                   final tagIdsSnap = List<String>.from(state.selectedTagIds);
 
@@ -868,8 +870,10 @@ class _SaveButtonState extends State<_SaveButton> {
                       }
 
                       // scheduleChoice == ScheduleChoice.immediate
+                      // Άμεση = η κίνηση γίνεται τώρα.
+                      saveDate = DateTime.now();
                       DebugConfig.print(
-                        '⚡ Continuing with immediate save (future date)',
+                        '⚡ Immediate save: $dateSnap → $saveDate',
                       );
 
                     }
@@ -903,7 +907,7 @@ class _SaveButtonState extends State<_SaveButton> {
                       service.create(
                         userId: userIdSnap,
                         transactionType: type,
-                        date: dateSnap,
+                        date: saveDate,
                         amountAbs: amountSnap.abs(),
                         currency: currencySnap,
                         accountUuid: accountUuidSnap,
@@ -918,7 +922,10 @@ class _SaveButtonState extends State<_SaveButton> {
                     if (!mounted) return;
                     _showOutcomeMessage(
                       outcome,
-                      successText: 'Η κίνηση αποθηκεύτηκε',
+                      successText: saveDate == dateSnap
+                          ? 'Η κίνηση αποθηκεύτηκε'
+                          : 'Η κίνηση αποθηκεύτηκε με σημερινή ημερομηνία '
+                                '${saveDate.day}/${saveDate.month}/${saveDate.year}',
                     );
                     if (outcome == WriteOutcome.confirmed ||
                         outcome == WriteOutcome.queued) {
@@ -1241,7 +1248,7 @@ Future<ScheduleChoice?> _showScheduleTransactionDialog(
                     icon: Icons.flash_on,
                     title: 'Άμεση Εκτέλεση',
                     description:
-                        'Η κίνηση θα καταχωρηθεί τώρα με μελλοντική ημερομηνία. Τα υπόλοιπα θα ενημερωθούν αμέσως.',
+                        'Η κίνηση θα καταχωρηθεί τώρα με τη σημερινή ημερομηνία. Τα υπόλοιπα θα ενημερωθούν αμέσως.',
                   ),
                 ],
               ),
