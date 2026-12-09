@@ -25,7 +25,7 @@
 | `core/utils/subcategory_policy.dart`, `providers/transactions_provider.dart` | `orphanSubcategoryCategoryIds` (AUD-060) |
 | `presentation/screens/stats/stats_page.dart`, `charts/graf_5_page.dart` | Ετικέτες ορφανών, orphan bucket, τύπος ορφανής κατηγορίας από το πρόσημο |
 | `firestore.rules` | `categoryRefOk()` σε create/αλλαγή αναφοράς· `categoryReferenceChanged()`· μεταφορές exempt· `hidden` επιτρέπεται· legacy χωρίς `category_id` περνά |
-| Τests | Reference policy, journal encode/decode/service, reconciler (FakeFirebaseFirestore), `transactionUuid` create, subcategory orphan policy, rules cases |
+| Tests | Reference policy, journal encode/decode/service, reconciler (FakeFirebaseFirestore), `transactionUuid` create, subcategory orphan policy, rules cases |
 
 ## Αποφάσεις
 

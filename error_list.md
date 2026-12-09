@@ -164,6 +164,7 @@
 | Ημερομηνία | Περιοχή | Εύρημα | Επίπτωση | Πρόταση διόρθωσης | Προτεραιότητα | Κατάσταση |
 |---|---|---|---|---|---|---|
 | 2026-12-09 | scheduled create / offline | Το `createScheduledTransaction` (`scheduled_transactions_service.dart:89-103`) παράγει id εσωτερικά (`_uuid.v4()`, γρ. 103) και γράφει (`:138-143`)· offline queued create με κατηγορία που διαγράφεται πριν το sync απορρίπτεται χωρίς journal | Σιωπηλή απώλεια προγραμματισμένης κίνησης | Ίδια προαιρετική παράμετρος `transactionUuid` + journal kind=`scheduledCreate` | P2 | ✅ FIXED 2026-12-09 |
+| 2026-12-09 | Docs — `DESIGN.md` / `oldsessions/106` | Παλιά έκδοση/παραδείγματα (`2.4.10+50`, `2.4.9`/build `49`), **136** Dart αρχεία αντί **143**, §3.2 χωρίς `period_lease_policy.dart`/`stats3_policy.dart`/`stats4_policy.dart`, μετατοπισμένα line refs (§4.1, `main.dart`, providers/services, connectivity), **72** κλήσεις σε **31** αρχεία αντί **32** (presentation **33**→**32**, core **9/9**→**10/10**) και typo «Τests» στο κεφ. 106 | Παραπλανητική τεκμηρίωση | Ενημέρωση docs (χωρίς κώδικα/version bump) | P4 | ✅ FIXED 2026-12-09 |
 
 ## Μελλοντικά Features
 
