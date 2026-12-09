@@ -276,9 +276,11 @@ lib/
       auth_service.dart                        # Firebase Auth API + E64 ensure user document
       biometric_auth_service.dart              # LocalAuth API
       biometric_settings_service.dart          # Ενεργό βιομετρικό ανά χρήστη (AUD-009: χωρίς mode)
-      connectivity_service.dart                # Online/offline, 2s debounce
+      connectivity_service.dart                # Online/offline, 2s debounce + onConfirmedOnline hook (E120)
       database_cleanup_service.dart            # Καθαρισμός παλιών / soft-deleted (chunked, E34)
       deletion_guard_service.dart              # SEC-006a: server-confirmed listener στο root doc → lock/αποσύνδεση
+      offline_transaction_journal_service.dart # E120: persistent journal κινήσεων σε SharedPreferences ανά χρήστη
+      offline_transaction_reconciler.dart      # E120: server read μετά την ουρά → επιβεβαίωση/«δεν καταχωρήθηκε»
       session_cleanup_service.dart             # AUD-016: deferred cache wipe + per-uid prefs σε logout/deletion (best-effort)
       session_lock_service.dart                # E109: κλείδωμα σε resume με AppLockPolicy + `obscured` (AUD-017)
       trusted_device_service.dart              # AUD-009: μνήμη συσκευής για fallback κωδικού (prefs, best-effort)
@@ -320,8 +322,10 @@ lib/
       password_change_policy.dart              # E93: κανόνες κωδικού χωρίς trim (login/εγγραφή/αλλαγή, καθαρό Dart)
       monthly_trend.dart                       # MonthlyPoint + computeMonthlyTrend
       number_display.dart                      # AUD-037: ελληνική εμφάνιση αριθμών (καθαρό Dart)
+      offline_transaction_journal.dart         # E120: μοντέλο/κωδικοποίηση journal (IDs/kind/status, καθαρό Dart)
       period_prefs.dart                        # Ανάγνωση/επιδιόρθωση περιόδου γραφημάτων (E57, καθαρό Dart + prefs)
       privacy_shield_policy.dart               # AUD-017: lifecycle → κάλυμμα ιδιωτικότητας (καθαρό Dart)
+      transaction_reference_policy.dart        # E120/AUD-060: έλεγχος αναφορών, λόγοι αποτυχίας, ετικέτες ορφανών (καθαρό Dart)
     widgets/
       account_password_dialog.dart             # E90: re-auth dialog πριν τη διαγραφή
       calculator_engine.dart
@@ -409,6 +413,8 @@ lib/
 | 11 | `FirebaseFirestore.setLoggingEnabled(DebugConfig.isDebug)` | 240–241 |
 | 12 | `runApp(MultiProvider(ThemeProvider, ConnectivityService) → MyApp)` (το `MyApp` είναι πλέον `StatelessWidget` — E15) | 262–275 |
 | 13 | Σε αποτυχία (connectivity/Firebase) → `ErrorApp`· το «Δοκιμή ξανά» καλεί ξανά το `_startApplication` (ίδια instances, κανένα διπλό listener) | 39–44 · 107–120 |
+
+> **E120 (`2.4.11+51`):** αμέσως μετά το Firebase init και πριν το auth gate, το `_setupOfflineReconciler` συνδέει το `ConnectivityService.onConfirmedOnline` και το `authStateChanges` με τον `OfflineTransactionReconciler` (μία φορά ανά διεργασία). Έτσι το journal ελέγχεται όταν επιβεβαιωθεί η σύνδεση ή όταν εμφανιστεί συνδεδεμένος χρήστης· το `resetStartupForTest` καθαρίζει τη σύνδεση.
 
 ### 4.2 `SplashScreen`
 
@@ -578,14 +584,15 @@ lib/
 | `firestore_legacy_web_cache_cleared_v1` | One-time cleanup παλιάς Web cache (AUD-014· μόνο Web) |
 | `session_cleanup_pending_v1` | AUD-016: μία JSON εγγραφή (`v`, `mode`=logout/deletion, `uid`) για την εκκαθάριση της επόμενης ψυχρής εκκίνησης |
 | `trusted_device_{uid}` | AUD-009: ISO-8601 UTC σημάδι ότι η συσκευή έδωσε τον κωδικό μία φορά (fallback όταν δεν υπάρχει βιομετρικό)· χωρίς λήξη, σβήνεται σε αλλαγή κωδικού και σε διαγραφή λογαριασμού |
+| `offline_tx_journal_{uid}` | E120: JSON journal κινήσεων που περιμένουν συγχρονισμό (`v`, `tx`, `kind`, `cat`, `sub`, `at`, `status`, `reason`)· μόνο IDs/κατάσταση, ποτέ ποσά· όριο 50 εγγραφών, καθαρίζεται στη διαγραφή λογαριασμού |
 
-> **AUD-016/AUD-009:** τα per-uid κλειδιά (`chart_order_{uid}`, `chart_visibility_{uid}`, `{grafN}_period_{uid}`, `excluded_accounts_{uid}`, `trusted_device_{uid}`) διαγράφονται **μόνο** στη διαγραφή λογαριασμού· στην αποσύνδεση διατηρούνται (απόφαση 1Β). Τα `theme_mode`, `crypto_watched_ids` και `firestore_legacy_web_cache_cleared_v1` δεν διαγράφονται ποτέ (2Β). Νέα per-uid κλειδιά πρέπει να προστίθενται στο `SessionCleanupPolicy`.
+> **AUD-016/AUD-009:** τα per-uid κλειδιά (`chart_order_{uid}`, `chart_visibility_{uid}`, `{grafN}_period_{uid}`, `excluded_accounts_{uid}`, `trusted_device_{uid}`, `offline_tx_journal_{uid}`) διαγράφονται **μόνο** στη διαγραφή λογαριασμού· στην αποσύνδεση διατηρούνται (απόφαση 1Β). Τα `theme_mode`, `crypto_watched_ids` και `firestore_legacy_web_cache_cleared_v1` δεν διαγράφονται ποτέ (2Β). Νέα per-uid κλειδιά πρέπει να προστίθενται στο `SessionCleanupPolicy`.
 
 > **Από `2.3.17+24` (E87/E88):** η ανάγνωση των `chart_order_{uid}`, `chart_visibility_{uid}` και `{grafN}_period_{uid}` γίνεται **μόνο** μέσω `ChartLayoutPrefs` (`presentation/screens/charts/chart_layout_prefs.dart`): ζευγάρωμα `(id, visible)` πριν από κάθε μετακίνηση, αφαίρεση άγνωστων/διπλών ids, migration `graf_7` πριν από `graf_6`, περίοδοι μέσω `PeriodPrefs`. Όριο **500 ms** στην εκκίνηση και **2 s** στον editor/refresh· μοναδικός writer παραμένει το `ViewOptionPage`.
 
 ### 5.9 Connectivity & accessibility
 
-- `ConnectivityService`: μία φορά ανά διεργασία από `prepareStartup` (`main.dart:101-102`)· 2s debounce πριν επιβεβαιώσει επανασύνδεση· ενημερώνει τις οθόνες με `notifyListeners()` (`isOnline`/`isOffline`/`isConfirmedOffline`). Το `dispose()` δεν καλείται (`.value` provider — L36).
+- `ConnectivityService`: μία φορά ανά διεργασία από `prepareStartup` (`main.dart:101-102`)· 2s debounce πριν επιβεβαιώσει επανασύνδεση· ενημερώνει τις οθόνες με `notifyListeners()` (`isOnline`/`isOffline`/`isConfirmedOffline`). Το `dispose()` δεν καλείται (`.value` provider — L36). Το `onConfirmedOnline` (E120) καλεί τον reconciler του journal μόνο στην επιβεβαιωμένη μετάβαση offline→online.
 - `AccessibilityService`: χρησιμοποιείται σε **59** αρχεία (semantics/ανακοινώσεις).
 - `AnnouncementOverlay` στο `MaterialApp.builder` (μαζί με `TextScaler` clamp 0.85–1.45).
 
@@ -612,6 +619,9 @@ lib/
 | Ακύρωση (AUD-022) | `cancelScheduledTransaction` σε transaction με έλεγχο `is_executed`/ζεύγους· typed `ScheduledCancelOutcome` |
 | Offline | Καμία εκτέλεση/ακύρωση· αναβολή στον επόμενο έλεγχο (χωρίς offline ουρά) |
 | Policy | `lib/core/utils/scheduled_execution_policy.dart` — due ημερομηνία, skip reasons, ακεραιότητα ζεύγους, cancel decision |
+| Αναφορές (E120) | Πριν από κάθε εκτέλεση, reads κατηγορίας/υποκατηγορίας μέσα στο transaction· αν λείπουν/είναι `deleted` → `referenceMissing` + `execution_failed_reason` (όχι εκτέλεση, χωρίς αλλαγή υπολοίπων)· οι μεταφορές εξαιρούνται |
+| Αποτυχία αναφοράς | Ο διάλογος του `home_page` δείχνει τον λόγο και προσφέρει «Διαγραφή»/«Κλείσιμο» (χωρίς «Επαναπρογραμματισμός»)· το `rescheduleFailedTransaction` πετά `ScheduledReferenceFailureException` |
+| Journal (E120) | Η δημιουργία προγραμματισμένης κίνησης γράφει `scheduledCreate` πριν το `set` με προαιρετικό doc id· αν η εγγραφή δεν μπει σε ουρά, η γραμμή αφαιρείται |
 | Server guard | `firestore.rules`: εκτέλεση μόνο `is_executed` false→true, με `scheduled_for_date.toMillis() <= request.time` |
 | Μεταφορές | Cache-only εύρεση κατηγορίας «Μεταφορά»· αν λείπει, δημιουργείται στο ίδιο batch με τα 2 σκέλη (AUD-042) |
 
@@ -714,6 +724,21 @@ machine-first, ώστε το `1.500` σε String του Firestore να σημα�
 **Κανόνας:** νέα πεδία ποσού χρησιμοποιούν `CustomCurrencyField` + policy· νέες
 εμφανίσεις χρησιμοποιούν `NumberDisplay`/`CurrencyFormatter` — όχι
 `double.parse`, `toStringAsFixed` ή τοπικά `tryParse`.
+
+### 5.17 Offline journal & έλεγχος αναφορών κινήσεων (E120)
+
+| Στοιχείο | Ρόλος |
+|---|---|
+| `core/utils/transaction_reference_policy.dart` | Καθαρές αποφάσεις: `ok` / `catalogNotLoaded` (επιτρέπεται με επαλήθευση) / `category|subcategoryMissing|Deleted|Hidden` (μπλοκάρισμα)· κοινά μηνύματα/λόγοι αποτυχίας· ετικέτες ορφανών (`Διαγραμμένη κατηγορία/υποκατηγορία`) |
+| `CategoriesProvider.checkReferences` | Χρησιμοποιεί τον **πλήρη** τοπικό κατάλογο (`findCategoryByUuid` / `findSubcategoryByUuid`, μαζί με deleted/hidden)· αν ο κατάλογος δεν έχει φορτώσει → `catalogNotLoaded` (η κίνηση επιτρέπεται και επαληθεύεται στον συγχρονισμό) |
+| Σημεία ελέγχου | Άμεση καταχώρηση και προγραμματισμένη κίνηση (`transaction_entry_details_step.dart`)· επεξεργασία (`transactions_show_page.dart`) — πριν από κάθε εγγραφή, οι μεταφορές εξαιρούνται |
+| `core/utils/offline_transaction_journal.dart` | Μοντέλο/encode/decode (`v=1`, `kind` = `create`/`edit`/`scheduledCreate`, `status` = `pending`/`rejected`)· μόνο IDs/κατάσταση, όριο 50 |
+| `core/services/offline_transaction_journal_service.dart` | SharedPreferences ανά χρήστη, σειριακό read-modify-write (να μη χάνονται γρήγορες εγγραφές), best-effort χωρίς να μπλοκάρει την κίνηση |
+| `core/services/offline_transaction_reconciler.dart` | `waitForPendingWrites` (όριο 10s) → `Source.server` read κάθε γραμμής· υπάρχον doc → καθαρισμός· απών doc με χαμένη αναφορά → `rejected` + ειδοποίηση «δεν καταχωρήθηκε»· timeout/offline → postpone, το journal μένει |
+| Outcome | Offline `queued` + μήνυμα «θα επαληθευτεί με τον επόμενο συγχρονισμό»· **καμία** αυτόματη επανεγγραφή· ο χρήστης καλείται να καταχωρήσει ξανά |
+| AUD-060 | Οι αναφορές σε διαγραμμένη/κρυφή κατηγορία ή υποκατηγορία εμφανίζονται με ετικέτα και **δεν** χάνονται από σύνολα/γραφικά· καμία εγγραφή ή διόρθωση δεδομένων· το φίλτρο τύπου για ορφανή κατηγορία χρησιμοποιεί το πρόσημο του ποσού |
+
+> Το journal δεν περιέχει ποσά/σημειώσεις και δεν αντικαθιστά την εσωτερική ουρά του Firestore· ο έλεγχος γίνεται με rules + reconciliation. Για `edit`, η επιβεβαίωση βασίζεται στις αναφορές του server doc (ίδιες/άλλες)· αλλαγή μόνο ποσού χωρίς αλλαγή αναφοράς δεν διακρίνεται από επιτυχημένη εγγραφή (L43).
 
 ---
 
@@ -900,6 +925,8 @@ exists(/databases/$(database)/documents/users/$(userId))
 
 **AUD-039 — φραγή update σε διαγραμμένη κίνηση:** το `allow update` των `transactions` απαιτεί επιπλέον `deletedUpdateOk()`: αν `resource.deleted != true` ισχύουν οι υπάρχοντες έλεγχοι· αν είναι `true`, επιτρέπεται **μόνο** (α) un-delete (`deleted:false`, χωρίς marker, `affectedKeys` ⊆ `deleted`/`annulled_by_account_deleted`/`updated_at`) ή (β) καθαρισμός marker σε doc που παραμένει διαγραμμένο (`affectedKeys` ⊆ `annulled_by_account_deleted`/`updated_at`). Δεύτερο soft delete, επεξεργασία ποσού/ημερομηνίας/σημειώσεων ή un-delete που αφήνει marker → `permission-denied`.
 
+**E120 — αναφορές κατηγορίας/υποκατηγορίας:** το `create` (πλήρες, όχι tombstone) και κάθε `update` που αλλάζει `category_id`/`subcategory_id` απαιτούν `categoryRefOk()`: αν υπάρχει `category_id`, πρέπει να υπάρχει το doc `categories/{category_id}` και `deleted != true`· αν υπάρχει `subcategory_id`, αντίστοιχα το nested `subcategories/{subcategory_id}` (ίδιοι έλεγχοι). Ελέγχεται **μόνο** το `deleted` — μια `hidden` αναφορά επιτρέπεται για παλιές κινήσεις· οι μεταφορές (`transaction_type == 'transfer'`) εξαιρούνται· αν το `category_id` λείπει/null, ο έλεγχος περνά (legacy). Το `categoryReferenceChanged()` περιορίζει τον έλεγχο στα updates που όντως αλλάζουν αναφορά, ώστε τα υπόλοιπα (π.χ. εκτέλεση scheduled) να μένουν φθηνά. Κόστος: 2 access calls ανά doc (έως 4 για κατηγορία+υποκατηγορία).
+
 Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rules` (αποτελέσματα και αναλυτικές περιπτώσεις: `oldsessions/`).
 
 ### 7.2 Όρια της validation — τι **δεν** καλύπτεται
@@ -912,6 +939,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 | Server-side έλεγχοι (Cloud Functions) | ❌ δεν υπάρχουν |
 | Cascade διαγραφής | ❌ στους κανόνες — η εφαρμογή το κάνει **client-side** (SEC-005, `AccountDeletionService`) |
 | Guard γονέα σε update/delete | ❌ σκόπιμα — μόνο στα `create` (SEC-006b), με εξαίρεση το `update` του `settings` (E107)· τα orphan updates απορρίπτονται από το not-found του Firestore |
+| Αναφορές κατηγορίας (E120) | ✅ σε create/αλλαγή αναφοράς· όχι σε ίδιο-id legacy update· `hidden` επιτρέπεται· missing `category_id` περνά (legacy) |
 
 ### 7.3 Όρια ασφάλειας του μοντέλου
 
@@ -954,6 +982,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 - **Onboarding (E5, `2.3.11+18`): εξαίρεση από το offline-first.** Το `OnboardingService` διαβάζει πρώτα το root doc με `Source.server` (timeout 8s) και γράφει **μόνο** αν ο server επιβεβαιώσει `onboarding_completed: false`. Offline: καμία εγγραφή, ορατό μήνυμα (overlay + SnackBar) και η είσοδος συνεχίζει· η επανάληψη γίνεται στην επόμενη εκκίνηση (`AppStart`). Το `login_page`/`AppStart` κάνουν και fast gate με `ConnectivityService.isConfirmedOffline` πριν περιμένουν τον server.
 - **User document (E64, `2.3.12+19`):** το `AuthService.ensureUserDocument` ακολουθεί cache → server (`Source.server`, timeout 8s) → create. Offline ή timeout: **καμία εγγραφή**· η είσοδος συνεχίζει με τα διαθέσιμα δεδομένα. Καταργήθηκαν το poll 15×500ms και η διπλή δημιουργία σε `login_page`/`AppStart`.
 - **Βιομετρικό gate (E65, `2.3.13+20`):** το `AppStart` παίρνει `fingerprint_enabled` / `biometric_mode` από το doc του E64 (**0 επιπλέον reads**) αντί για δεύτερο `get()`. Αν το doc δεν είναι διαθέσιμο (offline + κενό cache), η είσοδος μπλοκάρει **fail-closed** με σαφές ελληνικό μήνυμα· δεν χρησιμοποιούνται defaults, για να μην παρακαμφθεί το βιομετρικό.
+- **Offline journal (E120, `2.4.11+51`):** πριν από κάθε offline-capable εγγραφή κίνησης (create/edit/scheduled create) γράφεται γραμμή στο `offline_tx_journal_{uid}` με doc id και αναφορές· μόνο αν το outcome είναι `queued` μένει εκεί. Στην επιστροφή δικτύου ο reconciler περιμένει την ουρά και επιβεβαιώνει με `Source.server`· οι εγγραφές που δεν εφαρμόστηκαν λόγω χαμένης αναφοράς εμφανίζονται ως «δεν καταχωρήθηκαν» — δεν ξαναγράφονται αυτόματα.
 
 ### 8.4 Συμβάσεις ονοματοδοσίας
 
@@ -1135,6 +1164,7 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 | L40 | **Scheduled execution (AUD-022):** offline δεν εκτελείται ούτε ακυρώνεται καμία προγραμματισμένη κίνηση — αναβάλλεται στον επόμενο online έλεγχο (χωρίς offline ουρά)· η ημερομηνία εκτέλεσης επικυρώνεται με `request.time` στον server | §5.11 |
 | L41 | **Έλεγχος υπολοίπου (AUD-023):** η απόφαση «επαρκεί;» γίνεται με φρέσκια ανάγνωση πριν το batch, αλλά το παράθυρο read→write παραμένει (κίνηση άλλης συσκευής ανάμεσα στην ανάγνωση και το commit)· offline/cache/timeout → `unavailable` → η κίνηση επιτρέπεται· Web memory-only cache· **δεν** υπάρχει server-side κανόνας `current_balance >= 0` (απόφαση 4Α) | §5.3, §5.4 |
 | L42 | **Ποσά (AUD-034…037):** η γραμματική εισόδου είναι αυστηρή (`1.5` μη έγκυρο)· τα αποθηκευμένα ≥1 δισ. ή μη αναγνώσιμα γίνονται `null` και ματαιώνουν restore/duplicate· δεν υπάρχει server-side έλεγχος μορφής πέρα από τα όρια των `firestore.rules` | §5.16, §8.12 |
+| L43 | **Offline journal (E120):** το journal αποθηκεύει μόνο IDs/κατάσταση (όχι ποσά), άρα για `edit` η επιβεβαίωση βασίζεται στις αναφορές του server doc· αλλαγή μόνο ποσού χωρίς αλλαγή αναφοράς δεν διακρίνεται από επιτυχημένη εγγραφή. Το `waitForPendingWrites` έχει όριο 10s και σε timeout/offline το reconciliation αναβάλλεται (το journal μένει). Δεν ακυρώνεται η εσωτερική ουρά του Firestore — ο έλεγχος γίνεται με rules + reconciliation | §5.17, §8.3 |
 
 ---
 

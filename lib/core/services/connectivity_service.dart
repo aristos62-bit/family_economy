@@ -21,6 +21,9 @@ class ConnectivityService extends ChangeNotifier {
   // ✅ Debounce timer για σταθερότητα
   Timer? _debounceTimer;
 
+  /// E120: καλείται όταν η σύνδεση επιβεβαιωθεί ως online.
+  void Function()? onConfirmedOnline;
+
   bool get isOnline => _isOnline;
   bool get isOffline => !_isOnline;
   bool get isInitialized => _isInitialized;
@@ -100,6 +103,13 @@ class ConnectivityService extends ChangeNotifier {
         notifyListeners();
 
         DebugConfig.print('✅ Internet connection restored (confirmed)');
+
+        // E120: ευκαιρία για reconciliation του offline journal.
+        try {
+          onConfirmedOnline?.call();
+        } catch (e) {
+          DebugConfig.print('⚠️ onConfirmedOnline callback failed: $e');
+        }
       } else {
         DebugConfig.print('⚠️ Connection unstable - staying offline');
       }

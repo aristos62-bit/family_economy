@@ -8,7 +8,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:uuid/uuid.dart';
 import 'package:family_economy/core/data/user_doc_policy.dart';
+import 'package:family_economy/core/services/offline_transaction_journal_service.dart';
+import 'package:family_economy/core/utils/offline_transaction_journal.dart';
+import 'package:family_economy/core/utils/transaction_reference_policy.dart';
 import 'package:family_economy/presentation/screens/transactions/transaction_entry_state.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
@@ -767,6 +771,22 @@ class _SaveButtonState extends State<_SaveButton> {
                     );
                     return;
                   }
+
+                  // E120: έλεγχος ύπαρξης/ενεργότητας αναφορών πριν την εγγραφή.
+                  final categoriesProvider =
+                      context.read<CategoriesProvider>();
+                  final referenceCheck = state.isTransfer
+                      ? const TransactionReferenceCheck(
+                          TransactionReferenceStatus.ok,
+                        )
+                      : categoriesProvider.checkReferences(
+                          categoryUuid: state.selectedCategoryUuid,
+                          subcategoryUuid: state.selectedSubcategoryUuid,
+                        );
+                  if (referenceCheck.isBlocked) {
+                    AppMessenger.error(context, referenceCheck.userMessage);
+                    return;
+                  }
                   // ✅ SNAPSHOT values BEFORE dialog
                   final isTransferSnap = state.isTransfer;
                   final isIncomeSnap = state.isIncome;
@@ -835,6 +855,32 @@ class _SaveButtonState extends State<_SaveButton> {
                         if (!context.mounted) return;
                         DebugConfig.print('📅 Scheduling...');
 
+                        // E120: journal πριν την εγγραφή — μόνο για κινήσεις
+                        // με αναφορές (όχι μεταφορές).
+                        final journal =
+                            OfflineTransactionJournalService.instance;
+                        final scheduledUuid = isTransferSnap
+                            ? null
+                            : const Uuid().v4();
+                        if (scheduledUuid != null) {
+                          await journal.add(
+                            uid: userIdSnap,
+                            txId: scheduledUuid,
+                            kind: OfflineTransactionJournalKind.scheduledCreate,
+                            categoryId: categoryUuidSnap,
+                            subcategoryId: subcategoryUuidSnap,
+                          );
+                          if (!context.mounted) {
+                            await journal.remove(
+                              uid: userIdSnap,
+                              txId: scheduledUuid,
+                              kind:
+                                  OfflineTransactionJournalKind.scheduledCreate,
+                            );
+                            return;
+                          }
+                        }
+
                         final outcome = await awaitWriteOutcome(
                           _saveScheduledTransaction(
                             context: context,
@@ -850,8 +896,18 @@ class _SaveButtonState extends State<_SaveButton> {
                             notes: notesSnap,
                             currency: currencySnap,
                             tagIds: tagIdsSnap,
+                            transactionUuid: scheduledUuid,
                           ),
                         );
+
+                        if (scheduledUuid != null &&
+                            outcome != WriteOutcome.queued) {
+                          await journal.remove(
+                            uid: userIdSnap,
+                            txId: scheduledUuid,
+                            kind: OfflineTransactionJournalKind.scheduledCreate,
+                          );
+                        }
 
                         if (!mounted) return;
                         _showOutcomeMessage(
@@ -859,6 +915,9 @@ class _SaveButtonState extends State<_SaveButton> {
                           successText:
                               'Η κίνηση προγραμματίστηκε για '
                               '${dateSnap.day}/${dateSnap.month}/${dateSnap.year}',
+                          queuedText: referenceCheck.needsVerification
+                              ? TransactionReferencePolicy.verificationMessage
+                              : null,
                         );
                         if (outcome == WriteOutcome.confirmed ||
                             outcome == WriteOutcome.queued) {
@@ -901,6 +960,20 @@ class _SaveButtonState extends State<_SaveButton> {
                       return;
                     }
 
+                    // E120: journal πριν την εγγραφή (μόνο income/expense).
+                    final transactionUuidSnap = isTransferSnap
+                        ? null
+                        : const Uuid().v4();
+                    if (transactionUuidSnap != null) {
+                      await OfflineTransactionJournalService.instance.add(
+                        uid: userIdSnap,
+                        txId: transactionUuidSnap,
+                        kind: OfflineTransactionJournalKind.create,
+                        categoryId: categoryUuidSnap,
+                        subcategoryId: subcategoryUuidSnap,
+                      );
+                    }
+
                     final outcome = await awaitWriteOutcome(
                       service.create(
                         userId: userIdSnap,
@@ -914,8 +987,18 @@ class _SaveButtonState extends State<_SaveButton> {
                         subcategoryUuid: subcategoryUuidSnap,
                         notes: notesSnap,
                         tagIds: tagIdsSnap,
+                        transactionUuid: transactionUuidSnap,
                       ),
                     );
+
+                    if (transactionUuidSnap != null &&
+                        outcome != WriteOutcome.queued) {
+                      await OfflineTransactionJournalService.instance.remove(
+                        uid: userIdSnap,
+                        txId: transactionUuidSnap,
+                        kind: OfflineTransactionJournalKind.create,
+                      );
+                    }
 
                     if (!mounted) return;
                     _showOutcomeMessage(
@@ -924,6 +1007,9 @@ class _SaveButtonState extends State<_SaveButton> {
                           ? 'Η κίνηση αποθηκεύτηκε'
                           : 'Η κίνηση αποθηκεύτηκε με σημερινή ημερομηνία '
                                 '${saveDate.day}/${saveDate.month}/${saveDate.year}',
+                      queuedText: referenceCheck.needsVerification
+                          ? TransactionReferencePolicy.verificationMessage
+                          : null,
                     );
                     if (outcome == WriteOutcome.confirmed ||
                         outcome == WriteOutcome.queued) {
@@ -978,13 +1064,14 @@ class _SaveButtonState extends State<_SaveButton> {
   void _showOutcomeMessage(
     WriteOutcome outcome, {
     required String successText,
+    String? queuedText,
   }) {
     switch (outcome) {
       case WriteOutcome.confirmed:
         AppMessenger.success(context, successText);
         break;
       case WriteOutcome.queued:
-        AppMessenger.info(context, MessagePolicy.writeQueued);
+        AppMessenger.info(context, queuedText ?? MessagePolicy.writeQueued);
         break;
       case WriteOutcome.denied:
         AppMessenger.error(context, MessagePolicy.writeDenied);
@@ -1355,6 +1442,7 @@ Future<void> _saveScheduledTransaction({
   String? notes,
   required String currency,
   List<String>? tagIds,
+  String? transactionUuid,
 }) async {
   final scheduledService = ScheduledTransactionsService();
 
@@ -1390,6 +1478,7 @@ Future<void> _saveScheduledTransaction({
         notes: notes,
         currency: currency,
         tagIds: tagIds,
+        transactionUuid: transactionUuid,
       );
     }
 

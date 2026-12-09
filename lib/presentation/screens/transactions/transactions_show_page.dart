@@ -12,8 +12,11 @@ import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
+import 'package:family_economy/core/utils/offline_transaction_journal.dart';
+import 'package:family_economy/core/utils/transaction_reference_policy.dart';
 import 'package:family_economy/core/utils/transaction_write_policy.dart';
 import 'package:family_economy/core/utils/write_outcome.dart';
+import 'package:family_economy/core/services/offline_transaction_journal_service.dart';
 import 'package:family_economy/core/session/session_scope.dart';
 import 'package:provider/provider.dart';
 import 'package:family_economy/providers/categories_provider.dart';
@@ -1094,6 +1097,31 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
                                           return;
                                         }
 
+                                        // E120: έλεγχος αναφορών πριν την
+                                        // εγγραφή (οι μεταφορές εξαιρούνται).
+                                        final isTransferTx =
+                                            (tx['transaction_type'] as String?)
+                                                ?.trim() ==
+                                            'transfer';
+                                        final referenceCheck = isTransferTx
+                                            ? const TransactionReferenceCheck(
+                                                TransactionReferenceStatus.ok,
+                                              )
+                                            : context
+                                                  .read<CategoriesProvider>()
+                                                  .checkReferences(
+                                                    categoryUuid:
+                                                        result.categoryId,
+                                                    subcategoryUuid:
+                                                        result.subcategoryId,
+                                                  );
+                                        if (referenceCheck.isBlocked) {
+                                          _showErrorSnack(
+                                            referenceCheck.userMessage,
+                                          );
+                                          return;
+                                        }
+
                                         final backup =
                                             List<Map<String, dynamic>>.from(
                                               _transactions,
@@ -1147,6 +1175,31 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
                                             .isConfirmedOffline;
 
                                         if (offline) {
+                                          // E120: journal πριν την offline
+                                          // επεξεργασία — μόνο για κινήσεις με
+                                          // αναφορές.
+                                          final editJournalTxId =
+                                              (tx['uuid'] as String?)?.trim() ??
+                                              '';
+                                          final editJournalNeeded =
+                                              !isTransferTx &&
+                                              editJournalTxId.isNotEmpty;
+                                          if (editJournalNeeded) {
+                                            await OfflineTransactionJournalService
+                                                .instance
+                                                .add(
+                                                  uid: userId,
+                                                  txId: editJournalTxId,
+                                                  kind:
+                                                      OfflineTransactionJournalKind
+                                                          .edit,
+                                                  categoryId:
+                                                      result.categoryId,
+                                                  subcategoryId:
+                                                      result.subcategoryId,
+                                                );
+                                          }
+
                                           final outcome = await awaitWriteOutcome(
                                             service.saveTransactionEditOffline(
                                               userId: userId,
@@ -1163,6 +1216,19 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
                                           );
 
                                           if (!mounted) return;
+
+                                          if (editJournalNeeded &&
+                                              outcome != WriteOutcome.queued) {
+                                            await OfflineTransactionJournalService
+                                                .instance
+                                                .remove(
+                                                  uid: userId,
+                                                  txId: editJournalTxId,
+                                                  kind:
+                                                      OfflineTransactionJournalKind
+                                                          .edit,
+                                                );
+                                          }
 
                                           switch (outcome) {
                                             case WriteOutcome.confirmed:

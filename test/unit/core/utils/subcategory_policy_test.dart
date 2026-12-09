@@ -6,12 +6,14 @@ bool _matches({
   String? categoryId,
   Set<String> subcategoryIds = const <String>{},
   Set<String> withoutSubcategoryCategoryIds = const <String>{},
+  Set<String> orphanSubcategoryCategoryIds = const <String>{},
 }) {
   return SubcategoryPolicy.matchesSelection(
     subcategoryId: subcategoryId,
     categoryId: categoryId,
     subcategoryIds: subcategoryIds,
     withoutSubcategoryCategoryIds: withoutSubcategoryCategoryIds,
+    orphanSubcategoryCategoryIds: orphanSubcategoryCategoryIds,
   );
 }
 
@@ -198,6 +200,39 @@ void main() {
           subcategoryIds: {'s1'},
         ),
         isFalse,
+      );
+    });
+  });
+
+  group('SubcategoryPolicy.matchesSelection — AUD-060 orphans', () {
+    test('ορφανή υποκατηγορία σε πλήρως επιλεγμένη κατηγορία -> true', () {
+      expect(
+        _matches(
+          subcategoryId: 'deleted-sub',
+          categoryId: 'c1',
+          subcategoryIds: {'s1'},
+          orphanSubcategoryCategoryIds: {'c1'},
+        ),
+        isTrue,
+      );
+    });
+
+    test('ορφανή υποκατηγορία σε άλλη κατηγορία -> false', () {
+      expect(
+        _matches(
+          subcategoryId: 'deleted-sub',
+          categoryId: 'c1',
+          subcategoryIds: {'s1'},
+          orphanSubcategoryCategoryIds: {'c2'},
+        ),
+        isFalse,
+      );
+    });
+
+    test('μόνο orphan set κενό -> καμία αλλαγή συμπεριφοράς', () {
+      expect(
+        _matches(subcategoryId: 's1', categoryId: 'c1'),
+        isTrue,
       );
     });
   });

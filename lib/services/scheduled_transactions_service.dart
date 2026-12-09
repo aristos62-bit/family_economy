@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 import 'package:family_economy/core/data/onboarding_defaults.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/scheduled_execution_policy.dart';
+import 'package:family_economy/core/utils/transaction_reference_policy.dart';
 import 'package:family_economy/services/notifications_service.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 
@@ -21,6 +22,7 @@ enum ScheduledExecutionStatus {
   retryable,
   denied,
   missingData,
+  referenceMissing,
 }
 
 /// Αποτέλεσμα εκτέλεσης μίας προγραμματισμένης κίνησης.
@@ -38,6 +40,7 @@ class ScheduledExecutionResult {
     this.accountName,
     this.scheduledForDate,
     this.errorCode,
+    this.failureReason,
   });
 
   final String uuid;
@@ -49,6 +52,7 @@ class ScheduledExecutionResult {
   final String? accountName;
   final DateTime? scheduledForDate;
   final String? errorCode;
+  final String? failureReason;
 
   bool get isExecuted => status == ScheduledExecutionStatus.executed;
 
@@ -78,6 +82,13 @@ class _LegacyPairLookupRequired implements Exception {
   final String groupId;
 }
 
+/// E120: η αποτυχημένη κίνηση δεν διορθώνεται με αλλαγή ημερομηνίας.
+class ScheduledReferenceFailureException implements Exception {
+  const ScheduledReferenceFailureException(this.reason);
+
+  final String reason;
+}
+
 class ScheduledTransactionsService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final Uuid _uuid = const Uuid();
@@ -98,9 +109,12 @@ class ScheduledTransactionsService {
     String currency = 'EUR',
     // AUD-043: ετικέτες της κίνησης (όπως στην άμεση καταχώρηση)
     List<String>? tagIds,
+    // E120: προαιρετικό doc id για journal/reconciliation.
+    String? transactionUuid,
   }) async {
     try {
-      final transactionUuid = _uuid.v4();
+      final requestedUuid = transactionUuid?.trim() ?? '';
+      final txUuid = requestedUuid.isEmpty ? _uuid.v4() : requestedUuid;
 
       final data = {
         'user_id': userId,
@@ -139,11 +153,11 @@ class ScheduledTransactionsService {
           .collection('users')
           .doc(userId)
           .collection('transactions')
-          .doc(transactionUuid)
+          .doc(txUuid)
           .set(data);
 
-      DebugConfig.print('✅ Scheduled transaction created: $transactionUuid');
-      return transactionUuid;
+      DebugConfig.print('✅ Scheduled transaction created: $txUuid');
+      return txUuid;
     } catch (e) {
       DebugConfig.print('🔴 Error creating scheduled transaction: $e');
       rethrow;
@@ -336,6 +350,8 @@ class ScheduledTransactionsService {
           await _notifyExecuted(result);
         } else if (result.status == ScheduledExecutionStatus.insufficient) {
           await _notifyInsufficient(result);
+        } else if (result.status == ScheduledExecutionStatus.referenceMissing) {
+          await _notifyReferenceMissing(result);
         }
 
         return result;
@@ -472,6 +488,21 @@ class ScheduledTransactionsService {
       final accountId = (main['account_id'] as String?)?.trim() ?? '';
       if (accountId.isEmpty) {
         return _missingDataResult(transactionUuid, main);
+      }
+
+      // E120: έλεγχος αναφοράς πριν από κάθε εκτέλεση (reads before writes).
+      final referenceReason = await _referenceFailureReason(
+        transaction,
+        userId,
+        main,
+      );
+      if (referenceReason != null) {
+        transaction.update(txRef, _failureFields(referenceReason));
+        return _referenceMissingResult(
+          transactionUuid,
+          main,
+          referenceReason,
+        );
       }
 
       final accountRef = _accountRef(userId, accountId);
@@ -685,13 +716,59 @@ class ScheduledTransactionsService {
     };
   }
 
-  Map<String, dynamic> _failureFields() {
+  Map<String, dynamic> _failureFields([String reason = 'insufficient_balance']) {
     return <String, dynamic>{
       'execution_failed': true,
-      'execution_failed_reason': 'insufficient_balance',
+      'execution_failed_reason': reason,
       'execution_failed_at': FieldValue.serverTimestamp(),
       'updated_at': FieldValue.serverTimestamp(),
     };
+  }
+
+  /// E120: reads κατηγορίας/υποκατηγορίας μέσα στο transaction.
+  Future<String?> _referenceFailureReason(
+    Transaction transaction,
+    String userId,
+    Map<String, dynamic> data,
+  ) async {
+    // Οι μεταφορές δεν έχουν κατηγορία χρήστη (μόνο το system doc).
+    if ((data['transaction_type'] as String?)?.trim() == 'transfer') {
+      return null;
+    }
+
+    final categoryId = (data['category_id'] as String?)?.trim() ?? '';
+    if (categoryId.isEmpty) {
+      return TransactionReferencePolicy.categoryMissingReason;
+    }
+
+    final categoryRef = _firestore
+        .collection('users')
+        .doc(userId)
+        .collection('categories')
+        .doc(categoryId);
+
+    final categorySnapshot = await transaction.get(categoryRef);
+    if (!categorySnapshot.exists) {
+      return TransactionReferencePolicy.categoryMissingReason;
+    }
+    if (categorySnapshot.data()?['deleted'] == true) {
+      return TransactionReferencePolicy.categoryDeletedReason;
+    }
+
+    final subcategoryId = (data['subcategory_id'] as String?)?.trim() ?? '';
+    if (subcategoryId.isEmpty) return null;
+
+    final subcategorySnapshot = await transaction.get(
+      categoryRef.collection('subcategories').doc(subcategoryId),
+    );
+    if (!subcategorySnapshot.exists) {
+      return TransactionReferencePolicy.subcategoryMissingReason;
+    }
+    if (subcategorySnapshot.data()?['deleted'] == true) {
+      return TransactionReferencePolicy.subcategoryDeletedReason;
+    }
+
+    return null;
   }
 
   Map<String, dynamic> _balanceIncrementFields(double amount) {
@@ -734,6 +811,22 @@ class ScheduledTransactionsService {
       accountId: accountId,
       accountName: accountName,
       scheduledForDate: scheduledForDate,
+    );
+  }
+
+  ScheduledExecutionResult _referenceMissingResult(
+    String uuid,
+    Map<String, dynamic> data,
+    String reason,
+  ) {
+    return ScheduledExecutionResult(
+      uuid: uuid,
+      status: ScheduledExecutionStatus.referenceMissing,
+      transactionType: data['transaction_type'] as String?,
+      amount: (data['amount'] as num?)?.toDouble(),
+      accountId: (data['account_id'] as String?)?.trim(),
+      scheduledForDate: _toLocalDate(data['scheduled_for_date']),
+      failureReason: reason,
     );
   }
 
@@ -844,6 +937,32 @@ class ScheduledTransactionsService {
     }
   }
 
+  /// E120: ειδοποίηση όταν η αναφορά της κίνησης δεν υπάρχει πλέον.
+  Future<void> _notifyReferenceMissing(ScheduledExecutionResult result) async {
+    try {
+      final transactionType = result.transactionType;
+      final typeLabel = transactionType == 'transfer'
+          ? 'Η μεταφορά'
+          : 'Το έξοδο';
+      final date = result.scheduledForDate ?? DateTime.now();
+      final dateStr = '${date.day}/${date.month}/${date.year}';
+      final amount = (result.amount ?? 0).abs();
+      final reason = TransactionReferencePolicy.failureMessage(
+        result.failureReason,
+      );
+
+      await NotificationsService().showImmediateNotification(
+        title: 'Προγραμματισμένη Κίνηση',
+        message:
+            '$typeLabel ${CurrencyFormatter.format(amount.toDouble())} '
+            'ημερομηνίας $dateStr δεν εκτελέστηκε. $reason '
+            'Διαγράψτε την και καταχωρίστε την ξανά με ενεργή αναφορά.',
+      );
+    } catch (e) {
+      DebugConfig.print('⚠️ Could not send reference notification: $e');
+    }
+  }
+
   /// Κινήσεις που απέτυχαν λόγω ανεπαρκούς υπολοίπου και περιμένουν απόφαση χρήστη.
   /// Για μεταφορά επιστρέφεται μία εγγραφή (το σκέλος χρέωσης).
   Future<List<Map<String, dynamic>>> getFailedScheduledTransactions(
@@ -873,6 +992,7 @@ class ScheduledTransactionsService {
         'amount': amount.abs(),
         'date': (data['scheduled_for_date'] as Timestamp).toDate().toLocal(),
         'account_id': data['account_id'] as String,
+        'reason': data['execution_failed_reason'] as String?,
       });
     }
 
@@ -895,6 +1015,13 @@ class ScheduledTransactionsService {
 
     final doc = await txCol.doc(transactionUuid).get();
     if (!doc.exists) throw Exception('Transaction not found');
+
+    // E120: αποτυχία λόγω χαμένης αναφοράς — το reschedule δεν τη διορθώνει.
+    final existingReason =
+        doc.data()!['execution_failed_reason'] as String?;
+    if (TransactionReferencePolicy.isReferenceFailureReason(existingReason)) {
+      throw ScheduledReferenceFailureException(existingReason ?? '');
+    }
 
     final transferGroupId = doc.data()!['transfer_group_id'] as String?;
     final fields = <String, dynamic>{

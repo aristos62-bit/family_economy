@@ -1,0 +1,160 @@
+// ============================================================
+// FILE: offline_transaction_journal_test.dart
+// Path: test/unit/core/utils/offline_transaction_journal_test.dart
+// Ρόλος: Tests για την κωδικοποίηση του τοπικού journal (E120).
+// ============================================================
+
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:family_economy/core/utils/offline_transaction_journal.dart';
+
+OfflineTransactionJournalEntry _entry({
+  String txId = 'tx1',
+  OfflineTransactionJournalKind kind = OfflineTransactionJournalKind.create,
+  String? categoryId = 'c1',
+  String? subcategoryId = 's1',
+  String createdAt = '2026-12-09T10:00:00.000',
+  OfflineTransactionJournalStatus status =
+      OfflineTransactionJournalStatus.pending,
+  OfflineTransactionRejectReason? rejectReason,
+}) {
+  return OfflineTransactionJournalEntry(
+    txId: txId,
+    kind: kind,
+    categoryId: categoryId,
+    subcategoryId: subcategoryId,
+    createdAt: createdAt,
+    status: status,
+    rejectReason: rejectReason,
+  );
+}
+
+void main() {
+  group('encode/decode', () {
+    test('round-trip διατηρεί όλα τα πεδία', () {
+      final entries = [_entry(), _entry(txId: 'tx2', kind: OfflineTransactionJournalKind.edit)];
+      final decoded = OfflineTransactionJournal.decode(
+        OfflineTransactionJournal.encode(entries),
+      );
+
+      expect(decoded, hasLength(2));
+      expect(decoded[0].txId, 'tx1');
+      expect(decoded[0].kind, OfflineTransactionJournalKind.create);
+      expect(decoded[0].categoryId, 'c1');
+      expect(decoded[0].subcategoryId, 's1');
+      expect(decoded[0].status, OfflineTransactionJournalStatus.pending);
+      expect(decoded[1].kind, OfflineTransactionJournalKind.edit);
+    });
+
+    test('scheduledCreate round-trip', () {
+      final decoded = OfflineTransactionJournal.decode(
+        OfflineTransactionJournal.encode([
+          _entry(kind: OfflineTransactionJournalKind.scheduledCreate),
+        ]),
+      );
+      expect(decoded.single.kind, OfflineTransactionJournalKind.scheduledCreate);
+    });
+
+    test('rejected με αιτία round-trip', () {
+      final decoded = OfflineTransactionJournal.decode(
+        OfflineTransactionJournal.encode([
+          _entry(
+            status: OfflineTransactionJournalStatus.rejected,
+            rejectReason: OfflineTransactionRejectReason.categoryDeleted,
+          ),
+        ]),
+      );
+      expect(decoded.single.isRejected, isTrue);
+      expect(
+        decoded.single.rejectReason,
+        OfflineTransactionRejectReason.categoryDeleted,
+      );
+    });
+
+    test('κενό/κατεστραμμένο JSON -> κενή λίστα', () {
+      expect(OfflineTransactionJournal.decode(null), isEmpty);
+      expect(OfflineTransactionJournal.decode(''), isEmpty);
+      expect(OfflineTransactionJournal.decode('not-json'), isEmpty);
+      expect(OfflineTransactionJournal.decode('{"v":99,"items":[]}'), isEmpty);
+      expect(OfflineTransactionJournal.decode('{"v":1,"items":"x"}'), isEmpty);
+    });
+
+    test('άγνωστο kind ή κενό txId -> αγνοείται, άγνωστο status -> pending', () {
+      final raw = jsonEncode({
+        'v': 1,
+        'items': [
+          {'tx': 'tx1', 'kind': 'unknown', 'at': 'x', 'status': 'pending'},
+          {'tx': 'tx2', 'kind': 'create', 'at': 'x', 'status': 'unknown'},
+          {'tx': '', 'kind': 'create', 'at': 'x', 'status': 'pending'},
+          {'tx': 'tx3', 'kind': 'create', 'at': 'x', 'status': 'pending'},
+        ],
+      });
+      final decoded = OfflineTransactionJournal.decode(raw);
+      expect(decoded, hasLength(2));
+      expect(decoded.first.txId, 'tx2');
+      expect(decoded.first.isPending, isTrue);
+      expect(decoded.last.txId, 'tx3');
+    });
+
+    test('encode κρατά μόνο τα τελευταία maxEntries', () {
+      final entries = List.generate(
+        OfflineTransactionJournal.maxEntries + 5,
+        (i) => _entry(txId: 'tx$i'),
+      );
+      final decoded = OfflineTransactionJournal.decode(
+        OfflineTransactionJournal.encode(entries),
+      );
+      expect(decoded, hasLength(OfflineTransactionJournal.maxEntries));
+      expect(decoded.first.txId, 'tx5');
+      expect(decoded.last.txId, 'tx${entries.length - 1}');
+    });
+
+    test('storageKey είναι ανά χρήστη', () {
+      expect(
+        OfflineTransactionJournal.storageKey('u1'),
+        isNot(OfflineTransactionJournal.storageKey('u2')),
+      );
+      expect(OfflineTransactionJournal.storageKey('u1'), contains('u1'));
+    });
+  });
+
+  group('upsert/remove', () {
+    test('upsert αντικαθιστά ίδιο txId + kind', () {
+      final updated = OfflineTransactionJournal.upsert(
+        [_entry()],
+        _entry(status: OfflineTransactionJournalStatus.rejected),
+      );
+      expect(updated, hasLength(1));
+      expect(updated.single.isRejected, isTrue);
+    });
+
+    test('upsert με άλλο kind προσθέτει νέα γραμμή', () {
+      final updated = OfflineTransactionJournal.upsert(
+        [_entry()],
+        _entry(kind: OfflineTransactionJournalKind.edit),
+      );
+      expect(updated, hasLength(2));
+    });
+
+    test('remove αφαιρεί μόνο τον ζητούμενο συνδυασμό', () {
+      final updated = OfflineTransactionJournal.remove(
+        [
+          _entry(),
+          _entry(kind: OfflineTransactionJournalKind.edit),
+          _entry(txId: 'tx2'),
+        ],
+        txId: 'tx1',
+        kind: OfflineTransactionJournalKind.create,
+      );
+      expect(updated, hasLength(2));
+      expect(
+        updated.any(
+          (e) => e.txId == 'tx1' && e.kind == OfflineTransactionJournalKind.edit,
+        ),
+        isTrue,
+      );
+    });
+  });
+}

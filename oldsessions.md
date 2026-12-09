@@ -24,10 +24,10 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.4.10+50** |
-| Τελευταίο κεφάλαιο | **105** — onboarding: «Χωρίς Υποκατηγορία» σε όλες τις κατηγορίες |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **791/791** · rules emulator ✅ **131/131** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.3.30+37) · apk release ✅ (2.4.0+40) · apk debug ✅ (2.4.10+50) · Windows installer ✅ (2.3.24.31) · device test ✅ (POCO X3, 2.4.10+50) |
-| Επόμενη εκκρεμότητα | **E120** (P2, offline — με ενσωματωμένο το **AUD-060**) · μετά **AUD-026** (SEC-026) ⏳ Low · **AUD-045…AUD-048** (P3/P4) · σύνολο **16 ανοιχτά** (9 audit + **AUD-006-R4** + **AUD-045…AUD-048** + **E111** + **E120**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Έκδοση | **2.4.11+51** |
+| Τελευταίο κεφάλαιο | **106** — E120: offline journal, έλεγχος αναφορών & AUD-060 |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **837/837** · rules emulator ✅ **141/141** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.11+51) · apk release ✅ (2.4.0+40) · apk debug ✅ (2.4.11+51) · Windows installer ✅ (2.3.24.31) · device test ✅ (POCO X3, 2.4.11+51) |
+| Επόμενη εκκρεμότητα | **AUD-026** (SEC-026) ⏳ Low · μετά **AUD-045…AUD-048** (P3/P4) · σύνολο **15 ανοιχτά** (9 audit + **AUD-006-R4** + **AUD-045…AUD-048** + **E111**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
@@ -138,14 +138,15 @@
 | 103 | 2026-12-09 | 92 | [E119: readiness περιόδου μετά το άνοιγμα με cache](oldsessions/103-e119-period-ready-loading.md) | `isPeriodReady` false σε loading/error· 4 tests· **2.4.9+49**· analyze 0/0/0, **768/768**, apk debug ✅· device test Pixel 9 ✅· E119 ✅ FIXED |
 | 104 | 2026-12-09 | 93 | [stats4: περίοδος Μ.Ο., live υπολογισμός & αντικατάσταση budget](oldsessions/104-stats4-avg-window.md) | Νέο `Stats4Policy`· `isExpenseMovement` κοινό με Spent· lease `STATS4_PAGE` + live recalc· ενότητα Μ.Ο. (Ιστορικό/Έτος/Προσαρμογή)· `saveBudgetBatch` με αντικατάσταση ίδιας ομάδας + προειδοποίηση· **2.4.10+50**· analyze 0/0/0, **791/791**, apk debug ✅· device test POCO X3 ✅· E121 ✅ FIXED |
 | 105 | 2026-12-09 | 94 | [onboarding: «Χωρίς Υποκατηγορία» σε όλες τις κατηγορίες](oldsessions/105-onboarding-no-subcategory-defaults.md) | 6/6 έσοδα + 8/8 έξοδα με πραγματική πρώτη υποκατηγορία· αφαίρεση 4 υποκατηγοριών· κοινή ετικέτα `defaultSubcategoryName` (E122 ✅ FIXED)· πλήθη αμετάβλητα **14/95**· **2.4.10+50** (χωρίς bump)· analyze 0/0/0, **791/791** |
+| 106 | 2026-12-09 | 95 | [E120: offline journal, έλεγχος αναφορών & AUD-060](oldsessions/106-e120-offline-reference-journal.md) | Νέο `TransactionReferencePolicy` + `checkReferences`· persistent journal (`create`/`edit`/`scheduledCreate`, IDs only)· `OfflineTransactionReconciler` (queue 10s → server read → rejected ειδοποίηση)· rules `categoryRefOk`/`categoryReferenceChanged`· scheduled `referenceMissing` + reason-aware διάλογος· AUD-060 orphan ετικέτες/buckets· **2.4.11+51**· analyze 0/0/0, **837/837**, rules **141/141** |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **105** (01–105) |
+| Κεφάλαια στον φάκελο | **106** (01–106) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **6496** |
+| Σύνολο γραμμών κεφαλαίων | **6558** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

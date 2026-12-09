@@ -20,6 +20,9 @@ class _FakeConnectivity extends ChangeNotifier implements ConnectivityService {
 
   @override
   bool isConfirmedOffline = false;
+
+  @override
+  void Function()? onConfirmedOnline;
 }
 
 void main() {

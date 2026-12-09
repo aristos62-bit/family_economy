@@ -90,6 +90,10 @@ class TransactionsActionsService {
 
     String? notes,
     List<String>? tagIds,
+
+    /// E120: προαιρετικό προκαθορισμένο doc id, ώστε ο caller να μπορεί να
+    /// γράψει το journal πριν την εγγραφή και να επαληθεύσει μετά.
+    String? transactionUuid,
   }) async {
     final type = transactionType.trim();
     if (amountAbs <= 0) {
@@ -135,6 +139,7 @@ class TransactionsActionsService {
       currency: currency,
       transactionType: type,
       tagIds: tagIds,
+      transactionUuid: transactionUuid,
     );
   }
 
@@ -261,8 +266,10 @@ class TransactionsActionsService {
     required String currency,
     String? notes,
     List<String>? tagIds,
+    String? transactionUuid,
   }) async {
-    final txUuid = _uuid.v4();
+    final requestedUuid = transactionUuid?.trim() ?? '';
+    final txUuid = requestedUuid.isEmpty ? _uuid.v4() : requestedUuid;
 
     final signedAmount = (transactionType == 'expense')
         ? -amountAbs.abs()

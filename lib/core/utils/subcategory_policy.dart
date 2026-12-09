@@ -49,8 +49,11 @@ class SubcategoryPolicy {
     required String? categoryId,
     required Set<String> subcategoryIds,
     required Set<String> withoutSubcategoryCategoryIds,
+    Set<String> orphanSubcategoryCategoryIds = const <String>{},
   }) {
-    if (subcategoryIds.isEmpty && withoutSubcategoryCategoryIds.isEmpty) {
+    if (subcategoryIds.isEmpty &&
+        withoutSubcategoryCategoryIds.isEmpty &&
+        orphanSubcategoryCategoryIds.isEmpty) {
       return true;
     }
 
@@ -59,7 +62,12 @@ class SubcategoryPolicy {
           withoutSubcategoryCategoryIds.contains(categoryId);
     }
 
-    return subcategoryIds.contains(subcategoryId);
+    if (subcategoryIds.contains(subcategoryId)) return true;
+
+    // AUD-060: κινήσεις με υποκατηγορία που δεν υπάρχει πλέον στον κατάλογο
+    // συμπεριλαμβάνονται όταν η κατηγορία έχει επιλεγεί πλήρως.
+    return categoryId != null &&
+        orphanSubcategoryCategoryIds.contains(categoryId);
   }
 
   // ============================================================

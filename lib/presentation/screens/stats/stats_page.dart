@@ -23,6 +23,7 @@ import 'package:family_economy/core/session/session_scope.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/subcategory_policy.dart';
+import 'package:family_economy/core/utils/transaction_reference_policy.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
@@ -326,6 +327,9 @@ class _StatsPageState extends State<StatsPage> {
       // τσεκαρισμένη και είναι επιλεγμένες ΟΛΕΣ οι υποκατηγορίες της — ή όταν
       // δεν έχει καμία ενεργή (E114).
       final selectedWithoutSubcategoryCategoryIds = <String>{};
+      // AUD-060: κινήσεις με υποκατηγορία που δεν υπάρχει πλέον στον κατάλογο
+      // δεν χάνονται όταν η κατηγορία είναι πλήρως επιλεγμένη.
+      final selectedOrphanSubcategoryCategoryIds = <String>{};
       for (final cat in visibleCategories) {
         final subs = subsByCategory[cat.uuid] ?? const <SubcategoryModel>[];
         final subMap =
@@ -337,7 +341,23 @@ class _StatsPageState extends State<StatsPage> {
           selectedBySubcategoryId: subMap,
         )) {
           selectedWithoutSubcategoryCategoryIds.add(cat.uuid);
+          selectedOrphanSubcategoryCategoryIds.add(cat.uuid);
         }
+      }
+
+      // AUD-060: κατηγορίες που δεν υπάρχουν πλέον στον κατάλογο — ο τύπος
+      // κίνησης προκύπτει από το πρόσημο του ποσού, ώστε να μη χάνονται
+      // σιωπηλά από το φίλτρο εσόδων/εξόδων.
+      final orphanCategoryTypes = <String, String>{};
+      for (final t in transactionsP.getTransactionsForPeriod(_periodKey)) {
+        if (t.isTransfer) continue;
+        final catId = t.categoryId;
+        if (catId == null || catId.isEmpty) continue;
+        if (categoriesP.getCategoryByUuid(catId) != null) continue;
+        orphanCategoryTypes.putIfAbsent(
+          catId,
+          () => t.amount >= 0 ? 'income' : 'expense',
+        );
       }
 
       // ✅ Single-source filter (provider helper) — no duplicated filters here
@@ -352,10 +372,11 @@ class _StatsPageState extends State<StatsPage> {
         categoryIds: selectedCategoryIds,
         subcategoryIds: selectedSubIds,
         withoutSubcategoryCategoryIds: selectedWithoutSubcategoryCategoryIds,
+        orphanSubcategoryCategoryIds: selectedOrphanSubcategoryCategoryIds,
         movementType: _movementType, // 'income' | 'expense'
         categoryTypeOf: (categoryId) {
           final cat = categoriesP.getCategoryByUuid(categoryId);
-          return cat?.type;
+          return cat?.type ?? orphanCategoryTypes[categoryId];
         },
       );
 
@@ -385,16 +406,22 @@ class _StatsPageState extends State<StatsPage> {
         final cat = t.categoryId != null
             ? categoriesP.getCategoryByUuid(t.categoryId!)
             : null;
+        // AUD-060: καμία εμφάνιση διαγραμμένης/κρυφής κατηγορίας.
+        final categoryName = t.categoryId == null
+            ? ''
+            : (cat?.name ?? TransactionReferencePolicy.orphanCategoryLabel);
 
         String subName = '';
         if (SubcategoryPolicy.isWithoutSubcategory(t.subcategoryId)) {
           subName = SubcategoryPolicy.withoutSubcategoryLabel;
         } else if (t.categoryId != null) {
-          final sub = categoriesP.getSubcategoryByUuid(
+          final sub = categoriesP.findSubcategoryByUuid(
             t.categoryId!,
             t.subcategoryId!,
           );
-          subName = sub?.name ?? '';
+          subName = (sub == null || sub.deleted || sub.hidden)
+              ? TransactionReferencePolicy.orphanSubcategoryLabel
+              : sub.name;
         }
 
         // ✅ ΝΕΟ: Tags
@@ -406,7 +433,7 @@ class _StatsPageState extends State<StatsPage> {
           _ReportRow(
             date: t.date,
             accountName: acc?.name ?? '',
-            categoryName: cat?.name ?? '',
+            categoryName: categoryName,
             subcategoryName: subName,
             amount: t.amount,
             notes: t.notes,

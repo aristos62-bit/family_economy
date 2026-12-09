@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/subcategory_policy.dart';
+import 'package:family_economy/core/utils/transaction_reference_policy.dart';
 import 'package:family_economy/core/utils/write_outcome.dart';
 
 class CategoryModel {
@@ -192,6 +193,9 @@ class CategoriesProvider extends ChangeNotifier {
   bool _isLoading = true;
   String? _error;
 
+  bool _categoriesLoaded = false;
+  bool get hasCategoriesLoaded => _categoriesLoaded;
+
   bool _disposed = false;
 
   bool _subcategoriesLoaded = false;
@@ -260,6 +264,7 @@ class CategoriesProvider extends ChangeNotifier {
 
     // ✅ Guard: αν για κάποιο λόγο φτιαχτεί provider χωρίς uid, μην ξεκινήσεις listeners
     if (uid.isEmpty) {
+      _categoriesLoaded = true;
       _isLoading = false;
       _error = 'Missing userId for CategoriesProvider';
       DebugConfig.print('⚠️ CategoriesProvider: missing userId, listener not started');
@@ -325,6 +330,7 @@ class CategoriesProvider extends ChangeNotifier {
 
       _isLoading = false;
       _error = null;
+      _categoriesLoaded = true;
       notifyListeners();
 
       DebugConfig.print(
@@ -336,6 +342,7 @@ class CategoriesProvider extends ChangeNotifier {
     } catch (e) {
       DebugConfig.print('🔴 Error parsing categories: $e');
       _error = 'Αποτυχία φόρτωσης κατηγοριών. Δοκιμάστε ξανά.';
+      _categoriesLoaded = true;
       _isLoading = false;
       notifyListeners();
 
@@ -419,6 +426,7 @@ class CategoriesProvider extends ChangeNotifier {
 
   void _onError(Object error) {
     if (_disposed) return;
+    _categoriesLoaded = true;
 
     final msg = error.toString();
     final isPermissionDenied =
@@ -488,6 +496,73 @@ class CategoriesProvider extends ChangeNotifier {
     } catch (_) {
       return null;
     }
+  }
+
+  // ============================================================
+  // E120 — έλεγχος αναφορών πριν την εγγραφή
+  // ============================================================
+
+  /// Ψάχνει στον πλήρη τοπικό κατάλογο (περιλαμβάνει hidden/deleted).
+  CategoryModel? findCategoryByUuid(String uuid) {
+    for (final category in _categories) {
+      if (category.uuid == uuid) return category;
+    }
+    return null;
+  }
+
+  /// Ψάχνει στον πλήρη τοπικό χάρτη υποκατηγοριών (περιλαμβάνει deleted).
+  SubcategoryModel? findSubcategoryByUuid(
+    String categoryUuid,
+    String subcategoryUuid,
+  ) {
+    final subs = _subcategoriesByCategory[categoryUuid];
+    if (subs == null) return null;
+    for (final sub in subs) {
+      if (sub.uuid == subcategoryUuid) return sub;
+    }
+    return null;
+  }
+
+  /// Έχει φορτώσει ο κατάλογος (κατηγορίες + υποκατηγορίες της κατηγορίας);
+  bool hasLoadedCatalogFor(String categoryUuid) {
+    return _categoriesLoaded && hasSubcategoriesLoadedFor(categoryUuid);
+  }
+
+  /// Έλεγχος ύπαρξης/ενεργότητας αναφορών κίνησης (E120).
+  ///
+  /// Αν ο κατάλογος δεν έχει φορτώσει, επιστρέφεται `catalogNotLoaded`
+  /// ώστε η κίνηση να επιτραπεί και να επαληθευτεί στον συγχρονισμό.
+  TransactionReferenceCheck checkReferences({
+    String? categoryUuid,
+    String? subcategoryUuid,
+  }) {
+    if (!_categoriesLoaded) {
+      return const TransactionReferenceCheck(
+        TransactionReferenceStatus.catalogNotLoaded,
+      );
+    }
+
+    final catId = TransactionReferencePolicy.normalizeId(categoryUuid);
+    final subId = TransactionReferencePolicy.normalizeId(subcategoryUuid);
+
+    final category = catId == null ? null : findCategoryByUuid(catId);
+    final subcategoriesLoaded =
+        catId != null && hasSubcategoriesLoadedFor(catId);
+    final subcategory = catId == null || subId == null
+        ? null
+        : findSubcategoryByUuid(catId, subId);
+
+    return TransactionReferencePolicy.evaluate(
+      catalogLoaded: true,
+      categoryExists: category != null,
+      categoryDeleted: category?.deleted ?? false,
+      categoryHidden: category?.hidden ?? false,
+      subcategoriesLoaded: subcategoriesLoaded,
+      hasSubcategory: subId != null,
+      subcategoryExists: subcategory != null,
+      subcategoryDeleted: subcategory?.deleted ?? false,
+      subcategoryHidden: subcategory?.hidden ?? false,
+    );
   }
 
   // ============================================================

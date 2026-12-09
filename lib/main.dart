@@ -13,6 +13,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/firestore_cache_policy.dart';
 import 'package:family_economy/core/services/session_cleanup_service.dart';
+import 'package:family_economy/core/services/offline_transaction_reconciler.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 
 // ✅ Offline support imports
@@ -49,6 +50,7 @@ Future<void> main() async {
 ThemeProvider? _themeProvider;
 ConnectivityService? _connectivityService;
 bool _startupAttempted = false;
+bool _reconcilerWired = false;
 
 const Duration _themeInitTimeout = Duration(seconds: 4);
 const Duration _notificationsInitTimeout = Duration(seconds: 6);
@@ -105,6 +107,28 @@ Future<StartupDependencies> prepareStartup({
   return (themeProvider: theme, connectivityService: connectivity);
 }
 
+/// E120: συνδέει το connectivity service με τον reconciler του journal.
+///
+/// Τρέχει μία φορά ανά διεργασία· το auth listener καλύπτει την περίπτωση
+/// όπου η σύνδεση επιβεβαιώθηκε πριν αποκατασταθεί ο χρήστης.
+void _setupOfflineReconciler(ConnectivityService connectivityService) {
+  if (_reconcilerWired) return;
+  _reconcilerWired = true;
+
+  void reconcileIfSignedIn() {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    unawaited(OfflineTransactionReconciler.instance.reconcile(uid));
+  }
+
+  connectivityService.onConfirmedOnline = reconcileIfSignedIn;
+
+  FirebaseAuth.instance.authStateChanges().listen((user) {
+    if (user == null) return;
+    if (connectivityService.isOnline) reconcileIfSignedIn();
+  });
+}
+
 /// Πλήρης εκκίνηση: βοηθητικές αρχικοποιήσεις + Firebase. Καλείται και από
 /// το «Δοκιμή ξανά» της [ErrorApp]· όλα τα βήματα είναι επαναχρησιμοποιήσιμα.
 Future<void> _startApplication() async {
@@ -125,6 +149,7 @@ void resetStartupForTest() {
   _themeProvider = null;
   _connectivityService = null;
   _startupAttempted = false;
+  _reconcilerWired = false;
 }
 
 /// AUD-014: one-time καθαρισμός της παλιάς Web cache (IndexedDB).
@@ -187,6 +212,9 @@ Future<void> _bootstrap({
     );
   }
   DebugConfig.startup("Firebase initialized");
+
+  // E120: reconciliation του offline journal μόλις υπάρξει σύνδεση/χρήστης.
+  _setupOfflineReconciler(connectivityService);
 
   // ✅ Αναμονή για φόρτωση auth state (για Windows/Desktop)
   // Στα Windows, το Firebase Auth χρειάζεται λίγο χρόνο να φορτώσει

@@ -375,9 +375,55 @@ service cloud.firestore {
                 || strMax(request.resource.data.annulled_by_account_deleted, 128));
         }
 
+        // E120: κατηγορία/υποκατηγορία κίνησης — υπάρχει και δεν είναι
+        // διαγραμμένη. Οι μεταφορές εξαιρούνται· ελέγχεται μόνο το `deleted`
+        // (η `hidden` αναφορά επιτρέπεται, για παλιές κινήσεις).
+        // 2 access calls ανά doc· εφαρμόζεται μόνο σε create ή σε αλλαγή
+        // αναφοράς, ώστε τα υπόλοιπα updates να μένουν φθηνά.
+        function categoryRefOk() {
+          return request.resource.data.get('transaction_type', '') == 'transfer'
+            || !('category_id' in request.resource.data)
+            || request.resource.data.category_id == null
+            || (
+              request.resource.data.category_id is string
+              && request.resource.data.category_id.size() > 0
+              && request.resource.data.category_id.size() <= 128
+              && exists(
+                   /databases/$(database)/documents/users/$(userId)/categories/$(request.resource.data.category_id)
+                 )
+              && get(
+                   /databases/$(database)/documents/users/$(userId)/categories/$(request.resource.data.category_id)
+                 ).data.get('deleted', false) != true
+              && (
+                !('subcategory_id' in request.resource.data)
+                || request.resource.data.subcategory_id == null
+                || (
+                  request.resource.data.subcategory_id is string
+                  && request.resource.data.subcategory_id.size() > 0
+                  && request.resource.data.subcategory_id.size() <= 128
+                  && exists(
+                       /databases/$(database)/documents/users/$(userId)/categories/$(request.resource.data.category_id)/subcategories/$(request.resource.data.subcategory_id)
+                     )
+                  && get(
+                       /databases/$(database)/documents/users/$(userId)/categories/$(request.resource.data.category_id)/subcategories/$(request.resource.data.subcategory_id)
+                     ).data.get('deleted', false) != true
+                )
+              )
+            );
+        }
+
+        // E120: άλλαξαν οι αναφορές της κίνησης;
+        function categoryReferenceChanged() {
+          return request.resource.data.get('category_id', null)
+                != resource.data.get('category_id', null)
+            || request.resource.data.get('subcategory_id', null)
+                != resource.data.get('subcategory_id', null);
+        }
+
         allow read, delete: if isOwner();
         allow create: if isOwner() && subCreateOk()
-          && (isTombstoneCreate() || isFullCreate());
+          && (isTombstoneCreate()
+              || (isFullCreate() && categoryRefOk()));
         // AUD-022: εκτέλεση = μόνο μετάβαση is_executed false→true, μόνο due
         // με ώρα server (request.time) και χωρίς αλλαγή scheduled_for_date.
         function isExecution() {
@@ -402,6 +448,7 @@ service cloud.firestore {
                      .hasOnly(['annulled_by_account_deleted', 'updated_at']));
         }
         allow update: if isOwner() && subUpdateOk() && deletedUpdateOk()
+          && (!categoryReferenceChanged() || categoryRefOk())
           && (!touched('amount')
               || (numInRange(request.resource.data.amount, -1000000000, 1000000000)
                   && request.resource.data.amount != 0))

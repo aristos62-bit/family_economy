@@ -14,6 +14,7 @@ import 'package:family_economy/providers/transactions_provider.dart';
 import 'package:family_economy/core/utils/chart_helpers.dart';
 import 'package:family_economy/core/utils/period_lease_policy.dart';
 import 'package:family_economy/core/utils/subcategory_policy.dart';
+import 'package:family_economy/core/utils/transaction_reference_policy.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
@@ -31,6 +32,9 @@ class Graf5Page extends StatefulWidget {
 
 class _Graf5PageState extends State<Graf5Page> {
   Timer? _debounceTimer;
+
+  /// AUD-060: εσωτερικό bucket για ορφανές υποκατηγορίες.
+  static const String _orphanSubcategoryBucketId = '__orphan__';
 
   // ✅ ΔΙΟΡΘΩΣΗ 1: Track last announcement
   String? _lastAnnouncement;
@@ -244,12 +248,17 @@ class _Graf5PageState extends State<Graf5Page> {
         if (t.categoryId != _selectedCategoryUuid) continue;
 
         final subcategoryId = t.subcategoryId;
-        final bucketId =
+        var bucketId =
             SubcategoryPolicy.isWithoutSubcategory(subcategoryId)
                 ? SubcategoryPolicy.withoutSubcategoryKey
                 : subcategoryId!;
+        // AUD-060: υποκατηγορία που δεν υπάρχει πλέον στον κατάλογο —
+        // το ποσό μένει στα σύνολα με ετικέτα αντί να χαθεί σιωπηλά.
         if (!subcategoryTotals.containsKey(bucketId)) {
-          continue;
+          bucketId = _orphanSubcategoryBucketId;
+          subcategoryTotals.putIfAbsent(bucketId, () => 0.0);
+          subcategoryNames[bucketId] =
+              TransactionReferencePolicy.orphanSubcategoryLabel;
         }
 
         subcategoryTotals[bucketId] =

@@ -749,6 +749,187 @@ async function main() {
       );
     });
 
+    // ── E120: έλεγχος αναφορών κίνησης ──────────────────────
+    await check('transaction create με ενεργή κατηγορία+υποκατηγορία -> allow', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(UID, 'categories', 'cat1', onboardingCategoryPayload());
+      await seedSubDoc(UID, 'cat1', 'sub1', subcategoryPayload());
+      await assertSucceeds(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t-ref')
+          .set(txPayload({ category_id: 'cat1', subcategory_id: 'sub1' })),
+      );
+    });
+
+    await check('transaction create με hidden κατηγορία -> allow', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(
+        UID,
+        'categories',
+        'cat1',
+        onboardingCategoryPayload({ hidden: true }),
+      );
+      await seedSubDoc(UID, 'cat1', 'sub1', subcategoryPayload());
+      await assertSucceeds(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t-hidden')
+          .set(txPayload({ category_id: 'cat1', subcategory_id: 'sub1' })),
+      );
+    });
+
+    await check('transaction create με deleted κατηγορία -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(
+        UID,
+        'categories',
+        'cat1',
+        onboardingCategoryPayload({ deleted: true }),
+      );
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t-del-cat')
+          .set(txPayload({ category_id: 'cat1' })),
+      );
+    });
+
+    await check('transaction create με deleted υποκατηγορία -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(UID, 'categories', 'cat1', onboardingCategoryPayload());
+      await seedSubDoc(
+        UID,
+        'cat1',
+        'sub1',
+        subcategoryPayload({ deleted: true }),
+      );
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t-del-sub')
+          .set(txPayload({ category_id: 'cat1', subcategory_id: 'sub1' })),
+      );
+    });
+
+    await check('transaction create με missing κατηγορία -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t-missing-cat')
+          .set(txPayload({ category_id: 'cat-missing' })),
+      );
+    });
+
+    await check('transaction create χωρίς category_id (legacy) -> allow', async () => {
+      await seed(UID, { deleted: false });
+      await assertSucceeds(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t-legacy')
+          .set(txPayload()),
+      );
+    });
+
+    await check('transfer create με missing category (exempt) -> allow', async () => {
+      await seed(UID, { deleted: false });
+      await assertSucceeds(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t-transfer')
+          .set(
+            txPayload({
+              transaction_type: 'transfer',
+              category_id: 'cat-missing',
+            }),
+          ),
+      );
+    });
+
+    await check('transaction update αναφοράς σε deleted κατηγορία -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(UID, 'categories', 'cat1', onboardingCategoryPayload());
+      await seedDoc(
+        UID,
+        'categories',
+        'cat2',
+        onboardingCategoryPayload({ deleted: true }),
+      );
+      await seedDoc(
+        UID,
+        'transactions',
+        't1',
+        txPayload({ category_id: 'cat1' }),
+      );
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({ category_id: 'cat2' }),
+      );
+    });
+
+    await check('transaction update ποσού με ίδια deleted αναφορά (legacy) -> allow', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(
+        UID,
+        'categories',
+        'cat1',
+        onboardingCategoryPayload({ deleted: true }),
+      );
+      await seedDoc(
+        UID,
+        'transactions',
+        't1',
+        txPayload({ category_id: 'cat1' }),
+      );
+      await assertSucceeds(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({ amount: 5 }),
+      );
+    });
+
+    await check('transaction update αναφοράς σε ενεργή κατηγορία -> allow', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(UID, 'categories', 'cat1', onboardingCategoryPayload());
+      await seedDoc(UID, 'categories', 'cat2', onboardingCategoryPayload());
+      await seedDoc(
+        UID,
+        'transactions',
+        't1',
+        txPayload({ category_id: 'cat1' }),
+      );
+      await assertSucceeds(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({ category_id: 'cat2', subcategory_id: null }),
+      );
+    });
+
     await check('transaction create amount:0 -> deny', async () => {
       await seed(UID, { deleted: false });
       await assertFails(

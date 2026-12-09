@@ -15,6 +15,7 @@ import 'package:family_economy/services/scheduled_transactions_service.dart';
 import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/transaction_reference_policy.dart';
 import 'package:family_economy/presentation/screens/charts/chart_layout_prefs.dart';
 import 'package:family_economy/presentation/screens/charts/general_view_page.dart';
 import 'package:family_economy/presentation/screens/calendar/calendar_page.dart';
@@ -211,9 +212,20 @@ class _HomePageState extends State<HomePage> {
 
     final typeLabel = type == 'transfer' ? 'Η μεταφορά' : 'Το έξοδο';
     final dateStr = '${date.day}/${date.month}/${date.year}';
-    final message =
-        '$typeLabel ${CurrencyFormatter.format(amount)} από «$accountName» με '
-        'ημερομηνία εκτέλεσης $dateStr δεν εκτελέστηκε λόγω ανεπαρκούς υπολοίπου.';
+    final reason = tx['reason'] as String?;
+    final isReferenceFailure =
+        TransactionReferencePolicy.isReferenceFailureReason(reason);
+    final referenceText = isReferenceFailure
+        ? '${TransactionReferencePolicy.failureMessage(reason)} '
+              'Διαγράψτε την και καταχωρίστε την ξανά με ενεργή '
+              'κατηγορία/υποκατηγορία.'
+        : '';
+    final message = isReferenceFailure
+        ? '$typeLabel ${CurrencyFormatter.format(amount)} από «$accountName» με '
+              'ημερομηνία εκτέλεσης $dateStr δεν εκτελέστηκε. $referenceText'
+        : '$typeLabel ${CurrencyFormatter.format(amount)} από «$accountName» με '
+              'ημερομηνία εκτέλεσης $dateStr δεν εκτελέστηκε λόγω '
+              'ανεπαρκούς υπολοίπου.';
 
     final brightness = Theme.of(context).brightness;
     final uuid = tx['uuid'] as String;
@@ -241,16 +253,27 @@ class _HomePageState extends State<HomePage> {
                 const Expanded(child: Text('Η κίνηση δεν εκτελέστηκε')),
               ],
             ),
-            content: Text('$message\n\nΠρέπει να επιλέξετε τι θα γίνει.'),
+            content: Text(
+              isReferenceFailure
+                  ? '$message\n\nΟ επαναπρογραμματισμός δεν διορθώνει το '
+                        'πρόβλημα· η κίνηση πρέπει να καταχωρηθεί ξανά.'
+                  : '$message\n\nΠρέπει να επιλέξετε τι θα γίνει.',
+            ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(dialogContext, 'delete'),
                 child: const Text('Διαγραφή'),
               ),
-              ElevatedButton(
-                onPressed: () => Navigator.pop(dialogContext, 'reschedule'),
-                child: const Text('Επαναπρογραμματισμός'),
-              ),
+              if (isReferenceFailure)
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext, 'close'),
+                  child: const Text('Κλείσιμο'),
+                )
+              else
+                ElevatedButton(
+                  onPressed: () => Navigator.pop(dialogContext, 'reschedule'),
+                  child: const Text('Επαναπρογραμματισμός'),
+                ),
             ],
           ),
         ),
@@ -300,6 +323,8 @@ class _HomePageState extends State<HomePage> {
           }
         }
 
+        if (choice == 'close') return;
+
         if (choice == 'reschedule') {
           final now = DateTime.now();
           final tomorrow = DateTime(now.year, now.month, now.day + 1);
@@ -327,6 +352,14 @@ class _HomePageState extends State<HomePage> {
           );
           return;
         }
+      } on ScheduledReferenceFailureException catch (e) {
+        if (!mounted) return;
+        AppMessenger.info(
+          context,
+          '${TransactionReferencePolicy.failureMessage(e.reason)} '
+          'Διαγράψτε την κίνηση και καταχωρίστε την ξανά.',
+        );
+        return;
       } catch (e) {
         DebugConfig.print('❌ Failed scheduled action error: $e');
         if (!mounted) return;

@@ -510,6 +510,7 @@ class TransactionsProvider extends ChangeNotifier {
         Set<String>? categoryIds,
         Set<String>? subcategoryIds,
         Set<String> withoutSubcategoryCategoryIds = const <String>{},
+        Set<String> orphanSubcategoryCategoryIds = const <String>{},
         String? movementType, // 'income' | 'expense'
         String? Function(String categoryId)? categoryTypeOf,
       }) {
@@ -553,13 +554,15 @@ class TransactionsProvider extends ChangeNotifier {
       // selected subcategories (and «χωρίς υποκατηγορία» per category)
       final hasSubcategoryFilter =
           (subcategoryIds?.isNotEmpty ?? false) ||
-          withoutSubcategoryCategoryIds.isNotEmpty;
+          withoutSubcategoryCategoryIds.isNotEmpty ||
+          orphanSubcategoryCategoryIds.isNotEmpty;
       if (hasSubcategoryFilter) {
         final matches = SubcategoryPolicy.matchesSelection(
           subcategoryId: t.subcategoryId,
           categoryId: catId,
           subcategoryIds: subcategoryIds ?? const <String>{},
           withoutSubcategoryCategoryIds: withoutSubcategoryCategoryIds,
+          orphanSubcategoryCategoryIds: orphanSubcategoryCategoryIds,
         );
         if (!matches) return false;
       }
