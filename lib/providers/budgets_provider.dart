@@ -259,11 +259,8 @@ class BudgetsProvider extends ChangeNotifier {
       double total = 0;
 
       for (final tx in transactions) {
-        // ← skip transfers (και με τα δύο σήματα: group id ή transaction_type)
-        if (tx.isTransfer || tx.transactionType == 'transfer') continue;
-
-        // ← skip income — τα budgets μετρούν ΜΟΝΟ έξοδα
-        if (tx.transactionType == 'income') continue;
+        // ← μόνο έξοδα: skip μεταφορές (group id ή transaction_type) και έσοδα
+        if (!tx.isExpenseMovement) continue;
 
         // ← budget matching (ημερομηνία, account, budgetType)
         if (!budget.matchesTransaction(tx)) continue;

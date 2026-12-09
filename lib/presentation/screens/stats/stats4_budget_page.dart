@@ -20,9 +20,6 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:provider/provider.dart';
 
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
-import 'package:family_economy/core/utils/account_balance.dart';
-import 'package:family_economy/core/data/user_doc_policy.dart';
-import 'package:family_economy/core/errors/user_message_exception.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/session/session_scope.dart';
@@ -31,8 +28,14 @@ import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/utils/number_display.dart';
+import 'package:family_economy/core/utils/period_lease_policy.dart';
+import 'package:family_economy/core/utils/stats3_policy.dart';
+import 'package:family_economy/core/utils/stats4_policy.dart';
+import 'package:family_economy/core/utils/subcategory_policy.dart';
 import 'package:family_economy/models/budget_model.dart';
+import 'package:family_economy/providers/budgets_provider.dart';
 import 'package:family_economy/providers/categories_provider.dart';
+import 'package:family_economy/providers/transactions_provider.dart';
 
 // ─────────────────────────────────────────────
 // Μοντέλο αποτελέσματος ανά κατηγορία
@@ -78,6 +81,43 @@ class _SubcategoryBudget {
 enum _PeriodType { week, month, year, custom }
 
 // ─────────────────────────────────────────────
+// Είσοδοι υπολογισμού όπως καταγράφηκαν στο πάτημα «Υπολόγισε Στόχο»
+// ─────────────────────────────────────────────
+class _CalcInput {
+  final Stats4AverageWindowType windowType;
+  final DateTime? windowStart;
+  final DateTime? windowEnd;
+  final double goal;
+  final int periodDays;
+  final String periodLabel;
+  final String signature;
+
+  const _CalcInput({
+    required this.windowType,
+    required this.windowStart,
+    required this.windowEnd,
+    required this.goal,
+    required this.periodDays,
+    required this.periodLabel,
+    required this.signature,
+  });
+}
+
+// ─────────────────────────────────────────────
+// Αποτέλεσμα υπολογισμού από τα δεδομένα του provider
+// ─────────────────────────────────────────────
+class _CalcOutcome {
+  final List<_CategoryBudget>? results;
+  final Stats4Window? window;
+  final String? errorMsg;
+
+  const _CalcOutcome.ok(this.results, this.window) : errorMsg = null;
+  const _CalcOutcome.failed(this.errorMsg)
+      : results = null,
+        window = null;
+}
+
+// ─────────────────────────────────────────────
 // Σελίδα
 // ─────────────────────────────────────────────
 class Stats4BudgetPage extends StatefulWidget {
@@ -94,6 +134,11 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
   DateTime? _customStart;
   DateTime? _customEnd;
   double _savingsGoalPct = 10.0;
+
+  // Περίοδος υπολογισμού Μ.Ο. — ανεξάρτητη από την Περίοδο Στόχου
+  Stats4AverageWindowType _avgWindowType = Stats4AverageWindowType.allHistory;
+  DateTime? _avgStart;
+  DateTime? _avgEnd;
 
   bool _isLoading = false;
   bool _hasCalculated = false;
@@ -114,6 +159,16 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
 
   late final TextEditingController _goalController;
   int _totalHistoricalDays = 0;
+  String _windowLabel = '';
+
+  // Real-time δεδομένα (TransactionsProvider με lease E118)
+  static const String _periodKey = 'STATS4_PAGE';
+  TransactionsProvider? _transP;
+  CategoriesProvider? _catP;
+  PeriodLease? _periodLease;
+  (DateTime, DateTime)? _loadedRange;
+  _CalcInput? _calcInput;
+  bool _awaitingData = false;
 
   final Map<String, bool> _expandedCategories = {};
 
@@ -129,7 +184,27 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final transP = context.read<TransactionsProvider>();
+    if (!identical(transP, _transP)) {
+      _transP?.removeListener(_onDataChanged);
+      _transP = transP;
+      transP.addListener(_onDataChanged);
+    }
+    final catP = context.read<CategoriesProvider>();
+    if (!identical(catP, _catP)) {
+      _catP?.removeListener(_onDataChanged);
+      _catP = catP;
+      catP.addListener(_onDataChanged);
+    }
+  }
+
+  @override
   void dispose() {
+    _transP?.removeListener(_onDataChanged);
+    _catP?.removeListener(_onDataChanged);
+    _periodLease?.release();
     _goalController.dispose();
     super.dispose();
   }
@@ -148,7 +223,7 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
         return 'Έτος (365 ημέρες)';
       case _PeriodType.custom:
         if (_customStart == null || _customEnd == null) return 'Προσαρμοσμένο';
-        final days = _customEnd!.difference(_customStart!).inDays + 1;
+        final days = Stats4Policy.inclusiveDays(_customStart!, _customEnd!);
         final fmt = DateFormat('dd/MM/yyyy');
         return 'Προσαρμοσμένο: ${fmt.format(_customStart!)} - ${fmt.format(_customEnd!)} ($days ημέρες)';
     }
@@ -161,7 +236,7 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
       case _PeriodType.year:   return 365;
       case _PeriodType.custom:
         if (_customStart == null || _customEnd == null) return 30;
-        return _customEnd!.difference(_customStart!).inDays + 1;
+        return Stats4Policy.inclusiveDays(_customStart!, _customEnd!);
     }
   }
 
@@ -197,9 +272,35 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
 
   // ── Main calculation ────────────────────────
 
-  Future<void> _calculate() async {
+  String _inputSignature() =>
+      '${_avgWindowType.index}|$_avgStart|$_avgEnd|'
+      '${_selectedPeriodType.index}|$_customStart|$_customEnd|'
+      '${_goalController.text.trim()}';
+
+  void _selectAvgWindow(Stats4AverageWindowType type) {
+    setState(() {
+      _avgWindowType = type;
+      _hasCalculated = false;
+      _budgetSaved = false;
+    });
+  }
+
+  String _windowIssueMessage(Stats4WindowIssue? issue) {
+    switch (issue) {
+      case Stats4WindowIssue.customIncomplete:
+        return 'Ορίστε ημερομηνία έναρξης και λήξης για την περίοδο '
+            'υπολογισμού μέσων όρων.';
+      case Stats4WindowIssue.customInvalid:
+        return 'Η ημερομηνία έναρξης πρέπει να είναι πριν από τη λήξη.';
+      case Stats4WindowIssue.noExpenses:
+      case null:
+        return 'Δεν βρέθηκαν έξοδα στην περίοδο υπολογισμού μέσων όρων. '
+            'Δοκιμάστε άλλη περίοδο.';
+    }
+  }
+
+  void _calculate() {
     // Offline: δεν μπλοκάρουμε — το Firestore χρησιμοποιεί local cache.
-    // Το offline banner εμφανίζεται ήδη στο build() μέσω context.watch.
 
     final goalResult = validateAmountInput(
       _goalController.text,
@@ -211,6 +312,19 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
     }
     final goal = goalResult.value;
 
+    if (_avgWindowType == Stats4AverageWindowType.custom) {
+      if (_avgStart == null || _avgEnd == null) {
+        setState(() => _errorMsg =
+            _windowIssueMessage(Stats4WindowIssue.customIncomplete));
+        return;
+      }
+      if (_avgStart!.isAfter(_avgEnd!)) {
+        setState(() =>
+            _errorMsg = _windowIssueMessage(Stats4WindowIssue.customInvalid));
+        return;
+      }
+    }
+
     if (_selectedPeriodType == _PeriodType.custom &&
         (_customStart == null || _customEnd == null)) {
       setState(() {
@@ -219,223 +333,259 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
       return;
     }
 
+    final range = Stats4Policy.loadRange(
+      type: _avgWindowType,
+      today: DateTime.now(),
+      customStart: _avgStart,
+      customEnd: _avgEnd,
+    );
+
     setState(() {
       _isLoading = true;
       _errorMsg = null;
       _hasCalculated = false;
       _budgetSaved = false;
+      _awaitingData = true;
+      _calcInput = _CalcInput(
+        windowType: _avgWindowType,
+        windowStart: _avgStart,
+        windowEnd: _avgEnd,
+        goal: goal,
+        periodDays: _getPeriodDays(),
+        periodLabel: _buildPeriodLabel(),
+        signature: _inputSignature(),
+      );
     });
 
     AccessibilityService.announcePolite('Υπολογισμός προβλέψεων...');
 
-    try {
-      final userId = context.session.userId;
-      final categoriesProvider = context.read<CategoriesProvider>();
+    _ensureListener(range.$1, range.$2);
+    _recompute();
+  }
 
-      final snapshot = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .collection('transactions')
-          .where('deleted', isEqualTo: false)
-          .get(const GetOptions(source: Source.serverAndCache));
+  /// E118: ένα lease για όλη τη ζωή της σελίδας· αλλαγή εύρους ξαναστήνει
+  /// τον listener (idempotent για ίδιο εύρος).
+  void _ensureListener(DateTime start, DateTime end) {
+    final transP = _transP;
+    if (transP == null) return;
+    _loadedRange = (start, end);
+    if (_periodLease != null) {
+      unawaited(transP.loadPeriod(_periodKey, start, end));
+    } else {
+      _periodLease = transP.retainPeriod(_periodKey, start, end);
+    }
+  }
 
-      final allDocs = snapshot.docs;
+  void _onDataChanged() {
+    if (!mounted) return;
+    if (!_awaitingData && !_hasCalculated) return;
+    _recompute();
+  }
 
-      if (allDocs.isEmpty) {
-        setState(() {
-          _isLoading = false;
-          _errorMsg = 'Δεν υπάρχουν δεδομένα συναλλαγών για ανάλυση.';
-        });
-        return;
+  /// Υπολογίζει από την cache του provider όταν το dataset είναι έτοιμο και
+  /// ξαναϋπολογίζει live όσο τα αποτελέσματα είναι ορατά.
+  void _recompute() {
+    final transP = _transP;
+    final catP = _catP;
+    final input = _calcInput;
+    final range = _loadedRange;
+    if (transP == null || catP == null || input == null || range == null) {
+      return;
+    }
+    if (!_awaitingData && !_hasCalculated) return;
+
+    // Οι παράμετροι άλλαξαν στη διάρκεια της φόρτωσης: όχι παλιό αποτέλεσμα.
+    if (_awaitingData && input.signature != _inputSignature()) {
+      setState(() {
+        _awaitingData = false;
+        _isLoading = false;
+      });
+      return;
+    }
+
+    final loadError = transP.getErrorForPeriod(_periodKey);
+    if (loadError != null) {
+      setState(() {
+        _awaitingData = false;
+        _isLoading = false;
+        _hasCalculated = false;
+        _errorMsg = loadError;
+      });
+      return;
+    }
+
+    if (catP.isLoading) return;
+    if (!transP.isPeriodReady(_periodKey, range.$1, range.$2)) return;
+
+    final wasAwaiting = _awaitingData;
+    final outcome = _computeOutcome(
+      transP: transP,
+      categoriesProvider: catP,
+      input: input,
+    );
+    final results = outcome.results;
+    final window = outcome.window;
+
+    setState(() {
+      _awaitingData = false;
+      _isLoading = false;
+      if (results == null || window == null) {
+        _hasCalculated = false;
+        _errorMsg = outcome.errorMsg;
+      } else {
+        final fmt = DateFormat('dd/MM/yyyy');
+        _hasCalculated = true;
+        _errorMsg = null;
+        _results = results;
+        _lastResults = List.of(results);
+        _periodLabel = input.periodLabel;
+        _periodDays = input.periodDays;
+        _lastPeriodLabel = input.periodLabel;
+        _lastGoalPct = input.goal;
+        _savingsGoalPct = input.goal;
+        _totalHistoricalDays = window.days;
+        _windowLabel = '${fmt.format(window.start)} - ${fmt.format(window.end)}';
       }
+    });
 
-      final today = DateTime.now();
-      DateTime? firstDate;
-      DateTime? lastDate;
-
-      for (final doc in allDocs) {
-        final data = doc.data();
-
-        // E110: εκκρεμείς/μελλοντικές δεν ανήκουν στο ιστορικό εύρος.
-        if (AccountBalanceRules.isPendingScheduled(data)) continue;
-        final ts = data['date'];
-        if (ts == null) continue;
-        final dt = ts is Timestamp ? ts.toDate() : null;
-        if (dt == null) continue;
-        if (dt.isAfter(today)) continue;
-        if (firstDate == null || dt.isBefore(firstDate)) firstDate = dt;
-        if (lastDate == null || dt.isAfter(lastDate)) lastDate = dt;
+    if (wasAwaiting) {
+      if (results != null) {
+        AccessibilityService.announcePolite(
+            'Ο υπολογισμός ολοκληρώθηκε. Βλέπετε ${results.length} κατηγορίες.');
+      } else {
+        AccessibilityService.announceAssertive('Σφάλμα κατά τον υπολογισμό.');
       }
+    }
+  }
 
-      if (firstDate == null || lastDate == null) {
-        setState(() {
-          _isLoading = false;
-          _errorMsg = 'Δεν βρέθηκαν έγκυρες ημερομηνίες στα δεδομένα.';
-        });
-        return;
+  /// Καθαρός υπολογισμός από τις κινήσεις του provider (χωρίς I/O).
+  _CalcOutcome _computeOutcome({
+    required TransactionsProvider transP,
+    required CategoriesProvider categoriesProvider,
+    required _CalcInput input,
+  }) {
+    final today = Stats4Policy.dateOnly(DateTime.now());
+    final expenseCategories = categoriesProvider.getCategoriesByType('expense');
+    final expenseCategoryIds = expenseCategories.map((c) => c.uuid).toSet();
+
+    // E110: το getTransactionsForPeriod εξαιρεί ήδη τις εκκρεμείς προγραμματισμένες.
+    final txs = transP.getTransactionsForPeriod(_periodKey);
+
+    // Έξοδα όπως τα μετρά το Spent των προϋπολογισμών (isExpenseMovement)
+    // σε ενεργές κατηγορίες εξόδων, μέχρι και σήμερα (ημερολογιακά).
+    final eligible = <TransactionModel>[];
+    DateTime? firstExpense;
+    for (final t in txs) {
+      if (!t.isExpenseMovement) continue;
+      final categoryId = t.categoryId;
+      if (categoryId == null || !expenseCategoryIds.contains(categoryId)) {
+        continue;
       }
+      if (t.amount.abs() <= 0) continue;
+      if (!Stats3Policy.isOnOrBeforeToday(t.date, today)) continue;
+      eligible.add(t);
+      final d = Stats4Policy.dateOnly(t.date);
+      if (firstExpense == null || d.isBefore(firstExpense)) firstExpense = d;
+    }
 
-      final totalDays = today.difference(firstDate).inDays;
-      if (totalDays <= 0) {
-        setState(() {
-          _isLoading = false;
-          _errorMsg = 'Ανεπαρκές ιστορικό δεδομένων για υπολογισμό.';
-        });
-        return;
-      }
+    final resolved = Stats4Policy.resolveWindow(
+      type: input.windowType,
+      today: today,
+      firstExpenseDate: firstExpense,
+      customStart: input.windowStart,
+      customEnd: input.windowEnd,
+    );
+    final window = resolved.window;
+    if (window == null) {
+      return _CalcOutcome.failed(_windowIssueMessage(resolved.issue));
+    }
 
-      final Map<String, Map<String?, double>> catSubTotals = {};
-      final Map<String, double> catTotals = {};
+    final catTotals = <String, double>{};
+    final catSubTotals = <String, Map<String, double>>{};
+    var counted = 0;
+    for (final t in eligible) {
+      final d = Stats4Policy.dateOnly(t.date);
+      if (d.isBefore(window.start) || d.isAfter(window.end)) continue;
 
-      // Expense categories από provider (για εμφάνιση ονομάτων αργότερα)
-      final expenseCategories = categoriesProvider.getCategoriesByType('expense');
-      final expenseCategoryIds = expenseCategories.map((c) => c.uuid).toSet();
+      final categoryId = t.categoryId!;
+      final subKey = SubcategoryPolicy.isWithoutSubcategory(t.subcategoryId)
+          ? SubcategoryPolicy.withoutSubcategoryKey
+          : t.subcategoryId!;
+      final amount = t.amount.abs();
 
-      for (final doc in allDocs) {
-        final data = doc.data();
+      catTotals[categoryId] = (catTotals[categoryId] ?? 0.0) + amount;
+      final subs =
+          catSubTotals.putIfAbsent(categoryId, () => <String, double>{});
+      subs[subKey] = (subs[subKey] ?? 0.0) + amount;
+      counted++;
+    }
 
-        // E110: ο ιστορικός μέσος μετρά μόνο εκτελεσμένες, μη μελλοντικές.
-        if (AccountBalanceRules.isPendingScheduled(data)) continue;
-        final rawDate = data['date'];
-        if (rawDate is Timestamp && rawDate.toDate().isAfter(today)) continue;
+    if (counted == 0) {
+      return _CalcOutcome.failed(
+          _windowIssueMessage(Stats4WindowIssue.noExpenses));
+    }
 
-        final categoryId = data['category_id'] as String?;
-        final subcategoryId = data['subcategory_id'] as String?;
-        final rawAmount = (data['amount'] as num?)?.toDouble() ?? 0.0;
-        final absAmount = rawAmount.abs(); // ✅ Χειρίζεται και αρνητικά ποσά
+    final results = <_CategoryBudget>[];
+    for (final cat in expenseCategories) {
+      final totalForCat = catTotals[cat.uuid] ?? 0.0;
+      if (totalForCat == 0.0) continue;
 
-        // ── Φιλτράρισμα ακριβώς όπως το budgets_provider ──────────
-        final transactionType = data['transaction_type'] as String?;
-        final transferGroupId  = data['transfer_group_id']  as String?;
+      final dailyAvg = Stats4Policy.dailyAverage(totalForCat, window.days);
+      final subMap = catSubTotals[cat.uuid] ?? const <String, double>{};
+      final subcategoryResults = <_SubcategoryBudget>[];
 
-        // Παράλειψη μεταφορών (και οι δύο τρόποι αναγνώρισης)
-        if (transactionType == 'transfer') continue;
-        if (transferGroupId != null && transferGroupId.isNotEmpty) continue;
-
-        // Παράλειψη εσόδων
-        if (transactionType == 'income') continue;
-
-        // Παράλειψη αν δεν υπάρχει κατηγορία
-        if (categoryId == null || categoryId.isEmpty) continue;
-
-        // Παράλειψη αν το ποσό είναι μηδέν
-        if (absAmount <= 0) continue;
-
-        // ✅ Αποδεχόμαστε την κατηγορία αν:
-        //    α) το transaction_type είναι ρητά 'expense', Ή
-        //    β) η κατηγορία βρίσκεται στις expense κατηγορίες του provider, Ή
-        //    γ) δεν υπάρχει transaction_type (παλιά δεδομένα) και δεν είναι income
-        final isExpenseByType   = transactionType == 'expense';
-        final isExpenseByCategory = expenseCategoryIds.contains(categoryId);
-        final hasNoType         = transactionType == null || transactionType.isEmpty;
-
-        if (!isExpenseByType && !isExpenseByCategory && !hasNoType) continue;
-
-        catTotals[categoryId] = (catTotals[categoryId] ?? 0.0) + absAmount;
-        catSubTotals.putIfAbsent(categoryId, () => {});
-        catSubTotals[categoryId]![subcategoryId] =
-            (catSubTotals[categoryId]![subcategoryId] ?? 0.0) + absAmount;
-      }
-
-      // ✅ Δεν μπλοκάρουμε ακόμα και με λίγα δεδομένα — συνεχίζουμε πάντα
-      if (catTotals.isEmpty) {
-        setState(() {
-          _isLoading = false;
-          _errorMsg = 'Δεν βρέθηκαν συναλλαγές εξόδων. '
-              'Βεβαιωθείτε ότι υπάρχουν καταχωρημένα έξοδα στην εφαρμογή.';
-        });
-        return;
-      }
-
-      final periodDays = _getPeriodDays();
-      final reductionFactor = 1.0 - (goal / 100.0);
-      final results = <_CategoryBudget>[];
-
-      for (final cat in expenseCategories) {
-        final totalForCat = catTotals[cat.uuid] ?? 0.0;
-        if (totalForCat == 0.0) continue;
-
-        final dailyAvg = totalForCat / totalDays;
-        final periodScaled = dailyAvg * periodDays;
-        final suggested = periodScaled * reductionFactor;
-
-        final subcategoryResults = <_SubcategoryBudget>[];
-        final subMap = catSubTotals[cat.uuid] ?? {};
-        final allSubs = categoriesProvider.getSubcategoriesForCategory(cat.uuid);
-
-        for (final sub in allSubs) {
-          final subTotal = subMap[sub.uuid] ?? 0.0;
-          if (subTotal == 0.0) continue;
-          final subDailyAvg = subTotal / totalDays;
-          final subScaled = subDailyAvg * periodDays;
-          subcategoryResults.add(_SubcategoryBudget(
-            subcategoryId: sub.uuid,
-            subcategoryName: sub.name,
-            historicalAvgPerDay: subDailyAvg,
-            suggestedBudget: subScaled * reductionFactor,
-          ));
-        }
-
-        final uncategorizedTotal = subMap[null] ?? 0.0;
-        if (uncategorizedTotal > 0.0) {
-          final uDailyAvg = uncategorizedTotal / totalDays;
-          final uScaled = uDailyAvg * periodDays;
-          subcategoryResults.add(_SubcategoryBudget(
-            subcategoryId: '__none__',
-            subcategoryName: '(Χωρίς υποκατηγορία)',
-            historicalAvgPerDay: uDailyAvg,
-            suggestedBudget: uScaled * reductionFactor,
-          ));
-        }
-
-        // ✅ Διαχωρίζουμε real subcategories από __none__
-        // Έτσι ξέρουμε αν η κατηγορία θα είναι expandable στον προϋπολογισμό
-        final realSubcategories = subcategoryResults
-            .where((s) => s.subcategoryId != '__none__')
-            .toList();
-        final hasUncategorized = subcategoryResults
-            .any((s) => s.subcategoryId == '__none__');
-
-        results.add(_CategoryBudget(
-          categoryId: cat.uuid,
-          categoryName: cat.name,
-          historicalAvgPerDay: dailyAvg,
-          suggestedBudget: suggested,
-          subcategories: subcategoryResults,       // εμφανίζονται στη stats4 σελίδα
-          realSubcategoryCount: realSubcategories.length,
-          hasUncategorizedExpenses: hasUncategorized,
+      for (final sub in categoriesProvider.getSubcategoriesForCategory(cat.uuid)) {
+        final subTotal = subMap[sub.uuid] ?? 0.0;
+        if (subTotal == 0.0) continue;
+        final subDailyAvg = Stats4Policy.dailyAverage(subTotal, window.days);
+        subcategoryResults.add(_SubcategoryBudget(
+          subcategoryId: sub.uuid,
+          subcategoryName: sub.name,
+          historicalAvgPerDay: subDailyAvg,
+          suggestedBudget: Stats4Policy.suggested(
+            dailyAvg: subDailyAvg,
+            periodDays: input.periodDays,
+            goalPct: input.goal,
+          ),
         ));
       }
 
-      results.sort((a, b) => b.suggestedBudget.compareTo(a.suggestedBudget));
+      final uncategorizedTotal =
+          subMap[SubcategoryPolicy.withoutSubcategoryKey] ?? 0.0;
+      if (uncategorizedTotal > 0.0) {
+        final uDailyAvg =
+            Stats4Policy.dailyAverage(uncategorizedTotal, window.days);
+        subcategoryResults.add(_SubcategoryBudget(
+          subcategoryId: SubcategoryPolicy.withoutSubcategoryKey,
+          subcategoryName: '(Χωρίς υποκατηγορία)',
+          historicalAvgPerDay: uDailyAvg,
+          suggestedBudget: Stats4Policy.suggested(
+            dailyAvg: uDailyAvg,
+            periodDays: input.periodDays,
+            goalPct: input.goal,
+          ),
+        ));
+      }
 
-      if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-        _hasCalculated = true;
-        _results = results;
-        _lastResults = List.from(results);
-        _periodLabel = _buildPeriodLabel();
-        _periodDays = periodDays;
-        _lastPeriodLabel = _buildPeriodLabel();
-        _lastGoalPct = goal;
-        _savingsGoalPct = goal;
-        _totalHistoricalDays = totalDays;
-        _errorMsg = null;
-        _budgetSaved = false;
-      });
-
-      AccessibilityService.announcePolite(
-          'Ο υπολογισμός ολοκληρώθηκε. Βλέπετε ${results.length} κατηγορίες.');
-
-    } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _isLoading = false;
-        _errorMsg = 'Αποτυχία υπολογισμού. Δοκιμάστε ξανά.';
-      });
-      AccessibilityService.announceAssertive('Σφάλμα κατά τον υπολογισμό.');
+      results.add(_CategoryBudget(
+        categoryId: cat.uuid,
+        categoryName: cat.name,
+        historicalAvgPerDay: dailyAvg,
+        suggestedBudget: Stats4Policy.suggested(
+          dailyAvg: dailyAvg,
+          periodDays: input.periodDays,
+          goalPct: input.goal,
+        ),
+        subcategories: subcategoryResults,
+        realSubcategoryCount: subcategoryResults
+            .where((s) => s.subcategoryId != SubcategoryPolicy.withoutSubcategoryKey)
+            .length,
+        hasUncategorizedExpenses: uncategorizedTotal > 0.0,
+      ));
     }
+
+    results.sort((a, b) => b.suggestedBudget.compareTo(a.suggestedBudget));
+    return _CalcOutcome.ok(results, window);
   }
 
   // ── Save as Budget ──────────────────────────
@@ -450,10 +600,29 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
 
     final (startDate, endDate) = _getBudgetDateRange();
     final fmt = DateFormat('dd/MM/yyyy');
-    final totalSuggested = _lastResults.fold(0.0, (s, r) => s + r.suggestedBudget);
+
+    // Snapshot: τα αποτελέσματα ανανεώνονται live· το dialog και η αποθήκευση
+    // δουλεύουν πάντα πάνω στο ίδιο αντίγραφο.
+    final results = List<_CategoryBudget>.of(_lastResults);
+    final totalSuggested = results.fold(0.0, (s, r) => s + r.suggestedBudget);
+
+    // Αν οι προϋπολογισμοί δεν έχουν φορτώσει, δεν ξέρουμε αν υπάρχει ήδη η ομάδα.
+    final budgetsP = context.read<BudgetsProvider>();
+    if (budgetsP.isLoading) {
+      AppMessenger.info(
+        context,
+        'Οι προϋπολογισμοί φορτώνουν ακόμη. Δοκιμάστε ξανά σε λίγο.',
+      );
+      return;
+    }
+    final replaceCount = Stats4Policy.replaceableUuids(
+      existing: budgetsP.budgets,
+      start: startDate,
+      end: endDate,
+    ).length;
 
     // Count categories (exclude subcategories with __none__ from sub-budgets)
-    final categoryCount = _lastResults.length;
+    final categoryCount = results.length;
 
     final confirmed = await showDialog<bool>(
       context: context,
@@ -500,6 +669,49 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
                   ),
                 ),
               ),
+              if (replaceCount > 0) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: (isDark ? ColorsUI.warningDark : ColorsUI.warningLight)
+                        .withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: (isDark ? ColorsUI.warningDark : ColorsUI.warningLight)
+                          .withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ExcludeSemantics(
+                        child: Icon(
+                          Icons.warning_amber_rounded,
+                          size: 15,
+                          color:
+                              isDark ? ColorsUI.warningDark : ColorsUI.warningLight,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Υπάρχει ήδη προϋπολογισμός «Εξοικονόμηση Περιόδου» '
+                          'για την ίδια περίοδο ($replaceCount εγγραφές). '
+                          'Θα αντικατασταθεί από τον νέο.',
+                          style: TextStyle(
+                            color: isDark
+                                ? ColorsUI.warningDark
+                                : ColorsUI.warningLight,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 16),
 
               // Budget details
@@ -554,7 +766,7 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
           const SizedBox(height: 4),
           _DialogBullet(
             icon: Icons.subdirectory_arrow_right_rounded,
-            text: '${_lastResults.fold(0, (s, c) => s + c.subcategories.where((s) => s.subcategoryId != '__none__').length)} υποκατηγορίες',
+            text: '${results.fold(0, (s, c) => s + c.subcategories.where((s) => s.subcategoryId != '__none__').length)} υποκατηγορίες',
             color: primary,
             textColor: textSecondary,
           ),
@@ -632,131 +844,67 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
     );
 
     if (confirmed == true && mounted) {
-      await _saveBudgets(startDate: startDate, endDate: endDate);
+      await _saveBudgets(
+        results: results,
+        startDate: startDate,
+        endDate: endDate,
+      );
     }
   }
 
   Future<void> _saveBudgets({
+    required List<_CategoryBudget> results,
     required DateTime startDate,
     required DateTime endDate,
   }) async {
-    if (_lastResults.isEmpty) return;
+    if (results.isEmpty) return;
 
     setState(() => _isSavingBudget = true);
     AccessibilityService.announcePolite('Αποθήκευση προϋπολογισμών...');
 
     try {
       final userId = context.session.userId;
+      final budgetsP = context.read<BudgetsProvider>();
+      final offline = context.read<ConnectivityService>().isConfirmedOffline;
       final now = DateTime.now();
       final periodType = _getPeriodTypeString();
-      final db = FirebaseFirestore.instance;
 
-      // Το Firestore batch δέχεται max 500 ops — για ασφάλεια κάνουμε
-      // flush κάθε 400 εγγραφές
-      var batch = db.batch();
-      int opsInBatch = 0;
-      bool timedOut = false;
+      // Η ίδια ομάδα (όνομα + ίδιο εύρος) αντικαθίσταται στο ίδιο batch
+      // (all-or-nothing, SEC-007) — καμία διπλή αποθήκευση.
+      final replaceUuids = Stats4Policy.replaceableUuids(
+        existing: budgetsP.budgets,
+        start: startDate,
+        end: endDate,
+      );
 
-      Future<void> flushBatch() async {
-        if (opsInBatch == 0) return;
-        final commitFuture = batch.commit();
-        var batchTimedOut = false;
+      final createUuids = <String>{};
+      final toSave = <BudgetModel>[];
 
-        // SEC-007: καθυστερημένη άρνηση μετά το timeout — ορατό μήνυμα.
-        unawaited(
-          commitFuture.then<void>(
-            (_) {},
-            onError: (Object error) {
-              if (!batchTimedOut) return;
-              final code = error is FirebaseException ? error.code : null;
-              if (UserDocPolicy.writeErrorKind(code) ==
-                  WriteErrorKind.denied) {
-                _showSnack(MessagePolicy.writeDenied, isError: true);
-              }
-            },
-          ),
-        );
-
-        try {
-          await commitFuture.timeout(
-            const Duration(seconds: 5),
-            onTimeout: () {
-              batchTimedOut = true;
-              timedOut = true;
-            },
-          );
-        } on FirebaseException catch (e) {
-          if (UserDocPolicy.writeErrorKind(e.code) == WriteErrorKind.denied) {
-            // Άμεση άρνηση: σταμάτα — όχι «αποθηκεύτηκαν τοπικά».
-            throw const UserMessageException(MessagePolicy.writeDenied);
-          }
-          timedOut = true;
-        } catch (_) {
-          timedOut = true;
-        }
-        batch = db.batch();
-        opsInBatch = 0;
-      }
-
-      void addToBatch(DocumentReference ref, Map<String, dynamic> data) {
-        batch.set(ref, data, SetOptions(merge: true));
-        opsInBatch++;
-      }
-
-      // ── 1. Budget Συνόλου (total-level) ────────────────────
-      final totalSuggested =
-      _lastResults.fold(0.0, (s, r) => s + r.suggestedBudget);
-
-      final totalRef = db
-          .collection('users')
-          .doc(userId)
-          .collection('budgets')
-          .doc();
-
-      addToBatch(totalRef, BudgetModel(
-        uuid: totalRef.id,
-        userId: userId,
-        name: 'Εξοικονόμηση Περιόδου',
-        budgetType: 'total',
-        categoryId: null,
-        subcategoryId: null,
-        accountId: null,
-        periodType: periodType,
-        startDate: startDate,
-        endDate: endDate,
-        amount: double.parse(totalSuggested.toStringAsFixed(2)),
-        currency: 'EUR',
-        alertThreshold: 80,
-        allowOverspend: true,
-        isActive: true,
-        createdAt: now,
-        updatedAt: now,
-        lastModifiedDeviceId: '',
-        deleted: false,
-      ).toMap(forCreate: true));
-
-      // ── 2. Budget ανά κατηγορία + υποκατηγορία ─────────────
-      for (final cat in _lastResults) {
-
-        // 2a. Category-level budget
-        final catRef = db
+      BudgetModel make({
+        required String budgetType,
+        String? categoryId,
+        String? subcategoryId,
+        required double amount,
+      }) {
+        final uuid = FirebaseFirestore.instance
             .collection('users')
             .doc(userId)
             .collection('budgets')
-            .doc();
-
-        addToBatch(catRef, BudgetModel(
-          uuid: catRef.id,
+            .doc()
+            .id;
+        createUuids.add(uuid);
+        return BudgetModel(
+          uuid: uuid,
           userId: userId,
-          name: 'Εξοικονόμηση Περιόδου',
-          budgetType: 'category',
-          categoryId: cat.categoryId,
-          subcategoryId: null,
+          name: Stats4Policy.budgetName,
+          budgetType: budgetType,
+          categoryId: categoryId,
+          subcategoryId: subcategoryId,
           accountId: null,
           periodType: periodType,
           startDate: startDate,
           endDate: endDate,
-          amount: double.parse(cat.suggestedBudget.toStringAsFixed(2)),
+          amount: CurrencyFormatter.round(amount),
           currency: 'EUR',
           alertThreshold: 80,
           allowOverspend: true,
@@ -765,48 +913,42 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
           updatedAt: now,
           lastModifiedDeviceId: '',
           deleted: false,
-        ).toMap(forCreate: true));
+        );
+      }
 
-        // 2b. Subcategory-level budgets (ένα ανά υποκατηγορία)
-        // ✅ Παραλείπουμε το '__none__' — δεν είναι πραγματική υποκατηγορία
+      // 1. Budget Συνόλου = άθροισμα των στρογγυλοποιημένων κατηγοριών
+      final totalSuggested =
+          results.fold(0.0, (s, r) => s + r.suggestedBudget);
+      toSave.add(make(budgetType: 'total', amount: totalSuggested));
+
+      // 2. Budget ανά κατηγορία + υποκατηγορία
+      for (final cat in results) {
+        toSave.add(make(
+          budgetType: 'category',
+          categoryId: cat.categoryId,
+          amount: cat.suggestedBudget,
+        ));
+
         for (final sub in cat.subcategories) {
-          if (sub.subcategoryId == '__none__') continue;
-
-          final subRef = db
-              .collection('users')
-              .doc(userId)
-              .collection('budgets')
-              .doc();
-
-          addToBatch(subRef, BudgetModel(
-            uuid: subRef.id,
-            userId: userId,
-            name: 'Εξοικονόμηση Περιόδου',    // ✅ ΊΔΙΟόνομα group
+          // Το «Χωρίς υποκατηγορία» δεν είναι πραγματική υποκατηγορία.
+          if (sub.subcategoryId == SubcategoryPolicy.withoutSubcategoryKey) {
+            continue;
+          }
+          toSave.add(make(
             budgetType: 'subcategory',
             categoryId: cat.categoryId,
             subcategoryId: sub.subcategoryId,
-            accountId: null,
-            periodType: periodType,
-            startDate: startDate,
-            endDate: endDate,
-            amount: double.parse(sub.suggestedBudget.toStringAsFixed(2)),
-            currency: 'EUR',
-            alertThreshold: 80,
-            allowOverspend: true,
-            isActive: true,
-            createdAt: now,
-            updatedAt: now,
-            lastModifiedDeviceId: '',
-            deleted: false,
-          ).toMap(forCreate: true));
-
-          // Flush αν πλησιάζουμε το όριο
-          if (opsInBatch >= 400) await flushBatch();
+            amount: sub.suggestedBudget,
+          ));
         }
       }
 
-      // Τελικό flush
-      await flushBatch();
+      // Ενιαία διαδρομή αποθήκευσης: όριο 499, optimistic update, denied → rethrow.
+      await budgetsP.saveBudgetBatch(
+        toSave,
+        createUuids: createUuids,
+        deleteUuids: replaceUuids,
+      );
 
       if (!mounted) return;
 
@@ -815,12 +957,12 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
         _budgetSaved = true;
       });
 
-      final msg = timedOut
-          ? 'Οι προϋπολογισμοί αποθηκεύτηκαν τοπικά (θα συγχρονιστούν αργότερα).'
-          : 'Οι προϋπολογισμοί δημιουργήθηκαν επιτυχώς στη σελίδα Προϋπολογισμών!';
-
-      _showSnack(msg, isError: false);
-
+      _showSnack(
+        offline
+            ? 'Οι προϋπολογισμοί αποθηκεύτηκαν τοπικά (θα συγχρονιστούν αργότερα).'
+            : 'Οι προϋπολογισμοί δημιουργήθηκαν επιτυχώς στη σελίδα Προϋπολογισμών!',
+        isError: false,
+      );
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSavingBudget = false);
@@ -832,6 +974,44 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
   }
 
   // ── Date picker helpers ────────────────────
+
+  // Περίοδος Μ.Ο.: μόνο παρελθόν ή σήμερα
+  Future<void> _pickAvgStart() async {
+    final today = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _avgStart ?? DateTime(today.year, 1, 1),
+      firstDate: Stats4Policy.historyFloor,
+      lastDate: today,
+      helpText: 'Έναρξη περιόδου υπολογισμού μέσων όρων',
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _avgStart = picked;
+        if (_avgEnd != null && _avgEnd!.isBefore(picked)) _avgEnd = null;
+        _hasCalculated = false;
+        _budgetSaved = false;
+      });
+    }
+  }
+
+  Future<void> _pickAvgEnd() async {
+    final today = DateTime.now();
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _avgEnd ?? today,
+      firstDate: _avgStart ?? Stats4Policy.historyFloor,
+      lastDate: today,
+      helpText: 'Λήξη περιόδου υπολογισμού μέσων όρων',
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _avgEnd = picked;
+        _hasCalculated = false;
+        _budgetSaved = false;
+      });
+    }
+  }
 
   Future<void> _pickCustomStart() async {
     final picked = await showDatePicker(
@@ -1132,6 +1312,97 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
           ),
 
           const SizedBox(height: 16),
+          ExcludeSemantics(
+            child: Divider(color: dividerColor, height: 1),
+          ),
+          const SizedBox(height: 16),
+
+          // ── Περίοδος Υπολογισμού Μ.Ο. (ιστορικό) ──
+          Text(
+            'Περίοδος Υπολογισμού Μέσων Όρων',
+            style: TextStyle(
+              color: textPrimary,
+              fontWeight: FontWeight.w600,
+              fontSize: 14,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Το ιστορικό διάστημα στο οποίο θα υπολογιστεί ο μέσος όρος εξόδων',
+            style: TextStyle(color: textSecondary, fontSize: 12),
+          ),
+          const SizedBox(height: 10),
+          Semantics(
+            label: 'Επιλογή περιόδου υπολογισμού μέσων όρων',
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _PeriodChip(
+                  label: 'Όλο το Ιστορικό',
+                  selected:
+                      _avgWindowType == Stats4AverageWindowType.allHistory,
+                  onTap: () =>
+                      _selectAvgWindow(Stats4AverageWindowType.allHistory),
+                  primary: primary,
+                  textPrimary: textPrimary,
+                  isDark: isDark,
+                ),
+                _PeriodChip(
+                  label: 'Τρέχον Έτος',
+                  selected:
+                      _avgWindowType == Stats4AverageWindowType.currentYear,
+                  onTap: () =>
+                      _selectAvgWindow(Stats4AverageWindowType.currentYear),
+                  primary: primary,
+                  textPrimary: textPrimary,
+                  isDark: isDark,
+                ),
+                _PeriodChip(
+                  label: 'Προσαρμογή',
+                  selected: _avgWindowType == Stats4AverageWindowType.custom,
+                  onTap: () =>
+                      _selectAvgWindow(Stats4AverageWindowType.custom),
+                  primary: primary,
+                  textPrimary: textPrimary,
+                  isDark: isDark,
+                ),
+              ],
+            ),
+          ),
+
+          if (_avgWindowType == Stats4AverageWindowType.custom) ...[
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: _DateButton(
+                    label: 'Από',
+                    date: _avgStart,
+                    onTap: _pickAvgStart,
+                    primary: primary,
+                    textPrimary: textPrimary,
+                    textSecondary: textSecondary,
+                    isDark: isDark,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _DateButton(
+                    label: 'Έως',
+                    date: _avgEnd,
+                    onTap: _pickAvgEnd,
+                    primary: primary,
+                    textPrimary: textPrimary,
+                    textSecondary: textSecondary,
+                    isDark: isDark,
+                  ),
+                ),
+              ],
+            ),
+          ],
+
+          const SizedBox(height: 20),
           ExcludeSemantics(
             child: Divider(color: dividerColor, height: 1),
           ),
@@ -1441,8 +1712,8 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
                   textSecondary: textSecondary,
                 ),
                 _SummaryRow(
-                  label: 'Ιστορικό Δεδομένων:',
-                  value: '$_totalHistoricalDays ημέρες',
+                  label: 'Περίοδος Μ.Ο.:',
+                  value: '$_windowLabel ($_totalHistoricalDays ημέρες)',
                   textPrimary: textPrimary,
                   textSecondary: textSecondary,
                 ),
@@ -1481,6 +1752,14 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
                   valueColor: successColor,
                   bold: true,
                 ),
+                if (_totalHistoricalDays < Stats4Policy.shortWindowDays) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Λίγα δεδομένα (λιγότερες από ${Stats4Policy.shortWindowDays} '
+                    'ημέρες): οι προτάσεις μπορεί να μην είναι αντιπροσωπευτικές.',
+                    style: TextStyle(color: textSecondary, fontSize: 12),
+                  ),
+                ],
               ],
             ),
           ),

@@ -11,6 +11,7 @@ import 'package:family_economy/core/session/session_scope.dart';
 import 'package:family_economy/core/services/auth_service.dart';
 import 'package:family_economy/providers/theme_provider.dart';
 import 'package:family_economy/providers/accounts_provider.dart';
+import 'package:family_economy/providers/budgets_provider.dart';
 import 'package:family_economy/providers/categories_provider.dart';
 import 'package:family_economy/providers/transactions_provider.dart';
 
@@ -395,6 +396,9 @@ class _OptionsPageState extends State<OptionsPage> {
                           onTap: () {
                             final session = context.session;
                             final userId = session.userId;
+                            // Το ίδιο instance με τη σελίδα Προϋπολογισμών:
+                            // οι νέοι προϋπολογισμοί εμφανίζονται αμέσως.
+                            final budgetsP = context.read<BudgetsProvider>();
 
                             Navigator.of(context).push(
                               MaterialPageRoute(
@@ -405,6 +409,16 @@ class _OptionsPageState extends State<OptionsPage> {
                                       ChangeNotifierProvider(
                                         create: (_) =>
                                             CategoriesProvider(userId: userId),
+                                      ),
+                                      // Δικό του instance (όπως οι άλλες σελίδες
+                                      // στατιστικών): δεν αγγίζει το cache των Spent.
+                                      ChangeNotifierProvider(
+                                        create: (_) => TransactionsProvider(
+                                          userId: userId,
+                                        ),
+                                      ),
+                                      ChangeNotifierProvider<BudgetsProvider>.value(
+                                        value: budgetsP,
                                       ),
                                       ChangeNotifierProvider(
                                         create: (_) => ConnectivityService(),

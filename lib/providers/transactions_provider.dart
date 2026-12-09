@@ -71,6 +71,15 @@ class TransactionModel {
   /// Check if this is a transfer
   bool get isTransfer => transferGroupId != null;
 
+  /// Κίνηση που μετρά ως έξοδο: ούτε μεταφορά ούτε έσοδο.
+  ///
+  /// Ένας κανόνας για τα Spent των προϋπολογισμών και το Στόχο Εξοικονόμησης
+  /// (stats4), χωρίς αντίγραφο.
+  bool get isExpenseMovement =>
+      !isTransfer &&
+      transactionType != 'transfer' &&
+      transactionType != 'income';
+
   /// E110: εκκρεμής προγραμματισμένη — δεν έχει εφαρμοστεί ακόμη.
   ///
   /// Ίδιος κανόνας με το υπόλοιπο (`AccountBalanceRules`, E20) — χωρίς
