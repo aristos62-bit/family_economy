@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.4.9+49`** (`pubspec.yaml`) |
+| App version | **`2.4.10+50`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,7 +131,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.4.9+49)        ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.4.10+50)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
@@ -302,7 +302,7 @@ lib/
       deletion_guard_policy.dart               # SEC-006a: server-confirmed snapshot → lock/ignore (καθαρό Dart)
       firestore_cache_policy.dart              # AUD-014: persistence/cache ανά πλατφόρμα, one-time legacy Web flag (καθαρό Dart)
       session_cleanup_policy.dart              # AUD-016: pending record, startup action, per-uid keys, no downgrade (καθαρό Dart)
-      subcategory_policy.dart                  # AUD-059: κλειδί/κείμενο/κενό + κανόνας επιλογής «χωρίς υποκατηγορία» (καθαρό Dart)
+      subcategory_policy.dart                  # AUD-059/AUD-061: κλειδί/κείμενο/κενό, επιλογή «χωρίς υποκατηγορία» + default id/όνομα (E122, καθαρό Dart)
       transaction_write_policy.dart            # AUD-039: κανόνας delete/edit online (καθαρό Dart)
       write_outcome.dart                       # AUD-021: confirmed/queued/denied/failed για εγγραφές κινήσεων (καθαρό Dart)
       scheduled_execution_policy.dart          # AUD-022: due/skip/cancel για προγραμματισμένες κινήσεις (καθαρό Dart)
@@ -489,7 +489,7 @@ lib/
 | Provider | Ευθύνη | Ιδιαιτερότητα |
 |---|---|---|
 | `AccountsProvider` | Λίστα λογαριασμών + **εξαιρέσεις από το σύνολο** (E27) | `updateAccountBalance` **ενεργή** (εγγραφή E20)· οι εξαιρέσεις ζουν εδώ (getter/setter, prefs) ώστε Λογαριασμοί & `graf_4` να δείχνουν το ίδιο σύνολο· η νεκρή `applyLocalBalanceDelta` **αφαιρέθηκε** (E22) |
-| `CategoriesProvider` | Categories + subcategories | `firstLoad` flag για UI readiness· `ensureDefaultSubcategory` (AUD-061) γράφει πραγματική default υποκατηγορία (σταθερό id ή auto id, μόνο επιτρεπτά πεδία) |
+| `CategoriesProvider` | Categories + subcategories | `firstLoad` flag για UI readiness· `ensureDefaultSubcategory` (AUD-061) γράφει πραγματική default υποκατηγορία «Χωρίς Υποκατηγορία» (E122 — κοινό όνομα για έσοδα/έξοδα· σταθερό id ή auto id, μόνο επιτρεπτά πεδία) |
 | `TransactionsProvider` | Transactions ανά περίοδο | Cache + φίλτρα· `getTransactionsForPeriod` επιστρέφει **μόνο εφαρμοσμένες** κινήσεις (E110, default· opt-in `includePendingScheduled`)· `isPeriodReady` (ενεργός listener + cache + εύρος) για spent· **E118:** listeners με lease ανά period key (`core/utils/period_lease_policy.dart`) — `retainPeriod`/`releasePeriod`· ο listener κλείνει μόνο όταν φύγει ο τελευταίος κάτοχος, το cache μένει· 9 σελίδες (Ημερολόγιο, stats3, Προϋπολογισμός, input budget, graf_1/2/3/5/7) |
 | `BudgetsProvider` | Budgets + spent | **Μία** διαδρομή: `syncSpentFromCache` + fingerprint (βλ. §5.6) |
 | `NotificationsProvider` | Ειδοποιήσεις + scheduling | Timer **2 λεπτών** για catch-up recurring |

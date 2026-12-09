@@ -106,9 +106,8 @@ class SubcategoryPolicy {
   /// onboarding (`sub-N`, `cat-type-N`) ούτε με Firestore auto-ids.
   static const String defaultSubcategoryDocId = 'sub-default';
 
-  /// Όνομα default ανά τύπο κίνησης.
-  static String defaultNameForType(String type) =>
-      type == 'income' ? 'Χωρίς Υποκατηγορία' : 'Χωρίς Κατηγορία';
+  /// Κοινό όνομα default υποκατηγορίας για έσοδα και έξοδα.
+  static const String defaultSubcategoryName = 'Χωρίς Υποκατηγορία';
 
   /// Το πλακίδιο default εμφανίζεται μόνο όταν η κατηγορία έχει φορτώσει
   /// και δεν έχει καμία ενεργή υποκατηγορία.

@@ -518,7 +518,7 @@ class CategoriesProvider extends ChangeNotifier {
       );
     }
 
-    final name = SubcategoryPolicy.defaultNameForType(transactionType);
+    const name = SubcategoryPolicy.defaultSubcategoryName;
     final normalizedName = name.trim().toLowerCase();
     final fixedId = SubcategoryPolicy.defaultSubcategoryDocId;
     final raw =

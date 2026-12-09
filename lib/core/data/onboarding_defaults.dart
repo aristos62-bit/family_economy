@@ -59,8 +59,8 @@ class OnboardingDefaults {
       name: 'Μισθοί',
       iconIndex: 0,
       subcategories: [
-        OnboardingSubcategory('Εργασία', 0),
-        OnboardingSubcategory('Εργασία 2', 1),
+        OnboardingSubcategory('Χωρίς Υποκατηγορία', 0),
+        OnboardingSubcategory('Εργασία', 1),
         OnboardingSubcategory('Υπερωρίες', 2),
         OnboardingSubcategory('Bonus', 3),
         OnboardingSubcategory('Εκτός Έδρας', 4),
@@ -70,10 +70,10 @@ class OnboardingDefaults {
       name: 'Συντάξεις',
       iconIndex: 1,
       subcategories: [
-        OnboardingSubcategory('Σύνταξη', 5),
+        OnboardingSubcategory('Χωρίς Υποκατηγορία', 5),
         OnboardingSubcategory('Επικουρική', 6),
         OnboardingSubcategory('Αναπηρική', 7),
-        OnboardingSubcategory('Έκτακτα', 8),
+        OnboardingSubcategory('Σύνταξη', 8),
         OnboardingSubcategory('Επιδόματα', 9),
       ],
     ),
@@ -81,22 +81,22 @@ class OnboardingDefaults {
       name: 'Επιχείρηση',
       iconIndex: 2,
       subcategories: [
-        OnboardingSubcategory('Έσοδα Επιχείρησης', 10),
-        OnboardingSubcategory('Δίδακτρα', 11),
+        OnboardingSubcategory('Χωρίς Υποκατηγορία', 10),
+        OnboardingSubcategory('Έσοδα Επιχείρησης', 11),
         OnboardingSubcategory('Μεροκάματα', 12),
-        OnboardingSubcategory('Προκαταβολές', 13),
+        OnboardingSubcategory('Δίδακτρα', 13),
       ],
     ),
     OnboardingCategory(
       name: 'Άλλα Έσοδα',
       iconIndex: 3,
       subcategories: [
-        OnboardingSubcategory('Ενοίκια', 14),
+        OnboardingSubcategory('Χωρίς Υποκατηγορία', 14),
         OnboardingSubcategory('Τόκοι', 15),
         OnboardingSubcategory('Βοηθήματα', 16),
         OnboardingSubcategory('Δάνεια', 17),
         OnboardingSubcategory('Μετοχές', 18),
-        OnboardingSubcategory('Crypto', 19),
+        OnboardingSubcategory('Ενοίκιο', 19),
         OnboardingSubcategory('Επιστροφές', 20),
       ],
     ),
@@ -111,8 +111,8 @@ class OnboardingDefaults {
       name: 'Επιδόματα',
       iconIndex: 5,
       subcategories: [
-        OnboardingSubcategory('Δημοσίου', 22),
-        OnboardingSubcategory('Αναπηρικά', 23),
+        OnboardingSubcategory('Χωρίς Υποκατηγορία', 22),
+        OnboardingSubcategory('Δημοσίου', 23),
       ],
     ),
   ];
@@ -126,7 +126,7 @@ class OnboardingDefaults {
       name: 'Διατροφή',
       iconIndex: 0,
       subcategories: [
-        OnboardingSubcategory('Χωρίς Κατηγορία', 0),
+        OnboardingSubcategory('Χωρίς Υποκατηγορία', 0),
         OnboardingSubcategory('Σούπερ Μάρκετ', 1),
         OnboardingSubcategory('Πολυκαταστήματα', 2),
         OnboardingSubcategory('Delivery', 3),
@@ -144,7 +144,7 @@ class OnboardingDefaults {
       name: 'Στέγαση',
       iconIndex: 1,
       subcategories: [
-        OnboardingSubcategory('Χωρίς Κατηγορία', 12),
+        OnboardingSubcategory('Χωρίς Υποκατηγορία', 12),
         OnboardingSubcategory('Ασφάλεια', 13),
         OnboardingSubcategory('Ενοίκιο', 14),
         OnboardingSubcategory('Θέρμανση', 15),
@@ -162,7 +162,7 @@ class OnboardingDefaults {
       name: 'Μεταφορές',
       iconIndex: 2,
       subcategories: [
-        OnboardingSubcategory('Χωρίς Κατηγορία', 24),
+        OnboardingSubcategory('Χωρίς Υποκατηγορία', 24),
         OnboardingSubcategory('Καύσιμα', 25),
         OnboardingSubcategory('Service', 26),
         OnboardingSubcategory('Ασφάλειες', 27),
@@ -180,7 +180,7 @@ class OnboardingDefaults {
       name: 'Υγεία',
       iconIndex: 3,
       subcategories: [
-        OnboardingSubcategory('Χωρίς Κατηγορία', 36),
+        OnboardingSubcategory('Χωρίς Υποκατηγορία', 36),
         OnboardingSubcategory('Θεραπείες', 37),
         OnboardingSubcategory('Γιατροί', 38),
         OnboardingSubcategory('Εργαστήρια', 39),
@@ -196,7 +196,7 @@ class OnboardingDefaults {
       name: 'Παιδιά',
       iconIndex: 4,
       subcategories: [
-        OnboardingSubcategory('Χωρίς Κατηγορία', 46),
+        OnboardingSubcategory('Χωρίς Υποκατηγορία', 46),
         OnboardingSubcategory('Εκπαίδευση', 47),
         OnboardingSubcategory('Δραστηριότητες', 48),
         OnboardingSubcategory('Ιδιωτική εκπαίδευση', 49),
@@ -210,7 +210,7 @@ class OnboardingDefaults {
       name: 'Διασκέδαση',
       iconIndex: 5,
       subcategories: [
-        OnboardingSubcategory('Χωρίς Κατηγορία', 54),
+        OnboardingSubcategory('Χωρίς Υποκατηγορία', 54),
         OnboardingSubcategory('Έξοδοι', 55),
         OnboardingSubcategory('Τύπος', 56),
         OnboardingSubcategory('Δώρα', 57),
@@ -223,7 +223,7 @@ class OnboardingDefaults {
       name: 'Ένδυση',
       iconIndex: 6,
       subcategories: [
-        OnboardingSubcategory('Χωρίς Κατηγορία', 61),
+        OnboardingSubcategory('Χωρίς Υποκατηγορία', 61),
         OnboardingSubcategory('Ρούχα', 62),
         OnboardingSubcategory('Υπόδηση', 63),
         OnboardingSubcategory('Καθαριστήριο', 64),
@@ -234,7 +234,7 @@ class OnboardingDefaults {
       name: 'Οικιακά',
       iconIndex: 7,
       subcategories: [
-        OnboardingSubcategory('Χωρίς Κατηγορία', 66),
+        OnboardingSubcategory('Χωρίς Υποκατηγορία', 66),
         OnboardingSubcategory('Είδη καθαρισμού', 67),
         OnboardingSubcategory('Έπιπλα', 68),
         OnboardingSubcategory('Εξοπλισμός', 69),

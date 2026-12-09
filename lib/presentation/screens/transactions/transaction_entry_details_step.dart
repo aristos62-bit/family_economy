@@ -231,9 +231,7 @@ class _SubcategoryGridState extends State<_SubcategoryGrid> {
           )
         else if (showDefaultTile)
           _DefaultSubcategoryTile(
-            name: SubcategoryPolicy.defaultNameForType(
-              widget.actualCategoryType,
-            ),
+            name: SubcategoryPolicy.defaultSubcategoryName,
             busy: _creatingDefault,
             onTap: _createDefault,
           )

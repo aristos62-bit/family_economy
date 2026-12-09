@@ -392,8 +392,8 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
                                   ),
                                 )
                               : const Icon(Icons.add_circle_outline),
-                          label: Text(
-                            SubcategoryPolicy.defaultNameForType(txType),
+                          label: const Text(
+                            SubcategoryPolicy.defaultSubcategoryName,
                           ),
                         ),
                       ),

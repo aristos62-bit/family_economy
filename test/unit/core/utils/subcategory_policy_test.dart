@@ -335,18 +335,14 @@ void main() {
   });
 
   group('SubcategoryPolicy default subcategory — AUD-061', () {
-    test('default name follows transaction type', () {
+    test('default subcategory name is uniform', () {
       expect(
-        SubcategoryPolicy.defaultNameForType('income'),
+        SubcategoryPolicy.defaultSubcategoryName,
         'Χωρίς Υποκατηγορία',
       );
       expect(
-        SubcategoryPolicy.defaultNameForType('expense'),
-        'Χωρίς Κατηγορία',
-      );
-      expect(
-        SubcategoryPolicy.defaultNameForType('other'),
-        'Χωρίς Κατηγορία',
+        SubcategoryPolicy.defaultSubcategoryName,
+        isNot('Χωρίς Κατηγορία'),
       );
     });
 
