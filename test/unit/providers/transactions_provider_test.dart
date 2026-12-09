@@ -182,4 +182,62 @@ void main() {
       provider.dispose();
     });
   });
+
+  group('TransactionsProvider — E119 readiness', () {
+    final start = DateTime(2026, 12, 1);
+    final end = DateTime(2027, 1, 1);
+
+    TransactionsProvider readyProvider({
+      bool loading = false,
+      String? error,
+      bool withListener = true,
+    }) {
+      final provider = TransactionsProvider(userId: '');
+      provider.seedPeriodCacheForTest('P', [_tx()]);
+      provider.seedPeriodReadinessForTest(
+        'P',
+        start: start,
+        end: end,
+        loading: loading,
+        error: error,
+        withListener: withListener,
+      );
+      return provider;
+    }
+
+    test('true με listener/cache/range και χωρίς loading ή error', () {
+      final provider = readyProvider();
+
+      expect(provider.isPeriodReady('P', start, end), isTrue);
+
+      provider.dispose();
+    });
+
+    test('false όσο φορτώνει, ακόμη και με cache και listener', () {
+      final provider = readyProvider(loading: true);
+
+      expect(provider.isPeriodReady('P', start, end), isFalse);
+
+      provider.dispose();
+    });
+
+    test('false όταν υπάρχει σφάλμα, ακόμη και με cache και listener', () {
+      final provider = readyProvider(error: 'boom');
+
+      expect(provider.isPeriodReady('P', start, end), isFalse);
+
+      provider.dispose();
+    });
+
+    test('false όταν το range δεν ταιριάζει', () {
+      final provider = readyProvider();
+
+      expect(
+        provider.isPeriodReady('P', start, end.add(const Duration(days: 1))),
+        isFalse,
+      );
+
+      provider.dispose();
+    });
+  });
 }

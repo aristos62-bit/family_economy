@@ -148,6 +148,28 @@ class TransactionsProvider extends ChangeNotifier {
     _periodCache[period] = List<TransactionModel>.of(transactions);
   }
 
+  /// Test-only: ορίζει range/loading/error και, προαιρετικά, έναν αδρανή
+  /// listener ώστε να ελέγχεται το [isPeriodReady] χωρίς Firebase.
+  @visibleForTesting
+  void seedPeriodReadinessForTest(
+    String period, {
+    required DateTime start,
+    required DateTime end,
+    bool loading = false,
+    String? error,
+    bool withListener = true,
+  }) {
+    _periodRanges[period] = _PeriodRange(start, end);
+    _loadingStates[period] = loading;
+    _errorStates[period] = error;
+    if (withListener) {
+      _periodListeners.putIfAbsent(
+        period,
+        () => const Stream<QuerySnapshot>.empty().listen((_) {}),
+      );
+    }
+  }
+
   /// Test-only: πόσοι κάτοχοι κρατούν το [period] αυτή τη στιγμή.
   @visibleForTesting
   int leaseHoldersForTest(String period) => _periodLeases.holdersOf(period);
@@ -178,7 +200,11 @@ class TransactionsProvider extends ChangeNotifier {
   /// E101: το dataset της περιόδου είναι έτοιμο για υπολογισμούς spent.
   /// Αληθές μόνο όταν υπάρχει ενεργός listener, το cache έχει περιεχόμενο
   /// και το αποθηκευμένο εύρος ταιριάζει ακριβώς με το ζητούμενο.
+  /// E119: δεν είναι έτοιμο όσο φορτώνει ή έχει σφάλμα, ώστε μετά το
+  /// άνοιγμα περιόδου να μη χρησιμοποιείται παλιό cache πριν το snapshot.
   bool isPeriodReady(String period, DateTime start, DateTime end) {
+    if (isLoadingPeriod(period)) return false;
+    if (getErrorForPeriod(period) != null) return false;
     if (!hasActiveListener(period)) return false;
     if (!isPeriodCached(period)) return false;
     final range = _periodRanges[period];
