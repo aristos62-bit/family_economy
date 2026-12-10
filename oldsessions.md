@@ -139,14 +139,15 @@
 | 104 | 2026-12-09 | 93 | [stats4: περίοδος Μ.Ο., live υπολογισμός & αντικατάσταση budget](oldsessions/104-stats4-avg-window.md) | Νέο `Stats4Policy`· `isExpenseMovement` κοινό με Spent· lease `STATS4_PAGE` + live recalc· ενότητα Μ.Ο. (Ιστορικό/Έτος/Προσαρμογή)· `saveBudgetBatch` με αντικατάσταση ίδιας ομάδας + προειδοποίηση· **2.4.10+50**· analyze 0/0/0, **791/791**, apk debug ✅· device test POCO X3 ✅· E121 ✅ FIXED |
 | 105 | 2026-12-09 | 94 | [onboarding: «Χωρίς Υποκατηγορία» σε όλες τις κατηγορίες](oldsessions/105-onboarding-no-subcategory-defaults.md) | 6/6 έσοδα + 8/8 έξοδα με πραγματική πρώτη υποκατηγορία· αφαίρεση 4 υποκατηγοριών· κοινή ετικέτα `defaultSubcategoryName` (E122 ✅ FIXED)· πλήθη αμετάβλητα **14/95**· **2.4.10+50** (χωρίς bump)· analyze 0/0/0, **791/791** |
 | 106 | 2026-12-09 | 95 | [E120: offline journal, έλεγχος αναφορών & AUD-060](oldsessions/106-e120-offline-reference-journal.md) | Νέο `TransactionReferencePolicy` + `checkReferences`· persistent journal (`create`/`edit`/`scheduledCreate`, IDs only)· `OfflineTransactionReconciler` (queue 10s → server read → rejected ειδοποίηση)· rules `categoryRefOk`/`categoryReferenceChanged`· scheduled `referenceMissing` + reason-aware διάλογος· AUD-060 orphan ετικέτες/buckets· **2.4.11+51**· analyze 0/0/0, **837/837**, rules **141/141** |
+| 107 | 2026-12-10 | — | [Stats: πύλη περιόδου, live επιλογές & StatsReportPolicy](oldsessions/107-stats-report-policy.md) | Νέο `StatsReportPolicy` (γραμμές/sort/group/σύνολα/without/ορφανά) + 22 tests· πύλη `isPeriodReady`/`getErrorForPeriod` πριν την αναφορά· live cleanup επιλογών + auto-select νέων subs (E123/E124 ✅)· `periodStillLoading`· **2.4.11+51** (χωρίς bump)· analyze 0/0/0, **859/859**· device test POCO X3 ✅ |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **106** (01–106) |
+| Κεφάλαια στον φάκελο | **107** (01–107) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **6558** |
+| Σύνολο γραμμών κεφαλαίων | **6604** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

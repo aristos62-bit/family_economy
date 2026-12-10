@@ -246,7 +246,7 @@ pubspec.yaml  (version: 2.4.11+51)       ← ΜΟΝΟ εδώ αλλάζει η �
 
 | Στοιχείο | Πλήθος |
 |---|---|
-| Dart αρχεία στο `lib/` | **143** (0 tracked `*.backup`· τα τοπικά είναι ignored) |
+| Dart αρχεία στο `lib/` | **144** (0 tracked `*.backup`· τα τοπικά είναι ignored) |
 | Σελίδες (`*_page.dart`) | 32 |
 | Αρχεία Oil module | 13 (`oil_page.dart` + `oil/`) |
 | Providers | 7 |
@@ -307,6 +307,7 @@ lib/
       subcategory_policy.dart                  # AUD-059/AUD-061: κλειδί/κείμενο/κενό, επιλογή «χωρίς υποκατηγορία» + default id/όνομα (E122, καθαρό Dart)
       stats3_policy.dart                       # E115: ημερολογιακή σύγκριση ημέρας & κλειστοί μήνες (καθαρό Dart)
       stats4_policy.dart                       # E121: περίοδοι μέσων όρων, DST-safe ημέρες, replaceable UUIDs (καθαρό Dart)
+      stats_report_policy.dart                 # E123/E124: γραμμές/ταξινόμηση/ομαδοποίηση/σύνολα αναφοράς stats_page, without/ορφανά (καθαρό Dart)
       transaction_write_policy.dart            # AUD-039: κανόνας delete/edit online (καθαρό Dart)
       write_outcome.dart                       # AUD-021: confirmed/queued/denied/failed για εγγραφές κινήσεων (καθαρό Dart)
       scheduled_execution_policy.dart          # AUD-022: due/skip/cancel για προγραμματισμένες κινήσεις (καθαρό Dart)

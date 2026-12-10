@@ -95,6 +95,10 @@ class MessagePolicy {
   static const String budgetNothingToSave =
       'Δεν υπάρχει ποσό για αποθήκευση. Συμπληρώστε τουλάχιστον ένα ποσό.';
 
+  /// Η αναφορά ζητήθηκε πριν έρθει το snapshot της περιόδου (stats_page).
+  static const String periodStillLoading =
+      'Οι κινήσεις της περιόδου φορτώνουν ακόμη. Δοκιμάστε ξανά σε λίγο.';
+
   /// AUD-035: ενιαίο μήνυμα μορφής αριθμού.
   static const String invalidNumberFormat =
       'Λανθασμένη Μορφή Αριθμού';

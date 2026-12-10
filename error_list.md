@@ -10,6 +10,8 @@
 
 > **Ενεργή σειρά (09/12/2026):** τα ευρήματα του εξωτερικού security audit — βλ. **«Security Audit 01/12/2026»** παρακάτω. Τα **AUD-009**, **AUD-017**, **AUD-023**, **AUD-039**, **AUD-042**, **AUD-049**, **AUD-058**, **AUD-059**, **AUD-061** και το **E120** (με ενσωματωμένο το AUD-060) έκλεισαν· **προτεραιότητα τώρα: AUD-026** (SEC-026, Low)· τα **AUD-045…AUD-048** (P3/P4) μετά· το **AUD-006-R4** (Low) μένει εκτός σειράς audit· τα υπόλοιπα ανοιχτά (**AUD-001**, **AUD-013**, **AUD-027**, **AUD-028**, **AUD-030–AUD-033** — Info/Low) μένουν εκτός ενεργής σειράς. Το **AUD-060** δεν είναι πλέον ξεχωριστό εύρημα.
 
+> **Νέα ευρήματα 10/12/2026 (stats):** **E123/E124** ✅ FIXED (πύλη περιόδου, live επιλογές αναφοράς) · **E125/E126** ⏳ OPEN (P3 — μετά το AUD-026).
+
 > **Αποσύρθηκε (01/12/2026):** **SEC-008** (allow-list εγγραφής) — η αναμονή του ως εκκρεμότητα δεν κρίθηκε αποδεκτή· βγήκε από τη σειρά ενεργειών. Το **SEC-007** (validation πεδίων) ολοκληρώθηκε 29/11/2026.
 
 ## Security Audit 01/12/2026 (εξωτερικό report)
@@ -341,6 +343,10 @@
 | E120 | Offline εγγραφές κινήσεων — δεν ελέγχεται η ύπαρξη/ενεργότητα της κατηγορίας/υποκατηγορίας πριν ή κατά τον συγχρονισμό· το Firestore δέχεται την κίνηση ακόμη κι αν η αναφορά έχει διαγραφεί από άλλη συσκευή, χωρίς ενημέρωση του χρήστη. **Ενσωματώνει το AUD-060:** αν βρεθεί ενεργή κίνηση με διαγραμμένη/κρυφή αναφορά, διορθώνεται και δεν χάνεται από τα συνολικά ποσά | `firestore.rules`, νέο offline journal/reconciler, `write_outcome.dart`, έλεγχος/διόρθωση υπαρχουσών αναφορών | ✅ FIXED | 2026-12-09 |
 | E121 | stats4 «Στόχος Εξοικονόμησης»: ανάγνωση όλων των κινήσεων απευθείας από Firestore σε κάθε υπολογισμό (χωρίς live ενημέρωση), διπλό φίλτρο εξόδων έναντι budgets, σταθερό ιστορικό χωρίς επιλογή περιόδου, παρονομαστής ημερών χωρίς +1/DST, νέα budgets σε κάθε αποθήκευση χωρίς αντικατάσταση, «τοπικά» με βάση timeout | `stats4_policy.dart` (νέο), `stats4_budget_page.dart`, `transactions_provider.dart`, `budgets_provider.dart` | ✅ FIXED | 2026-12-09 |
 | E122 | Ασυμφωνία ονόματος default υποκατηγορίας — το `SubcategoryPolicy.defaultNameForType('expense')` επέστρεφε «Χωρίς Κατηγορία», ενώ τα default του onboarding χρησιμοποιούν «Χωρίς Υποκατηγορία» σε έσοδα και έξοδα | `subcategory_policy.dart`, `categories_provider.dart`, `transaction_edit_sheet.dart`, `transaction_entry_details_step.dart`, `subcategory_policy_test.dart` | ✅ FIXED | 2026-12-09 |
+| E123 | «Ανάλυση Εσόδων Εξόδων»: η «Δημιουργία αναφοράς» εκτελούνταν πριν έρθει το πρώτο snapshot της περιόδου ή όσο ο listener ήταν σε σφάλμα → κενή/ελλιπής αναφορά χωρίς ενημέρωση | `stats_page.dart`, `message_policy.dart` | ✅ FIXED | 2026-12-10 |
+| E124 | «Ανάλυση Εσόδων Εξόδων»: οι επιλογές δεν καθαρίζονταν live (διαγραμμένη κατηγορία/υποκατηγορία από άλλη συσκευή έμενε επιλεγμένη) και νέα υποκατηγορία σε πλήρως επιλεγμένη κατηγορία έμπαινε ξετσεκαρισμένη | `stats_page.dart` | ✅ FIXED | 2026-12-10 |
+| E125 | Η ταξινόμηση της αναφοράς (`StatsReportPolicy.sortRows`) χρησιμοποιεί `String.compareTo` — δεν είναι locale-aware για ελληνικά (τόνοι/τελικό ς) | `stats_report_policy.dart` | ⏳ OPEN | 2026-12-10 |
+| E126 | Η ομαδοποίηση της αναφοράς (`StatsReportPolicy.groupRows`) κλειδώνει με το εμφανιζόμενο όνομα → ομώνυμες κατηγορίες ενώνονται σε μία ομάδα | `stats_report_policy.dart` | ⏳ OPEN | 2026-12-10 |
 
 > **P4 & SEC-010 (01/12/2026):** μεταφέρθηκαν από τον πίνακα Ευρημάτων στην ενότητα **«Μελλοντικά Features»** — καμία πληροφορία δεν χάθηκε.
 
@@ -371,6 +377,12 @@
 > **E121 ✅ FIXED (09/12/2026, `2.4.10+50`):** νέο pure `core/utils/stats4_policy.dart` (allHistory/currentYear/custom windows, DST-safe inclusive days, στρογγυλοποίηση, `replaceableUuids`, όριο 7 ημερών)· η stats4 διαβάζει από `TransactionsProvider` (lease `STATS4_PAGE`) + `CategoriesProvider` και επανυπολογίζει live· `TransactionModel.isExpenseMovement` ενιαίο με το Spent· νέα ενότητα «Περίοδος Υπολογισμού Μέσων Όρων»· η αποθήκευση γίνεται με `saveBudgetBatch(createUuids, deleteUuids)` ώστε η ίδια ομάδα (ίδιο όνομα/εύρος) να αντικαθίσταται χωρίς διπλότυπα, με προειδοποίηση πριν και offline μήνυμα μόνο όταν είναι επιβεβαιωμένο offline· 23 νέα tests → **791/791**, analyze 0/0/0· device test POCO X3 ✅ (build 2.4.10+50). Λεπτομέρειες: `oldsessions/104-stats4-avg-window.md`.
 
 > **E122 ✅ FIXED (09/12/2026, χωρίς version bump):** το `defaultNameForType(type)` αντικαταστάθηκε από τη σταθερά `defaultSubcategoryName = 'Χωρίς Υποκατηγορία'`· ενημερώθηκαν το `ensureDefaultSubcategory`, το κουμπί δημιουργίας default στο edit sheet και το default tile της εισαγωγής· το test ελέγχει πλέον την κοινή ετικέτα. Καμία migration — οι υπάρχουσες «Χωρίς Κατηγορία» υποκατηγορίες μένουν ως έχουν. analyze 0/0/0, **791/791**. Λεπτομέρειες: `oldsessions/105-onboarding-no-subcategory-defaults.md`.
+
+> **E123 ✅ FIXED (10/12/2026, P2, χωρίς version bump):** η `_generateReport` ελέγχει πλέον `getErrorForPeriod` → `MessagePolicy.actionError('φόρτωσης κινήσεων')` και `isPeriodReady(periodKey, from, to)` → `MessagePolicy.periodStillLoading` **πριν** το `_isGenerating`, ώστε να μην παράγεται κενή/ελλιπής αναφορά από παλιό cache ή listener σε σφάλμα. analyze 0/0/0, **859/859**, device test POCO X3 ✅. Λεπτομέρειες: `oldsessions/107-stats-report-policy.md`.
+
+> **E124 ✅ FIXED (10/12/2026, χωρίς version bump):** στο build της σελίδας αφαιρούνται κλειδιά εκτός `visibleCategories`/ενεργών υποκατηγοριών (όπως ήδη με τους λογαριασμούς)· αν η κατηγορία ήταν πλήρως επιλεγμένη (κενό σύνολο = πλήρες, E114), οι νέες υποκατηγορίες παίρνουν `true` αυτόματα ώστε να μη χαθούν σιωπηλά «χωρίς υποκατηγορία»/ορφανές κινήσεις. analyze 0/0/0, **859/859**, device test POCO X3 ✅. Λεπτομέρειες: `oldsessions/107-stats-report-policy.md`.
+
+> **E125/E126 ⏳ OPEN (10/12/2026, P3):** καταγράφηκαν κατά την εξαγωγή της `StatsReportPolicy` — η συμπεριφορά είναι **ίδια με πριν** (καμία διόρθωση σε αυτό το session): (E125) `String.compareTo` χωρίς locale collation για ελληνικά· (E126) grouping key = εμφανιζόμενο όνομα (ομώνυμες κατηγορίες ενώνονται). Θα αντιμετωπιστούν πάνω στην πολιτική, με test που αποδεικνύει τη διαφορά.
 
 ### Λεπτομέρειες
 

@@ -22,6 +22,7 @@ import 'package:provider/provider.dart';
 import 'package:family_economy/core/session/session_scope.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/stats_report_policy.dart';
 import 'package:family_economy/core/utils/subcategory_policy.dart';
 import 'package:family_economy/core/utils/transaction_reference_policy.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
@@ -57,17 +58,17 @@ class _StatsPageState extends State<StatsPage> {
   final Map<String, Map<String, bool>> _selectedSubcategories = {};
   final Map<String, bool> _expandedCategories = {};
 
-  _SortOption _sortBy = _SortOption.dateDesc;
-  _GroupOption _groupBy = _GroupOption.none;
+  StatsSortOption _sortBy = StatsSortOption.dateDesc;
+  StatsGroupOption _groupBy = StatsGroupOption.none;
 
   // last report cache
-  List<_ReportRow> _lastReportRows = [];
+  List<StatsReportRow> _lastReportRows = [];
   DateTime? _lastFromDate;
   DateTime? _lastToDate;
   String? _lastMovementType;
   bool _lastIncludeComments = false;
-  _SortOption? _lastSortBy;
-  _GroupOption? _lastGroupBy;
+  StatsSortOption? _lastSortBy;
+  StatsGroupOption? _lastGroupBy;
 
   final DateFormat _dateFormat = DateFormat('dd/MM/yyyy');
   final DateFormat _reportDateTimeFormat = DateFormat('dd/MM/yyyy HH:mm');
@@ -221,8 +222,8 @@ class _StatsPageState extends State<StatsPage> {
         _hasSelectedSubcategories(visibleCats, subsByCategory);
   }
 
-  double _calculateTotal(List<_ReportRow> rows) {
-    return rows.fold(0.0, (sum, row) => sum + row.amount);
+  double _calculateTotal(List<StatsReportRow> rows) {
+    return StatsReportPolicy.total(rows);
   }
 
   // ------------------ OFFLINE-SAFE: Load period from TransactionsProvider ------------------
@@ -286,6 +287,21 @@ class _StatsPageState extends State<StatsPage> {
       );
       return;
     }
+
+    // Πύλη φόρτωσης: μην βγάζεις αναφορά πριν έρθει το snapshot της περιόδου.
+    // Το κείμενο σφάλματος του provider δεν προβάλλεται (μόνο μέσω allowlist).
+    if (transactionsP.getErrorForPeriod(_periodKey) != null) {
+      AppMessenger.error(
+        context,
+        MessagePolicy.actionError('φόρτωσης κινήσεων'),
+      );
+      return;
+    }
+    if (!transactionsP.isPeriodReady(_periodKey, _fromDate!, _toDate!)) {
+      AppMessenger.warning(context, MessagePolicy.periodStillLoading);
+      return;
+    }
+
     setState(() => _isGenerating = true);
 
     try {
@@ -326,39 +342,37 @@ class _StatsPageState extends State<StatsPage> {
       // «Χωρίς υποκατηγορία» (παλιές κινήσεις): μόνο όταν η κατηγορία είναι
       // τσεκαρισμένη και είναι επιλεγμένες ΟΛΕΣ οι υποκατηγορίες της — ή όταν
       // δεν έχει καμία ενεργή (E114).
-      final selectedWithoutSubcategoryCategoryIds = <String>{};
+      final selectedWithoutSubcategoryCategoryIds =
+          StatsReportPolicy.categoryIdsSelectingWithoutSubcategory(
+            visibleCategoryIds: visibleCategories.map((c) => c.uuid),
+            selectedCategories: _selectedCategories,
+            activeSubIdsByCategory: {
+              for (final e in subsByCategory.entries)
+                e.key: e.value.map((s) => s.uuid).toList(),
+            },
+            selectedSubcategories: _selectedSubcategories,
+          );
       // AUD-060: κινήσεις με υποκατηγορία που δεν υπάρχει πλέον στον κατάλογο
       // δεν χάνονται όταν η κατηγορία είναι πλήρως επιλεγμένη.
-      final selectedOrphanSubcategoryCategoryIds = <String>{};
-      for (final cat in visibleCategories) {
-        final subs = subsByCategory[cat.uuid] ?? const <SubcategoryModel>[];
-        final subMap =
-            _selectedSubcategories[cat.uuid] ?? const <String, bool>{};
-
-        if (SubcategoryPolicy.selectsWithoutSubcategory(
-          categorySelected: _selectedCategories[cat.uuid] == true,
-          activeSubcategoryIds: subs.map((s) => s.uuid),
-          selectedBySubcategoryId: subMap,
-        )) {
-          selectedWithoutSubcategoryCategoryIds.add(cat.uuid);
-          selectedOrphanSubcategoryCategoryIds.add(cat.uuid);
-        }
-      }
+      final selectedOrphanSubcategoryCategoryIds = <String>{
+        ...selectedWithoutSubcategoryCategoryIds,
+      };
 
       // AUD-060: κατηγορίες που δεν υπάρχουν πλέον στον κατάλογο — ο τύπος
       // κίνησης προκύπτει από το πρόσημο του ποσού, ώστε να μη χάνονται
       // σιωπηλά από το φίλτρο εσόδων/εξόδων.
-      final orphanCategoryTypes = <String, String>{};
-      for (final t in transactionsP.getTransactionsForPeriod(_periodKey)) {
-        if (t.isTransfer) continue;
-        final catId = t.categoryId;
-        if (catId == null || catId.isEmpty) continue;
-        if (categoriesP.getCategoryByUuid(catId) != null) continue;
-        orphanCategoryTypes.putIfAbsent(
-          catId,
-          () => t.amount >= 0 ? 'income' : 'expense',
-        );
-      }
+      final orphanCategoryTypes = StatsReportPolicy.orphanCategoryTypes(
+        transactions: transactionsP
+            .getTransactionsForPeriod(_periodKey)
+            .map(
+              (t) => (
+                categoryId: t.categoryId,
+                amount: t.amount,
+                isTransfer: t.isTransfer,
+              ),
+            ),
+        categoryExists: (id) => categoriesP.getCategoryByUuid(id) != null,
+      );
 
       // ✅ Single-source filter (provider helper) — no duplicated filters here
       final filtered = transactionsP.getFilteredTransactionsForPeriod(
@@ -400,7 +414,7 @@ class _StatsPageState extends State<StatsPage> {
       }
 
       // Build report rows with provider lookups
-      final rows = <_ReportRow>[];
+      final rows = <StatsReportRow>[];
       for (final t in filtered) {
         final acc = accountsP.getAccountByUuid(t.accountId);
         final cat = t.categoryId != null
@@ -430,7 +444,7 @@ class _StatsPageState extends State<StatsPage> {
         final tagNames = tagModels.map((t) => t.name).join(', ');
 
         rows.add(
-          _ReportRow(
+          StatsReportRow(
             date: t.date,
             accountName: acc?.name ?? '',
             categoryName: categoryName,
@@ -465,75 +479,23 @@ class _StatsPageState extends State<StatsPage> {
     }
   }
 
-  void _applySorting(List<_ReportRow> rows) {
-    switch (_sortBy) {
-      case _SortOption.dateAsc:
-        rows.sort((a, b) => a.date.compareTo(b.date));
-        break;
-      case _SortOption.dateDesc:
-        rows.sort((a, b) => b.date.compareTo(a.date));
-        break;
-      case _SortOption.amountAsc:
-        rows.sort((a, b) => a.amount.abs().compareTo(b.amount.abs()));
-        break;
-      case _SortOption.amountDesc:
-        rows.sort((a, b) => b.amount.abs().compareTo(a.amount.abs()));
-        break;
-      case _SortOption.category:
-        rows.sort((a, b) {
-          final catCompare = a.categoryName.compareTo(b.categoryName);
-          if (catCompare != 0) return catCompare;
-          return a.subcategoryName.compareTo(b.subcategoryName);
-        });
-        break;
-      case _SortOption.account:
-        rows.sort((a, b) => a.accountName.compareTo(b.accountName));
-        break;
-    }
+  void _applySorting(List<StatsReportRow> rows) {
+    StatsReportPolicy.sortRows(rows, _sortBy);
   }
 
-  Map<String, List<_ReportRow>> _groupRows(List<_ReportRow> rows) {
-    if (_groupBy == _GroupOption.none) {
-      return {'Όλες οι Κινήσεις': rows};
-    }
-
-    final Map<String, List<_ReportRow>> grouped = {};
-    for (final row in rows) {
-      String key;
-      switch (_groupBy) {
-        case _GroupOption.category:
-          key = row.categoryName;
-          break;
-        case _GroupOption.subcategory:
-          key = '${row.categoryName} → ${row.subcategoryName}';
-          break;
-        case _GroupOption.account:
-          key = row.accountName;
-          break;
-        case _GroupOption.day:
-          key = _dateFormat.format(row.date);
-          break;
-        case _GroupOption.month:
-          key = DateFormat('MMMM yyyy', 'el_GR').format(row.date);
-          break;
-        case _GroupOption.none:
-          key = 'Όλες οι Κινήσεις';
-          break;
-      }
-      grouped.putIfAbsent(key, () => []);
-      grouped[key]!.add(row);
-    }
-    return grouped;
+  Map<String, List<StatsReportRow>> _groupRows(List<StatsReportRow> rows) {
+    return StatsReportPolicy.groupRows(
+      rows,
+      _groupBy,
+      dayLabel: _dateFormat.format,
+      monthLabel: (d) => DateFormat('MMMM yyyy', 'el_GR').format(d),
+    );
   }
 
   Map<String, double> _calculateSubtotals(
-    Map<String, List<_ReportRow>> grouped,
+    Map<String, List<StatsReportRow>> grouped,
   ) {
-    final Map<String, double> subtotals = {};
-    grouped.forEach((key, rows) {
-      subtotals[key] = _calculateTotal(rows);
-    });
-    return subtotals;
+    return StatsReportPolicy.subtotals(grouped);
   }
 
   // ------------------ PREVIEW DIALOG ------------------
@@ -639,7 +601,7 @@ class _StatsPageState extends State<StatsPage> {
   }
 
   Widget _buildGroupedReportTable(
-    Map<String, List<_ReportRow>> grouped,
+    Map<String, List<StatsReportRow>> grouped,
     Map<String, double> subtotals,
   ) {
     final List<Widget> sections = [];
@@ -649,7 +611,7 @@ class _StatsPageState extends State<StatsPage> {
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (_groupBy != _GroupOption.none)
+            if (_groupBy != StatsGroupOption.none)
               Container(
                 padding: const EdgeInsets.symmetric(
                   vertical: 8.0,
@@ -692,12 +654,12 @@ class _StatsPageState extends State<StatsPage> {
                 horizontalMargin: 8.0,
                 columns: [
                   const DataColumn(label: Text('Ημ/νία')),
-                  if (_groupBy != _GroupOption.account)
+                  if (_groupBy != StatsGroupOption.account)
                     const DataColumn(label: Text('Λογαριασμός')),
-                  if (_groupBy != _GroupOption.category &&
-                      _groupBy != _GroupOption.subcategory)
+                  if (_groupBy != StatsGroupOption.category &&
+                      _groupBy != StatsGroupOption.subcategory)
                     const DataColumn(label: Text('Κατηγορία')),
-                  if (_groupBy != _GroupOption.subcategory)
+                  if (_groupBy != StatsGroupOption.subcategory)
                     const DataColumn(label: Text('Υποκατηγορία')),
                   const DataColumn(label: Text('Ποσό')),
                   const DataColumn(label: Text('Tags')), // ✅ ΝΕΟ
@@ -707,12 +669,12 @@ class _StatsPageState extends State<StatsPage> {
                 rows: rows.map((r) {
                   final cells = <DataCell>[
                     DataCell(Text(_dateFormat.format(r.date))),
-                    if (_groupBy != _GroupOption.account)
+                    if (_groupBy != StatsGroupOption.account)
                       DataCell(Text(r.accountName)),
-                    if (_groupBy != _GroupOption.category &&
-                        _groupBy != _GroupOption.subcategory)
+                    if (_groupBy != StatsGroupOption.category &&
+                        _groupBy != StatsGroupOption.subcategory)
                       DataCell(Text(r.categoryName)),
-                    if (_groupBy != _GroupOption.subcategory)
+                    if (_groupBy != StatsGroupOption.subcategory)
                       DataCell(Text(r.subcategoryName)),
                     DataCell(Text(CurrencyFormatter.format(r.amount.abs()))),
                     DataCell(Text(r.tagNames)), // ✅ ΝΕΟ
@@ -802,7 +764,7 @@ class _StatsPageState extends State<StatsPage> {
       sheet.appendRow(headers.map((h) => TextCellValue(h)).toList());
 
       grouped.forEach((groupName, rows) {
-        if (_groupBy != _GroupOption.none) {
+        if (_groupBy != StatsGroupOption.none) {
           sheet.appendRow([
             TextCellValue(''),
             TextCellValue(groupName),
@@ -829,7 +791,7 @@ class _StatsPageState extends State<StatsPage> {
           sheet.appendRow(row);
         }
 
-        if (_groupBy != _GroupOption.none) {
+        if (_groupBy != StatsGroupOption.none) {
           sheet.appendRow([TextCellValue('')]);
         }
       });
@@ -981,7 +943,7 @@ class _StatsPageState extends State<StatsPage> {
             content.add(pw.SizedBox(height: 12));
 
             grouped.forEach((groupName, rows) {
-              if (_groupBy != _GroupOption.none) {
+              if (_groupBy != StatsGroupOption.none) {
                 content.add(
                   pw.Container(
                     padding: const pw.EdgeInsets.all(6),
@@ -1136,13 +1098,35 @@ class _StatsPageState extends State<StatsPage> {
         }
 
         // init selection keys
+        // Real-time: καθάρισε επιλογές κατηγοριών που δεν υπάρχουν πια
+        // (όπως γίνεται ήδη με τους λογαριασμούς).
+        final visibleCategoryIds = visibleCategories.map((c) => c.uuid).toSet();
+        _selectedCategories.removeWhere((k, _) => !visibleCategoryIds.contains(k));
+        _expandedCategories.removeWhere((k, _) => !visibleCategoryIds.contains(k));
+        _selectedSubcategories.removeWhere((k, _) => !visibleCategoryIds.contains(k));
+
         for (final cat in visibleCategories) {
           _selectedCategories.putIfAbsent(cat.uuid, () => false);
           _expandedCategories.putIfAbsent(cat.uuid, () => false);
 
-          _selectedSubcategories.putIfAbsent(cat.uuid, () => {});
-          for (final s in (subsByCategory[cat.uuid] ?? [])) {
-            _selectedSubcategories[cat.uuid]!.putIfAbsent(s.uuid, () => false);
+          final subs = subsByCategory[cat.uuid] ?? const <SubcategoryModel>[];
+          final subMap = _selectedSubcategories.putIfAbsent(cat.uuid, () => {});
+
+          // Καθάρισε υποκατηγορίες που διαγράφηκαν/κρύφτηκαν.
+          final activeSubIds = subs.map((s) => s.uuid).toSet();
+          subMap.removeWhere((id, _) => !activeSubIds.contains(id));
+
+          // Αν η κατηγορία ήταν πλήρως επιλεγμένη (και κενό σύνολο μετράει
+          // ως πλήρες), οι νέες υποκατηγορίες επιλέγονται αυτόματα, ώστε να
+          // μη χαθούν σιωπηλά οι «χωρίς υποκατηγορία»/ορφανές κινήσεις.
+          final wasFullySelected = SubcategoryPolicy.selectsWithoutSubcategory(
+            categorySelected: _selectedCategories[cat.uuid] == true,
+            activeSubcategoryIds: subMap.keys,
+            selectedBySubcategoryId: subMap,
+          );
+
+          for (final s in subs) {
+            subMap.putIfAbsent(s.uuid, () => wasFullySelected);
           }
         }
 
@@ -1670,14 +1654,14 @@ class _StatsPageState extends State<StatsPage> {
               ),
             ),
             const SizedBox(height: 4),
-            DropdownButtonFormField<_SortOption>(
+            DropdownButtonFormField<StatsSortOption>(
               initialValue: _sortBy,
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
                 isDense: true,
                 prefixIcon: ExcludeSemantics(child: Icon(Icons.sort)),
               ),
-              items: _SortOption.values
+              items: StatsSortOption.values
                   .map(
                     (o) => DropdownMenuItem(
                       value: o,
@@ -1702,14 +1686,14 @@ class _StatsPageState extends State<StatsPage> {
               ),
             ),
             const SizedBox(height: 4),
-            DropdownButtonFormField<_GroupOption>(
+            DropdownButtonFormField<StatsGroupOption>(
               initialValue: _groupBy,
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
                 isDense: true,
                 prefixIcon: ExcludeSemantics(child: Icon(Icons.grid_view)),
               ),
-              items: _GroupOption.values
+              items: StatsGroupOption.values
                   .map(
                     (o) => DropdownMenuItem(
                       value: o,
@@ -1924,50 +1908,4 @@ class _StatsPageState extends State<StatsPage> {
       ),
     );
   }
-}
-
-// ------------------ DATA CLASSES ------------------
-
-class _ReportRow {
-  final DateTime date;
-  final String accountName;
-  final String categoryName;
-  final String subcategoryName;
-  final double amount;
-  final String? notes;
-  final String tagNames; // ✅ ΝΕΟ
-
-  _ReportRow({
-    required this.date,
-    required this.accountName,
-    required this.categoryName,
-    required this.subcategoryName,
-    required this.amount,
-    this.notes,
-    this.tagNames = '',
-  });
-}
-
-enum _SortOption {
-  dateDesc('Ημερομηνία (Νεότερη → Παλαιότερη)'),
-  dateAsc('Ημερομηνία (Παλαιότερη → Νεότερη)'),
-  amountDesc('Ποσό (Μεγαλύτερο → Μικρότερο)'),
-  amountAsc('Ποσό (Μικρότερο → Μεγαλύτερο)'),
-  category('Κατηγορία (Αλφαβητικά)'),
-  account('Λογαριασμός (Αλφαβητικά)');
-
-  final String label;
-  const _SortOption(this.label);
-}
-
-enum _GroupOption {
-  none('Χωρίς ομαδοποίηση'),
-  category('Ανά Κατηγορία'),
-  subcategory('Ανά Υποκατηγορία'),
-  account('Ανά Λογαριασμό'),
-  day('Ανά Ημέρα'),
-  month('Ανά Μήνα');
-
-  final String label;
-  const _GroupOption(this.label);
 }
