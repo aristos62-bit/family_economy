@@ -24,10 +24,10 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.4.11+51** |
-| Τελευταίο κεφάλαιο | **106** — E120: offline journal, έλεγχος αναφορών & AUD-060 |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **837/837** · rules emulator ✅ **141/141** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.11+51) · apk release ✅ (2.4.0+40) · apk debug ✅ (2.4.11+51) · Windows installer ✅ (2.3.24.31) · device test ✅ (POCO X3, 2.4.11+51) |
-| Επόμενη εκκρεμότητα | **AUD-026** (SEC-026) ⏳ Low · μετά **AUD-045…AUD-048** (P3/P4) · σύνολο **15 ανοιχτά** (9 audit + **AUD-006-R4** + **AUD-045…AUD-048** + **E111**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Έκδοση | **2.4.12+52** |
+| Τελευταίο κεφάλαιο | **108** — AUD-026: R8, obfuscation & Gson TypeToken |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **882/882** · rules emulator ✅ **141/141** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.11+51) · apk release ✅ (2.4.12+52) · apk debug ✅ (2.4.11+51) · Windows installer ✅ (2.4.12.52) · device test ✅ (POCO X3, 2.4.12+52) |
+| Επόμενη εκκρεμότητα | **AUD-045…AUD-048** (P3/P4) · σύνολο **17 ανοιχτά** (8 από τα 33 του audit + **AUD-006-R4** + **AUD-045…AUD-048** + **E111** + **E125–E127**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
