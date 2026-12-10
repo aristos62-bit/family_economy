@@ -183,11 +183,13 @@ pubspec.yaml  (version: 2.4.11+51)       ← ΜΟΝΟ εδώ αλλάζει η �
 | `namespace` / `applicationId` | `com.example.family_economy` |
 | `MainActivity` | `FlutterFragmentActivity` (απαιτείται για `local_auth`) |
 | min / target / compileSdk | Από τα `flutter.*` defaults του SDK (δεν ορίζονται ρητά) |
-| Release | Υπογράφεται με **release key** μέσω `android/key.properties` (keystore εκτός repo)· `minifyEnabled`/`shrinkResources` **off** |
+| Release | Υπογράφεται με **release key** μέσω `android/key.properties` (keystore εκτός repo)· `minifyEnabled`/`shrinkResources` **on** (R8 + `proguard-android-optimize.txt` + `proguard-rules.pro`)· Dart **obfuscation** + `--split-debug-info=symbols/<ver>+<build>` |
 
 > Από Flutter 3.50.1 / AGP 9 το `id("kotlin-android")` **δεν** εφαρμόζεται· χρησιμοποιείται Built-in Kotlin και το `jvmTarget` ορίζεται με `kotlin { compilerOptions { jvmTarget = JvmTarget.JVM_17 } }`.
 
 > **Release signing:** `android/key.properties` (gitignored) + keystore **εκτός repo**· χωρίς αυτά το release build σταματά (fail-fast). Το `build_and_setup_final.bat` επαληθεύει με `apksigner` το pinned certificate SHA-256 και απορρίπτει debug certificate ή διαφορετικό digest.
+
+> **AUD-026 — R8 + obfuscation:** το release APK περνά από R8 (minify/shrink, R8 **9.3.16**) και Dart obfuscation. Τα `symbols/<ver>+<build>/` (τοπικά, gitignored) περιέχουν 3 `.symbols` (arm64/armv7/x86_64) + `mapping.txt` του R8 — χρειάζονται για `flutter symbolize` και retrace. Το build-id των symbols πρέπει να ταιριάζει με το `libapp.so` του APK (`llvm-readelf -n`). **Απαραίτητο keep rule:** `-keep class com.google.gson.reflect.TypeToken { *; }` — ο R8 9.3.16, όταν μετονομάζει τη superclass `TypeToken`, γράφει το generic signature ως raw (`Lxxx;` χωρίς `<...>`) και το Gson του `flutter_local_notifications` πετά `TypeToken must be created with a type argument` (χάνονται οι προγραμματισμένες ειδοποιήσεις).
 
 ### 2.2 AndroidManifest
 
@@ -1111,6 +1113,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 4. `build/` και `build_logs/` είναι ignored (δεν μπαίνουν σε commits).
 5. `node_modules/` είναι **ignored**· υπάρχει τοπικά μόνο μετά από `npm install` / `npm run test:rules` (όχι σε καθαρό clone).
 6. `InstallerOutput/` είναι **ignored** (38,6 MB setup exe — δεν ανεβαίνει ποτέ).
+7. `symbols/` είναι **ignored** — `.symbols` + `mapping.txt` ανά έκδοση (AUD-026)· μόνο τοπικά, απαραίτητα για `flutter symbolize`/retrace obfuscated crashes.
 
 ### 10.5 Επαλήθευση indexes & rules (read-only)
 
@@ -1169,6 +1172,8 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 | L41 | **Έλεγχος υπολοίπου (AUD-023):** η απόφαση «επαρκεί;» γίνεται με φρέσκια ανάγνωση πριν το batch, αλλά το παράθυρο read→write παραμένει (κίνηση άλλης συσκευής ανάμεσα στην ανάγνωση και το commit)· offline/cache/timeout → `unavailable` → η κίνηση επιτρέπεται· Web memory-only cache· **δεν** υπάρχει server-side κανόνας `current_balance >= 0` (απόφαση 4Α) | §5.3, §5.4 |
 | L42 | **Ποσά (AUD-034…037):** η γραμματική εισόδου είναι αυστηρή (`1.5` μη έγκυρο)· τα αποθηκευμένα ≥1 δισ. ή μη αναγνώσιμα γίνονται `null` και ματαιώνουν restore/duplicate· δεν υπάρχει server-side έλεγχος μορφής πέρα από τα όρια των `firestore.rules` | §5.16, §8.12 |
 | L43 | **Offline journal (E120):** το journal αποθηκεύει μόνο IDs/κατάσταση (όχι ποσά), άρα για `edit` η επιβεβαίωση βασίζεται στις αναφορές του server doc· αλλαγή μόνο ποσού χωρίς αλλαγή αναφοράς δεν διακρίνεται από επιτυχημένη εγγραφή. Το `waitForPendingWrites` έχει όριο 10s και σε timeout/offline το reconciliation αναβάλλεται (το journal μένει). Δεν ακυρώνεται η εσωτερική ουρά του Firestore — ο έλεγχος γίνεται με rules + reconciliation | §5.17, §8.3 |
+| L44 | **Obfuscated release (AUD-026):** τα `.symbols`/`mapping.txt` είναι τοπικά και gitignored — χωρίς αυτά ένα obfuscated crash δεν διαβάζεται. Το `flutter symbolize` δέχεται stack trace με `virt` addresses (Dart 3.14 / native_stack_traces 0.6.1: πλήρες header `_kDartIsolateSnapshotInstructions+offset` αποτυγχάνει)· απαιτείται build-id match symbols ↔ `libapp.so` | §2.1, §10.4 |
+| L45 | **R8/Gson (AUD-026):** το `-keep com.google.gson.reflect.TypeToken` είναι εμπειρικός κανόνας για τον R8 9.3.16· αν μελλοντικό plugin χρησιμοποιεί Gson `TypeToken` με άλλες κλάσεις, πιθανόν χρειαστούν πρόσθετα keep rules (το APK build 52 απέτυχε πριν το fix) | §2.1 |
 
 ---
 

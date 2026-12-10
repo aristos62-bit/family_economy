@@ -55,9 +55,13 @@ android {
             // AUD-025: never fall back to the debug key for a release build.
             signingConfig = if (hasReleaseSigning) signingConfigs.getByName("release") else null
 
-            // ✅ ΑΠΕΝΕΡΓΟΠΟΙΗΣΗ code shrinking
-            isMinifyEnabled = false
-            isShrinkResources = false
+            // AUD-026: R8 minify/shrink στο release (legacy DSL, android.newDsl=false).
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro",
+            )
         }
     }
 }

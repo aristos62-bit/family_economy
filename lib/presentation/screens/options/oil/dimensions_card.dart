@@ -313,7 +313,9 @@ class DimensionsCardState extends State<DimensionsCard> {
         KeyedSubtree(
           // AUD-038: νέο state ανά τύπο → καθαρίζει και τα inline σφάλματα
           // του πεδίου όταν αλλάζει ο τύπος δεξαμενής.
-          key: ValueKey<String>('oil-dim-${_selectedType.name}-$index'),
+          key: ValueKey<String>(
+            'oil-dim-${tankTypeToStorage(_selectedType)}-$index',
+          ),
           child: oil_utils.buildNumberField(
             label: labels[i],
             controller: controllers[i],

@@ -73,6 +73,84 @@ void main() {
       );
     });
 
+    test('AUD-026: round-trip για κάθε kind/status/reason', () {
+      for (final kind in OfflineTransactionJournalKind.values) {
+        final decoded = OfflineTransactionJournal.decode(
+          OfflineTransactionJournal.encode([_entry(kind: kind)]),
+        );
+        expect(decoded.single.kind, kind, reason: 'kind=$kind');
+      }
+
+      for (final status in OfflineTransactionJournalStatus.values) {
+        final decoded = OfflineTransactionJournal.decode(
+          OfflineTransactionJournal.encode([_entry(status: status)]),
+        );
+        expect(decoded.single.status, status, reason: 'status=$status');
+      }
+
+      for (final reason in OfflineTransactionRejectReason.values) {
+        final decoded = OfflineTransactionJournal.decode(
+          OfflineTransactionJournal.encode([
+            _entry(
+              status: OfflineTransactionJournalStatus.rejected,
+              rejectReason: reason,
+            ),
+          ]),
+        );
+        expect(decoded.single.rejectReason, reason, reason: 'reason=$reason');
+      }
+    });
+
+    test('AUD-026: encode γράφει ρητά literals, όχι enum names', () {
+      final raw = OfflineTransactionJournal.encode([
+        _entry(),
+        _entry(
+          txId: 'tx2',
+          kind: OfflineTransactionJournalKind.scheduledCreate,
+          status: OfflineTransactionJournalStatus.rejected,
+          rejectReason: OfflineTransactionRejectReason.subcategoryMissing,
+        ),
+      ]);
+      final items = (jsonDecode(raw) as Map<String, dynamic>)['items'] as List;
+
+      expect((items[0] as Map)['kind'], 'create');
+      expect((items[0] as Map)['status'], 'pending');
+      expect((items[0] as Map)['reason'], isNull);
+      expect((items[1] as Map)['kind'], 'scheduledCreate');
+      expect((items[1] as Map)['status'], 'rejected');
+      expect((items[1] as Map)['reason'], 'subcategoryMissing');
+    });
+
+    test('AUD-026: διαβάζει εγγραφή γραμμένη με τις τιμές της 2.4.11', () {
+      final raw = jsonEncode({
+        'v': 1,
+        'items': [
+          {
+            'tx': 'tx-legacy',
+            'kind': 'scheduledCreate',
+            'cat': 'c1',
+            'sub': null,
+            'at': '2026-12-09T10:00:00.000',
+            'status': 'rejected',
+            'reason': 'subcategoryDeleted',
+          },
+        ],
+      });
+
+      final decoded = OfflineTransactionJournal.decode(raw);
+      expect(decoded, hasLength(1));
+      expect(decoded.single.txId, 'tx-legacy');
+      expect(
+        decoded.single.kind,
+        OfflineTransactionJournalKind.scheduledCreate,
+      );
+      expect(decoded.single.isRejected, isTrue);
+      expect(
+        decoded.single.rejectReason,
+        OfflineTransactionRejectReason.subcategoryDeleted,
+      );
+    });
+
     test('κενό/κατεστραμμένο JSON -> κενή λίστα', () {
       expect(OfflineTransactionJournal.decode(null), isEmpty);
       expect(OfflineTransactionJournal.decode(''), isEmpty);

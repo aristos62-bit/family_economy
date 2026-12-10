@@ -34,11 +34,8 @@ class TankSettings {
   });
 
   factory TankSettings.fromFirestore(Map<String, dynamic> data) {
-    final typeStr = data['tank_type'] as String? ?? 'rectangular';
-    final type = TankType.values.firstWhere(
-          (e) => e.name == typeStr,
-      orElse: () => TankType.rectangular,
-    );
+    // AUD-026: ρητό wire format, άγνωστη τιμή → rectangular.
+    final type = tankTypeFromStorage(data['tank_type'] as String?);
 
     // Διάβασε dimensionsByType (αν υπάρχει)
     final dimensionsMap = <String, List<double>>{};
@@ -58,11 +55,12 @@ class TankSettings {
       if (dim2 == 0) dim2 = (data['width_cm'] ?? 0).toDouble();
       double dim3 = (data['dim3_cm'] ?? 0).toDouble();
       if (dim3 == 0) dim3 = (data['height_cm'] ?? 0).toDouble();
-      dimensionsMap[type.name] = [dim1, dim2, dim3];
+      dimensionsMap[tankTypeToStorage(type)] = [dim1, dim2, dim3];
     }
 
     // Ανάκτηση τρεχουσών διαστάσεων από το map για τον τρέχοντα τύπο
-    final currentDims = dimensionsMap[type.name] ?? [0.0, 0.0, 0.0];
+    final currentDims =
+        dimensionsMap[tankTypeToStorage(type)] ?? [0.0, 0.0, 0.0];
     final dim1 = currentDims[0];
     final dim2 = currentDims[1];
     final dim3 = currentDims[2];
@@ -93,7 +91,7 @@ class TankSettings {
     final dimensionsMap = dimensionsByType.map((key, value) => MapEntry(key, value.map((e) => e).toList()));
 
     return {
-      'tank_type': type.name,
+      'tank_type': tankTypeToStorage(type),
       'dim1_cm': dim1,
       'dim2_cm': dim2,
       'dim3_cm': dim3,

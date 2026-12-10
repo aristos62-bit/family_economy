@@ -50,7 +50,11 @@ class SessionCleanupPolicy {
   static String encodePending(SessionCleanupPending pending) {
     return jsonEncode(<String, Object>{
       'v': recordVersion,
-      'mode': pending.mode.name,
+      // AUD-026: ρητό wire format, όχι `Enum.name`.
+      'mode': switch (pending.mode) {
+        SessionCleanupMode.logout => 'logout',
+        SessionCleanupMode.deletion => 'deletion',
+      },
       'uid': pending.uid,
     });
   }

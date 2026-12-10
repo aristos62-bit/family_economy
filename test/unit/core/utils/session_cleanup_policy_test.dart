@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:family_economy/core/utils/session_cleanup_policy.dart';
 
@@ -28,6 +30,40 @@ void main() {
 
       expect(decoded!.mode, SessionCleanupMode.deletion);
       expect(decoded.uid, 'user-2');
+    });
+
+    test('AUD-026: encode γράφει ρητά logout/deletion', () {
+      final logout = jsonDecode(
+        SessionCleanupPolicy.encodePending(
+          const SessionCleanupPending(
+            mode: SessionCleanupMode.logout,
+            uid: 'user-1',
+          ),
+        ),
+      ) as Map<String, dynamic>;
+      final deletion = jsonDecode(
+        SessionCleanupPolicy.encodePending(
+          const SessionCleanupPending(
+            mode: SessionCleanupMode.deletion,
+            uid: 'user-2',
+          ),
+        ),
+      ) as Map<String, dynamic>;
+
+      expect(logout['mode'], 'logout');
+      expect(deletion['mode'], 'deletion');
+      expect(logout['v'], 1);
+      expect(deletion['v'], 1);
+    });
+
+    test('AUD-026: decode τιμής γραμμένης από την 2.4.11', () {
+      final decoded = SessionCleanupPolicy.decodePending(
+        '{"v":1,"mode":"deletion","uid":"user-legacy"}',
+      );
+
+      expect(decoded, isNotNull);
+      expect(decoded!.mode, SessionCleanupMode.deletion);
+      expect(decoded.uid, 'user-legacy');
     });
 
     test('null/κενό → null', () {

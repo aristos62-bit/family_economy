@@ -89,7 +89,7 @@ class _OilPageState extends State<OilPage> {
       } else {
         // New user, create default rectangular tank
         final defaultDimensions = <String, List<double>>{
-          TankType.rectangular.name: [0.0, 0.0, 0.0],
+          tankTypeToStorage(TankType.rectangular): [0.0, 0.0, 0.0],
         };
         final defaultSettings = TankSettings(
           type: TankType.rectangular,
@@ -180,7 +180,7 @@ class _OilPageState extends State<OilPage> {
     final updatedMap = Map<String, List<double>>.from(
       _settings!.dimensionsByType,
     );
-    updatedMap[_settings!.type.name] = [
+    updatedMap[tankTypeToStorage(_settings!.type)] = [
       _settings!.dim1,
       _settings!.dim2,
       _settings!.dim3,
@@ -298,21 +298,23 @@ class _OilPageState extends State<OilPage> {
       final newDimensionsByType = Map<String, List<double>>.from(
         _settings!.dimensionsByType,
       );
-      newDimensionsByType[_settings!.type.name] = [
+      newDimensionsByType[tankTypeToStorage(_settings!.type)] = [
         _settings!.dim1,
         _settings!.dim2,
         _settings!.dim3,
       ];
       DebugConfig.print(
-        '💾 Saving dims for ${_settings!.type.name}: ${_settings!.dim1}, ${_settings!.dim2}, ${_settings!.dim3}',
+        '💾 Saving dims for ${tankTypeToStorage(_settings!.type)}: ${_settings!.dim1}, ${_settings!.dim2}, ${_settings!.dim3}',
       );
       DebugConfig.print(
         '🗺️ Full dimensionsByType before switch: $newDimensionsByType',
       );
 
       // Ανάκτησε αποθηκευμένες διαστάσεις για τον νέο τύπο
-      final savedDims = newDimensionsByType[newType.name];
-      DebugConfig.print('🔍 Looking up dims for ${newType.name}: $savedDims');
+      final savedDims = newDimensionsByType[tankTypeToStorage(newType)];
+      DebugConfig.print(
+        '🔍 Looking up dims for ${tankTypeToStorage(newType)}: $savedDims',
+      );
       if (savedDims != null) {
         dim1 = savedDims[0];
         dim2 = savedDims[1];
@@ -351,7 +353,7 @@ class _OilPageState extends State<OilPage> {
       final newDimensionsByType = Map<String, List<double>>.from(
         _settings!.dimensionsByType,
       );
-      newDimensionsByType[newType.name] = [dim1, dim2, dim3];
+      newDimensionsByType[tankTypeToStorage(newType)] = [dim1, dim2, dim3];
 
       setState(() {
         _settings = _settings!.copyWith(

@@ -79,14 +79,32 @@ class OfflineTransactionJournalEntry {
   }
 
   Map<String, Object?> toJson() {
+    // AUD-026: ρητό wire format, όχι `Enum.name`. Οι τιμές συμφωνούν με το
+    // fromJson και με εγγραφές των εκδόσεων ≤ 2.4.11.
     return <String, Object?>{
       'tx': txId,
-      'kind': kind.name,
+      'kind': switch (kind) {
+        OfflineTransactionJournalKind.create => 'create',
+        OfflineTransactionJournalKind.edit => 'edit',
+        OfflineTransactionJournalKind.scheduledCreate => 'scheduledCreate',
+      },
       'cat': categoryId,
       'sub': subcategoryId,
       'at': createdAt,
-      'status': status.name,
-      'reason': rejectReason?.name,
+      'status': switch (status) {
+        OfflineTransactionJournalStatus.pending => 'pending',
+        OfflineTransactionJournalStatus.rejected => 'rejected',
+      },
+      'reason': switch (rejectReason) {
+        null => null,
+        OfflineTransactionRejectReason.categoryMissing => 'categoryMissing',
+        OfflineTransactionRejectReason.categoryDeleted => 'categoryDeleted',
+        OfflineTransactionRejectReason.subcategoryMissing =>
+          'subcategoryMissing',
+        OfflineTransactionRejectReason.subcategoryDeleted =>
+          'subcategoryDeleted',
+        OfflineTransactionRejectReason.unknown => 'unknown',
+      },
     };
   }
 

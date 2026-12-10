@@ -165,12 +165,25 @@ echo  STEP 2/5  Android APK ^(release^)
 echo --------------------------------------------------------
 echo  [INFO] Log: !APK_LOG!
 
-powershell -NoProfile -Command "flutter build apk --release 2>&1 | Tee-Object -FilePath '!APK_LOG!'; exit $LASTEXITCODE"
+:: AUD-026: Dart symbols ανά έκδοση (τοπικά, gitignored)
+if not exist "symbols" mkdir "symbols" >nul 2>&1
+if not exist "symbols\!APP_VER!+!BUILD_NO!" mkdir "symbols\!APP_VER!+!BUILD_NO!" >nul 2>&1
+
+powershell -NoProfile -Command "flutter build apk --release --obfuscate --split-debug-info=symbols/!APP_VER!+!BUILD_NO! 2>&1 | Tee-Object -FilePath '!APK_LOG!'; exit $LASTEXITCODE"
 if errorlevel 1 goto apk_failed
 
 if not exist "%APK_DIR%\app-release.apk" (
     echo  [ERROR] app-release.apk not found after build
     goto failed
+)
+
+:: AUD-026: R8 mapping.txt στο ίδιο symbols folder (αν λείπει -> [WARN])
+set "MAPPING=build\app\outputs\mapping\release\mapping.txt"
+if exist "!MAPPING!" (
+    copy /y "!MAPPING!" "symbols\!APP_VER!+!BUILD_NO!\mapping.txt" >nul
+    echo  [OK] mapping.txt -^> symbols\!APP_VER!+!BUILD_NO!
+) else (
+    echo  [WARN] mapping.txt not found at !MAPPING! - only Dart symbols available
 )
 
 :: AUD-025: verify the release certificate before the APK is renamed/published
