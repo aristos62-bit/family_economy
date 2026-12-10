@@ -1113,7 +1113,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 4. `build/` και `build_logs/` είναι ignored (δεν μπαίνουν σε commits).
 5. `node_modules/` είναι **ignored**· υπάρχει τοπικά μόνο μετά από `npm install` / `npm run test:rules` (όχι σε καθαρό clone).
 6. `InstallerOutput/` είναι **ignored** (38,6 MB setup exe — δεν ανεβαίνει ποτέ).
-7. `symbols/` είναι **ignored** — `.symbols` + `mapping.txt` ανά έκδοση (AUD-026)· μόνο τοπικά, απαραίτητα για `flutter symbolize`/retrace obfuscated crashes.
+7. `symbols/` είναι **ignored** — `.symbols` + `mapping.txt` ανά έκδοση (AUD-026)· μόνο τοπικά, απαραίτητα για `flutter symbolize`/retrace obfuscated crashes. Το release `.bat` **αποτυγχάνει** (fail-fast) αν λείπει το `mapping.txt` ή αν το APK δεν έχει `TypeToken<...NotificationDetails;>` και στις δύο anonymous classes του `flutter_local_notifications` (έλεγχος με `apkanalyzer`).
 
 ### 10.5 Επαλήθευση indexes & rules (read-only)
 

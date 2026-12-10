@@ -17,7 +17,7 @@
 | `.gitignore` | `/symbols/` |
 | `pubspec.yaml` | `2.4.12+52` |
 | `core/utils/offline_transaction_journal.dart` | ρητά literals αντί `Enum.name` (wire format) |
-| `presentation/screens/options/oil/tank_type.dart`, `oil/tank_settings.dart`, `oil_page.dart`, `oil/dimensions_card.dart` | tank type literals (`rectangular`/`verticalCylindrical`/`horizontalCylindrical`) αντί `Enum.name`· `tankTypeToStorage(_selectedType)` |
+| `presentation/screens/options/oil/tank_type.dart`, `oil/tank_settings.dart`, `oil_page.dart`, `oil/dimensions_card.dart` | tank type literals (`rectangular`/`verticalCylinder`/`horizontalCylinder`) αντί `Enum.name`· `tankTypeToStorage(_selectedType)` |
 | `providers/theme_provider.dart` | ρητό literal θέματος αντί `Enum.name` |
 | `core/utils/session_cleanup_policy.dart` | ρητά literals στα per-uid κλειδιά |
 | Tests | journal/tank/theme round-trip με τα νέα literals |
@@ -50,6 +50,7 @@ make sure that generic signatures are preserved.
 - Release APK: **72,9 MB**, υπογραφή release key (pinned SHA-256 ✅), versionCode 52
 - Build-id symbols ↔ `libapp.so`: `a343d72987d1ba9be4aa5b07846ca0d4`· `flutter symbolize` ✅ (`AccessibilityService.announceError`)
 - Device test: POCO X3 ✅ (build 2.4.12+52)
+- Build gates: το `.bat` αποτυγχάνει αν λείπει το R8 `mapping.txt` ή αν το APK δεν έχει `TypeToken<...NotificationDetails;>` και στα δύο anonymous classes (apkanalyzer).
 
 ## Περιορισμοί
 
@@ -64,4 +65,4 @@ make sure that generic signatures are preserved.
 
 ## Backups
 
-`backups/aud026_2026-12-10/` (android/, lib/, docs-final/, proguard-rules.pro.before-gson-fix)
+`backups/aud026_2026-12-10/` (android/, lib/, docs-final/, docs-sync/, proguard-rules.pro.before-gson-fix, build_and_setup_final.bat.before-release-gates)

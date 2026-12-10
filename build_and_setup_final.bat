@@ -123,6 +123,14 @@ if not exist "!APKSIGNER!" (
 )
 echo  [OK] apksigner: !APKSIGNER!
 
+:: AUD-026: apkanalyzer (cmdline-tools) - Gson TypeToken signature gate
+set "APKANALYZER=!SDK_DIR!\cmdline-tools\latest\bin\apkanalyzer.bat"
+if not exist "!APKANALYZER!" (
+    echo  [ERROR] apkanalyzer not found: !APKANALYZER!
+    goto failed
+)
+echo  [OK] apkanalyzer: !APKANALYZER!
+
 :: ---------------- STEP 1: clean + dependencies ----------------
 echo.
 echo --------------------------------------------------------
@@ -177,14 +185,24 @@ if not exist "%APK_DIR%\app-release.apk" (
     goto failed
 )
 
-:: AUD-026: R8 mapping.txt στο ίδιο symbols folder (αν λείπει -> [WARN])
+:: AUD-026: R8 mapping.txt is required for retrace of obfuscated crashes
 set "MAPPING=build\app\outputs\mapping\release\mapping.txt"
-if exist "!MAPPING!" (
-    copy /y "!MAPPING!" "symbols\!APP_VER!+!BUILD_NO!\mapping.txt" >nul
-    echo  [OK] mapping.txt -^> symbols\!APP_VER!+!BUILD_NO!
-) else (
-    echo  [WARN] mapping.txt not found at !MAPPING! - only Dart symbols available
+if not exist "!MAPPING!" (
+    echo  [ERROR] mapping.txt not found at !MAPPING!
+    echo  [ERROR] Release without R8 mapping cannot be retraced - aborting
+    goto failed
 )
+copy /y "!MAPPING!" "symbols\!APP_VER!+!BUILD_NO!\mapping.txt" >nul
+if errorlevel 1 (
+    echo  [ERROR] Failed to copy mapping.txt to symbols\!APP_VER!+!BUILD_NO!
+    goto failed
+)
+echo  [OK] mapping.txt -^> symbols\!APP_VER!+!BUILD_NO!
+
+:: AUD-026: fail if R8 dropped the Gson TypeToken generic signature (scheduled notifications)
+echo  [INFO] Verifying Gson TypeToken signatures...
+powershell -NoProfile -Command "$aa='!APKANALYZER!'; $apk='%APK_DIR%\app-release.apk'; $classes=@('com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver$1','com.dexterous.flutterlocalnotifications.FlutterLocalNotificationsPlugin$1'); $ok=$true; foreach ($c in $classes) { $o = & $aa dex code --class $c $apk 2>&1 | Out-String; $hasSig = ($o -match 'Ldalvik/annotation/Signature;') -and ($o -match 'TypeToken<') -and ($o -match 'NotificationDetails;'); if (-not $hasSig) { Write-Host ('[ERROR] Gson TypeToken signature missing/raw in ' + $c); Write-Host '[ERROR] Check -keep com.google.gson.reflect.TypeToken in proguard-rules.pro'; $ok=$false } else { Write-Host ('[OK] TypeToken signature: ' + $c) } }; if (-not $ok) { exit 1 }"
+if errorlevel 1 goto gson_failed
 
 :: AUD-025: verify the release certificate before the APK is renamed/published
 echo  [INFO] Verifying APK signature...
@@ -310,6 +328,10 @@ exit /b 0
 :: ---------------- Failure paths ----------------
 :apk_failed
 echo  [ERROR] Android build FAILED - see !APK_LOG!
+goto failed
+
+:gson_failed
+echo  [ERROR] Gson TypeToken signature check FAILED - scheduled notifications would break
 goto failed
 
 :win_failed
