@@ -22,6 +22,7 @@ import 'package:provider/provider.dart';
 import 'package:family_economy/core/session/session_scope.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/stats_report_policy.dart';
 import 'package:family_economy/core/utils/subcategory_policy.dart';
 import 'package:family_economy/core/utils/transaction_reference_policy.dart';
@@ -358,40 +359,27 @@ class _StatsPageState extends State<StatsPage> {
         ...selectedWithoutSubcategoryCategoryIds,
       };
 
-      // AUD-060: κατηγορίες που δεν υπάρχουν πλέον στον κατάλογο — ο τύπος
-      // κίνησης προκύπτει από το πρόσημο του ποσού, ώστε να μη χάνονται
-      // σιωπηλά από το φίλτρο εσόδων/εξόδων.
-      final orphanCategoryTypes = StatsReportPolicy.orphanCategoryTypes(
-        transactions: transactionsP
-            .getTransactionsForPeriod(_periodKey)
-            .map(
-              (t) => (
-                categoryId: t.categoryId,
-                amount: t.amount,
-                isTransfer: t.isTransfer,
-              ),
-            ),
-        categoryExists: (id) => categoriesP.getCategoryByUuid(id) != null,
-      );
-
-      // ✅ Single-source filter (provider helper) — no duplicated filters here
-      final filtered = transactionsP.getFilteredTransactionsForPeriod(
-        _periodKey,
-        includeTransfers: false,
-        includeFuture:
-            false, // keep same behavior as provider's future-filter intent
-        from: from,
-        to: to,
-        accountIds: selectedAccountIds,
-        categoryIds: selectedCategoryIds,
-        subcategoryIds: selectedSubIds,
-        withoutSubcategoryCategoryIds: selectedWithoutSubcategoryCategoryIds,
-        orphanSubcategoryCategoryIds: selectedOrphanSubcategoryCategoryIds,
-        movementType: _movementType, // 'income' | 'expense'
-        categoryTypeOf: (categoryId) {
-          final cat = categoriesP.getCategoryByUuid(categoryId);
-          return cat?.type ?? orphanCategoryTypes[categoryId];
-        },
+      // ✅ SPoT: το είδος κίνησης από το doc, όχι από τον κατάλογο.
+      final filtered = MovementSumPolicy.filter(
+        transactionsP.getTransactionsForPeriod(_periodKey),
+        MovementSumPolicy.optionsFor(
+          MovementSurface.statsReport,
+          now: DateTime.now(),
+          from: from,
+          to: to,
+          accountIds: selectedAccountIds,
+          categoryIds: selectedCategoryIds,
+          subcategoryIds: selectedSubIds,
+          withoutSubcategoryCategoryIds:
+              selectedWithoutSubcategoryCategoryIds,
+          orphanSubcategoryCategoryIds:
+              selectedOrphanSubcategoryCategoryIds,
+          kind: _movementType == 'income'
+              ? MovementKind.income
+              : _movementType == 'expense'
+                  ? MovementKind.expense
+                  : null,
+        ),
       );
 
       if (filtered.isEmpty) {

@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.4.12+52`** (`pubspec.yaml`) |
+| App version | **`2.4.13+53`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,17 +131,17 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.4.12+52)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.4.13+53)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
    ├── Windows   Runner.rc         FLUTTER_VERSION* (flutter_tools/cmake)   (auto)
    ├── Web       build/web/version.json                                     (auto)
    │
-   └── build_and_setup_final.bat  APP_VER=2.4.12 · BUILD_NO=52   (από pubspec, STEP 0)
-         ├── APK      FamilyBudget_v2.4.12.apk
+   └── build_and_setup_final.bat  APP_VER=2.4.13 · BUILD_NO=53   (από pubspec, STEP 0)
+         ├── APK      FamilyBudget_v2.4.13.apk
          └── ISCC /DMyAppVersion /DMyBuildNo /DMyOutputBase
-               └── FamilyBudgetSetup_v2.4.12.exe   (FileVersion 2.4.12.52)
+               └── FamilyBudgetSetup_v2.4.13.exe   (FileVersion 2.4.13.53)
 ```
 
 **Κανόνες παραγωγής (R1–R5):**
@@ -154,7 +154,7 @@ pubspec.yaml  (version: 2.4.12+52)       ← ΜΟΝΟ εδώ αλλάζει η �
 | **R4** | Κάθε παραδοτέο φέρει την έκδοση **στο όνομα** | `FamilyBudget_v2.1.2.apk`, `FamilyBudgetSetup_v2.1.2.exe` |
 | **R5** | Κάθε release = **tag** | `v2.1.0` στο commit του release |
 
-Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.12 (build 52)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
+Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.13 (build 53)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
 
 #### 1.5.3 Πίνακας απόφασης
 
@@ -325,7 +325,8 @@ lib/
       icon_mapper.dart
       message_policy.dart                      # L11: χρόνοι/χρώματα/contrast/πλάτος + fromError/fromProvider (καθαρό Dart)
       password_change_policy.dart              # E93: κανόνες κωδικού χωρίς trim (login/εγγραφή/αλλαγή, καθαρό Dart)
-      monthly_trend.dart                       # MonthlyPoint + computeMonthlyTrend
+      monthly_trend.dart                       # MonthlyPoint + computeMonthlyTrend (SPoT: MovementSumPolicy.byMonthOfYear)
+      movement_sum_policy.dart                 # E127: ΕΝΑ σημείο αλήθειας για κάθε άθροισμα κίνησης — kindOf/counts/filter/sum/byCategory/bySubcategory/byMonthOfYear/byDay + μητρώο MovementSurface (καθαρό Dart)
       number_display.dart                      # AUD-037: ελληνική εμφάνιση αριθμών (καθαρό Dart)
       offline_transaction_journal.dart         # E120: μοντέλο/κωδικοποίηση journal (IDs/kind/status, καθαρό Dart)
       period_lease_policy.dart                 # E118: lease ανά period key (retain/release, καθαρό Dart)
@@ -565,7 +566,7 @@ lib/
 | `core/utils/budget_spent_sync_policy.dart` | Καθαρό Dart (0 Firebase): `buildSpentFingerprint(...)` — ταξινομημένο αποτύπωμα `id/ποσό/account/category/subcategory/transferGroup/date/type` + `is_scheduled`/`is_executed` (E110) για κινήσεις + πεδία budgets + `rangeKey`· `shouldSyncSpent(...)` → `false` όταν `datasetReady == false` |
 | `BudgetsProvider.syncSpentFromCache(...)` (`budgets_provider.dart:210`) | Ο **μόνος** δρόμος: αν το fingerprint/range άλλαξε, καλεί `calculateSpentAmountsFromCache` + `notifyListeners()`· αλλιώς δεν κάνει τίποτα. Καλείται από `budget_page.dart` |
 | `BudgetsProvider.invalidateSpentFingerprint()` (`:245`) | Μηδενίζει το αποτύπωμα (app resume) **χωρίς** να αγγίξει το cache |
-| `calculateSpentAmountsFromCache(...)` (`:253`) | In-memory, 0 queries· skip transfer (`isTransfer` ή `transaction_type == 'transfer'`) και income· `CurrencyFormatter.round` |
+| `calculateSpentAmountsFromCache(...)` (`:253`) | In-memory, 0 queries· `MovementSumPolicy.sum(... MovementSurface.budgets)` = μόνο έξοδα (doc kind), εκκρεμείς προγραμματισμένες έξω, άθροισμα σε cents· το matching προϋπολογισμού μένει στο `BudgetModel.matchesTransaction` |
 | `TransactionsProvider.isPeriodReady(period, start, end)` (`transactions_provider.dart:214`) | «Είναι έτοιμο το dataset;» = ενεργός listener **και** cache **και** ακριβές εύρος. Αποφασίζει **μόνο** τον υπολογισμό, ποτέ τη φόρτωση (δεν δημιουργεί βρόχο σε permission-denied) |
 
 **Αφαιρέθηκαν (E101):** `calculateSpentAmount`, `recalculateAllSpentAmounts`, `_calculateSpentAmountsAsync`, `saveBudget` (0 call sites), `isSpentCachePopulated`, ο μηδενισμός του cache στο `saveBudgetBatch` και ο επανυπολογισμός στο `updateBudgetDates`.
@@ -745,6 +746,24 @@ machine-first, ώστε το `1.500` σε String του Firestore να σημα�
 | AUD-060 | Οι αναφορές σε διαγραμμένη/κρυφή κατηγορία ή υποκατηγορία εμφανίζονται με ετικέτα και **δεν** χάνονται από σύνολα/γραφικά· καμία εγγραφή ή διόρθωση δεδομένων· το φίλτρο τύπου για ορφανή κατηγορία χρησιμοποιεί το πρόσημο του ποσού |
 
 > Το journal δεν περιέχει ποσά/σημειώσεις και δεν αντικαθιστά την εσωτερική ουρά του Firestore· ο έλεγχος γίνεται με rules + reconciliation. Για `edit`, η επιβεβαίωση βασίζεται στις αναφορές του server doc (ίδιες/άλλες)· αλλαγή μόνο ποσού χωρίς αλλαγή αναφοράς δεν διακρίνεται από επιτυχημένη εγγραφή (L43).
+
+### 5.18 Ενιαίο άθροισμα κινήσεων — SPoT (E127)
+
+**Αρχή:** κανένα UI αρχείο δεν αποφασίζει μόνο του τι είναι έξοδο ή πώς αθροίζεται. Όλα τα σημεία καλούν το `core/utils/movement_sum_policy.dart` (καθαρό Dart, 0 Firebase/I-O).
+
+| Στοιχείο | Ρόλος |
+|---|---|
+| `Movement` | Ελάχιστο συμβόλαιο (`id`, `amount`, `date`, `accountId`, `categoryId`, `subcategoryId`, `transferGroupId`, `rawType`, `isScheduled`, `isExecuted`) — το `TransactionModel` το υλοποιεί (`rawType` = ακατέργαστο `transaction_type`, nullable) |
+| `MovementSumPolicy.kindOf` | Είδος **ανά κίνηση**: `transfer_group_id` → doc `transaction_type` → πρόσημο ποσού. Καμία εξάρτηση από κατηγορία/κατάλογο |
+| `MovementSumPolicy.counts` | Ένας κανόνας ένταξης: εκκρεμείς προγραμματισμένες έξω (E110, μέσω `AccountBalanceRules.isPending`), μεταφορές/μέλλον/from–to/λογαριασμός/κατηγορία/υποκατηγορία/κατάλογος ανά επιφάνεια |
+| `MovementSurface` + `surfaces` | Μητρώο 16 επιφανειών (`graf1Income/Expense`, `statsReport`, `tagStats`, `stats2/3/4`, `budgets`, `monthlyTrend`, `graf2/3/5`, `graf6List`, `calendarMonth`, `inputBudgetOn/Off`) με σταθερές: `futureMode`, `kinds`, `mode` (net/gross), `catalogRestricted`, `positiveOnly` |
+| `sum` / `byCategory` / `bySubcategory` / `byMonthOfYear` / `byDay` | Αθροίσματα σε **cents** (`AccountBalanceRules.centsOf`) με **μία** στρογγυλοποίηση στο τέλος· `bySubcategory` κρατά buckets «χωρίς»/«ορφανή» (graf_5, stats2/4) |
+| `MovementTotal` | `net`, `gross`, `count`, `netOf/grossOf/countOf(kind)` — το mode της επιφάνειας κρίνει τι εμφανίζεται |
+| `catalogRestricted` | Οι κινήσεις με κατηγορία εκτός ορατού καταλόγου (deleted/hidden) δεν μετράνε σε γραφήματα/stats2/3/4/ημερολόγιο — εύρημα **E128** (ίδια συμπεριφορά με πριν) |
+
+**Καταργήθηκαν (E127):** `TransactionsProvider.getFilteredTransactionsForPeriod`, `getIncomeTransactions`, `getExpenseTransactions`, `groupByCategory`, `groupBySubcategory` (και τα `movementType`/`categoryTypeOf`) — η πηγή είναι μόνο το policy. Το `graf_6` δεν έχει δικό του Firestore query: διαβάζει την ίδια περίοδο του `TransactionsProvider`, φιλτράρει με `graf6List`, εμφανίζει **έως 100** γραμμές και την ένδειξη «Εμφανίζονται 100 από N» (τα φίλτρα εφαρμόζονται πριν το όριο).
+
+**Φρουροί:** `test/unit/core/utils/movement_sum_policy_test.dart` (κανόνας είδους/ένταξης/AUD-059), `movement_sum_parity_test.dart` (παλιά vs νέα συμπεριφορά με **δηλωμένες** διαφορές doc-type vs category), `movement_sum_guard_test.dart` (κάθε επιφάνεια έχει spec και χρήση· καμία τοπική άθροιση `+= x.amount`· ο provider δεν ξαναπέκτησε διπλά φίλτρα), `graf_6_page_test.dart` (όριο 100, είδος από το doc, empty state).
 
 ---
 
@@ -965,7 +984,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 | Κανόνας | Υλοποίηση |
 |---|---|
 | Ποσό | `amount` **με πρόσημο** (income θετικό, expense αρνητικό) |
-| Τύπος | `transaction_type`: `'income'` / `'expense'` (+ `isTransfer` από `transfer_group_id`) |
+| Τύπος | `transaction_type`: `'income'` / `'expense'` (+ `isTransfer` από `transfer_group_id`) — **πηγή αλήθειας** για κάθε άθροισμα (`MovementSumPolicy.kindOf`· §5.18)· αν το πεδίο λείπει, το είδος κρίνεται από το πρόσημο |
 | Μεταφορά | **2 docs** με κοινό `transfer_group_id` (πηγή αρνητική, προορισμός θετική) — δεκάδες αναφορές |
 | Peer δείκτες | `transfer_peer_uuid` + `transfer_peer_account_id` σε κάθε σκέλος (νέα ζεύγη) → 0 reads για το άλλο σκέλος |
 | Ακύρωση ζεύγους | Διαγραφή λογαριασμού → marker `annulled_by_account_deleted` + αντιστροφή και των 2 υπολοίπων (ολοκληρωμένο) ή 0 deltas (εκκρεμές) — §5.13 |

@@ -18,8 +18,8 @@ import 'package:family_economy/providers/transactions_provider.dart';
 import 'package:family_economy/core/data/user_doc_policy.dart';
 import 'package:family_economy/core/utils/budget_spent_sync_policy.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
-import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
+import 'package:family_economy/core/utils/movement_sum_policy.dart';
 
 class BudgetsProvider extends ChangeNotifier {
   final String userId;
@@ -256,20 +256,14 @@ class BudgetsProvider extends ChangeNotifier {
     int matchedCount = 0;
 
     for (final budget in _budgets.where((b) => !b.deleted && b.isActive)) {
-      double total = 0;
+      // SPoT: μόνο έξοδα (doc kind)· το matching προϋπολογισμού μένει εδώ.
+      final total = MovementSumPolicy.sum(
+        transactions.where(budget.matchesTransaction),
+        MovementSumPolicy.optionsFor(MovementSurface.budgets),
+      );
 
-      for (final tx in transactions) {
-        // ← μόνο έξοδα: skip μεταφορές (group id ή transaction_type) και έσοδα
-        if (!tx.isExpenseMovement) continue;
-
-        // ← budget matching (ημερομηνία, account, budgetType)
-        if (!budget.matchesTransaction(tx)) continue;
-
-        total += tx.amount.abs();
-        matchedCount++;
-      }
-
-      _spentAmountCache[budget.uuid] = CurrencyFormatter.round(total);
+      matchedCount += total.count;
+      _spentAmountCache[budget.uuid] = total.amount;
     }
 
     DebugConfig.print('✅ BudgetsProvider: cache updated — $matchedCount transaction matches across ${_budgets.length} budgets');

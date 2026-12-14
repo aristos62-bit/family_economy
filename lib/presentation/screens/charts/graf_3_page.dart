@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:provider/provider.dart';
 import 'package:family_economy/core/utils/chart_helpers.dart';
+import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/period_lease_policy.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
@@ -181,47 +182,32 @@ class _Graf3PageState extends State<Graf3Page> {
       CategoriesProvider categoriesProvider,
       ) {
     try {
-      // Expense categories from provider
+      // SPoT: ποσά ανά κατηγορία εξόδων (doc kind + ορατός κατάλογος).
       final expenseCategories = categoriesProvider.getCategoriesByType('expense');
-      final Map<String, String> categoryNames = {
-        for (final c in expenseCategories) c.uuid: c.name,
-      };
+      final categoryIds = expenseCategories.map((c) => c.uuid).toSet();
 
-      // Map to store category totals (init 0)
-      final Map<String, double> categoryTotals = {
-        for (final c in expenseCategories) c.uuid: 0.0,
-      };
-
-      // Sum amounts by category from provider transactions
-      final transactions =
-      transactionsProvider.getTransactionsForPeriod(widget.selectedPeriod);
-
-      for (final t in transactions) {
-        // Skip transfers
-        if (t.isTransfer) continue;
-
-        final categoryId = t.categoryId;
-        if (categoryId == null || !categoryTotals.containsKey(categoryId)) {
-          continue;
-        }
-
-        categoryTotals[categoryId] =
-            (categoryTotals[categoryId] ?? 0.0) + t.amount.abs();
-      }
+      final categoryTotals = MovementSumPolicy.byCategory(
+        transactionsProvider.getTransactionsForPeriod(widget.selectedPeriod),
+        MovementSumPolicy.optionsFor(
+          MovementSurface.graf3Categories,
+          catalog: categoryIds,
+        ),
+      );
 
       // Build result list (only categories with totals > 0)
       final List<Map<String, dynamic>> result = [];
       double totalExpense = 0.0;
 
-      categoryTotals.forEach((categoryId, total) {
+      for (final c in expenseCategories) {
+        final total = categoryTotals[c.uuid]?.gross ?? 0.0;
         if (total > 0) {
           result.add({
-            'category': categoryNames[categoryId] ?? 'Unknown',
+            'category': c.name,
             'total': total,
           });
           totalExpense += total;
         }
-      });
+      }
 
       // Sort by total descending
       result.sort(

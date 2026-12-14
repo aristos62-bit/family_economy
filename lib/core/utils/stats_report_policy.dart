@@ -9,6 +9,7 @@
 // - Χωρίς Flutter/Firebase/intl: μόνο καθαρές συναρτήσεις.
 // ============================================================
 
+import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/subcategory_policy.dart';
 
 /// Γραμμή αναφοράς.
@@ -62,9 +63,9 @@ class StatsReportPolicy {
   /// Κλειδί ομάδας όταν δεν υπάρχει ομαδοποίηση.
   static const String allMovementsGroupLabel = 'Όλες οι Κινήσεις';
 
-  /// Άθροισμα ποσών (με πρόσημο, όπως πριν).
+  /// Άθροισμα ποσών (με πρόσημο) — μέσω του SPoT.
   static double total(Iterable<StatsReportRow> rows) =>
-      rows.fold(0.0, (sum, row) => sum + row.amount);
+      MovementSumPolicy.sumAmounts(rows.map((row) => row.amount));
 
   /// Ταξινόμηση in-place.
   static void sortRows(List<StatsReportRow> rows, StatsSortOption sortBy) {

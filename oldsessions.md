@@ -24,10 +24,10 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.4.12+52** |
-| Τελευταίο κεφάλαιο | **108** — AUD-026: R8, obfuscation & Gson TypeToken |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **882/882** · rules emulator ✅ **141/141** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.11+51) · apk release ✅ (2.4.12+52) · apk debug ✅ (2.4.11+51) · Windows installer ✅ (2.4.12.52) · device test ✅ (POCO X3, 2.4.12+52) |
-| Επόμενη εκκρεμότητα | **AUD-045…AUD-048** (P3/P4) · σύνολο **17 ανοιχτά** (8 από τα 33 του audit + **AUD-006-R4** + **AUD-045…AUD-048** + **E111** + **E125–E127**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Έκδοση | **2.4.13+53** |
+| Τελευταίο κεφάλαιο | **109** — E127: SPoT αθροισμάτων κινήσεων |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **929/929** · rules emulator ✅ **141/141** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.11+51) · apk release ✅ (2.4.13+53) · apk debug ✅ (2.4.13+53) · Windows installer ✅ (2.4.12.52) · device test ✅ (POCO X3, 2.4.13+53) |
+| Επόμενη εκκρεμότητα | **AUD-045…AUD-048** (P3/P4) · σύνολο **17 ανοιχτά** (8 από τα 33 του audit + **AUD-006-R4** + **AUD-045…AUD-048** + **E111** + **E125/E126** + **E128**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
@@ -141,14 +141,15 @@
 | 106 | 2026-12-09 | 95 | [E120: offline journal, έλεγχος αναφορών & AUD-060](oldsessions/106-e120-offline-reference-journal.md) | Νέο `TransactionReferencePolicy` + `checkReferences`· persistent journal (`create`/`edit`/`scheduledCreate`, IDs only)· `OfflineTransactionReconciler` (queue 10s → server read → rejected ειδοποίηση)· rules `categoryRefOk`/`categoryReferenceChanged`· scheduled `referenceMissing` + reason-aware διάλογος· AUD-060 orphan ετικέτες/buckets· **2.4.11+51**· analyze 0/0/0, **837/837**, rules **141/141** |
 | 107 | 2026-12-10 | — | [Stats: πύλη περιόδου, live επιλογές & StatsReportPolicy](oldsessions/107-stats-report-policy.md) | Νέο `StatsReportPolicy` (γραμμές/sort/group/σύνολα/without/ορφανά) + 22 tests· πύλη `isPeriodReady`/`getErrorForPeriod` πριν την αναφορά· live cleanup επιλογών + auto-select νέων subs (E123/E124 ✅)· `periodStillLoading`· **2.4.11+51** (χωρίς bump)· analyze 0/0/0, **859/859**· device test POCO X3 ✅ |
 | 108 | 2026-12-10 | — | [AUD-026: R8, obfuscation & Gson TypeToken](oldsessions/108-aud026-release-obfuscation.md) | R8 minify/shrink + Dart obfuscation + symbols/mapping ανά έκδοση· wire-format literals (journal/tank/theme/session)· **Gson TypeToken keep** (R8 9.3.16 έχανε το generic signature → σπασμένες scheduled notifications)· **2.4.12+52**· analyze 0/0/0, **882/882**· device test POCO X3 ✅ |
+| 109 | 2026-12-14 | — | [E127: SPoT αθροισμάτων κινήσεων](oldsessions/109-e127-movement-sum-spot.md) | Νέο `MovementSumPolicy` + 16 επιφάνειες· είδος από doc (`transaction_type`→πρόσημο), ένταξη/άθροισμα σε cents· 14 call sites (και `graf_6` χωρίς δικό του query, όριο 100 με «Εμφανίζονται 100 από N»)· αφαίρεση παλιών provider helpers· parity/guard/widget tests· **2.4.13+53**· analyze 0/0/0, **929/929**· E127 ✅ FIXED, νέο E128 (P3) |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **107** (01–107) |
+| Κεφάλαια στον φάκελο | **108** (01–108) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **6604** |
+| Σύνολο γραμμών κεφαλαίων | **6672** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

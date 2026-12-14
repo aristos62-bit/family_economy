@@ -24,6 +24,7 @@ import 'package:provider/provider.dart';
 import 'package:family_economy/core/session/session_scope.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/subcategory_policy.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
@@ -309,19 +310,19 @@ class _TagStatsPageState extends State<TagStatsPage> {
           .map((e) => e.key)
           .toSet();
 
-      // ── Φέρε όλες τις transactions της περιόδου ────────────
-      final allTxs = transactionsP.getFilteredTransactionsForPeriod(
-        _periodKey,
-        includeTransfers: false,
-        includeFuture: false,
-        from: from,
-        to: to,
-        movementType: _movementType,
-        categoryTypeOf: (categoryId) {
-          return categoriesP.getCategoryByUuid(categoryId)?.type;
-        },
-        // ✅ ΝΕΟ: φιλτράρισμα λογαριασμών
-        accountIds: selectedAccountIds,
+      // ── Φέρε όλες τις transactions της περιόδου (SPoT) ─────
+      final allTxs = MovementSumPolicy.filter(
+        transactionsP.getTransactionsForPeriod(_periodKey),
+        MovementSumPolicy.optionsFor(
+          MovementSurface.tagStats,
+          now: DateTime.now(),
+          from: from,
+          to: to,
+          accountIds: selectedAccountIds,
+          kind: _movementType == 'income'
+              ? MovementKind.income
+              : MovementKind.expense,
+        ),
       );
 
       // ── Φίλτρο Tags: η transaction πρέπει να έχει
@@ -486,7 +487,7 @@ class _TagStatsPageState extends State<TagStatsPage> {
   }
 
   double _calculateTotal(List<_TagReportRow> rows) =>
-      rows.fold(0.0, (sum, r) => sum + r.amount);
+      MovementSumPolicy.sumAmounts(rows.map((r) => r.amount));
 
   Map<String, double> _calculateSubtotals(
     Map<String, List<_TagReportRow>> grouped,

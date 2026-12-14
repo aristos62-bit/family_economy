@@ -12,6 +12,7 @@ import 'package:provider/provider.dart';
 import 'package:family_economy/providers/categories_provider.dart';
 import 'package:family_economy/providers/transactions_provider.dart';
 import 'package:family_economy/core/utils/chart_helpers.dart';
+import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/period_lease_policy.dart';
 import 'package:family_economy/core/utils/subcategory_policy.dart';
 import 'package:family_economy/core/utils/transaction_reference_policy.dart';
@@ -33,8 +34,9 @@ class Graf5Page extends StatefulWidget {
 class _Graf5PageState extends State<Graf5Page> {
   Timer? _debounceTimer;
 
-  /// AUD-060: εσωτερικό bucket για ορφανές υποκατηγορίες.
-  static const String _orphanSubcategoryBucketId = '__orphan__';
+  /// AUD-060: εσωτερικό bucket για ορφανές υποκατηγορίες (SPoT).
+  static const String _orphanSubcategoryBucketId =
+      MovementSumPolicy.orphanSubcategoryBucketId;
 
   // ✅ ΔΙΟΡΘΩΣΗ 1: Track last announcement
   String? _lastAnnouncement;
@@ -224,61 +226,42 @@ class _Graf5PageState extends State<Graf5Page> {
         _selectedCategoryUuid!,
       );
 
-      final Map<String, double> subcategoryTotals = {
-        SubcategoryPolicy.withoutSubcategoryKey: 0.0,
-      };
       final Map<String, String> subcategoryNames = {
         SubcategoryPolicy.withoutSubcategoryKey:
             SubcategoryPolicy.withoutSubcategoryLabel,
+        for (final subcat in subcategories) subcat.uuid: subcat.name,
+        _orphanSubcategoryBucketId:
+            TransactionReferencePolicy.orphanSubcategoryLabel,
       };
 
-      for (final subcat in subcategories) {
-        subcategoryTotals[subcat.uuid] = 0.0;
-        subcategoryNames[subcat.uuid] = subcat.name;
-      }
-
-      // Sum amounts από provider transactions
-      final transactions =
-      transactionsProvider.getTransactionsForPeriod(widget.selectedPeriod);
-
-      for (final t in transactions) {
-        if (t.isTransfer) continue;
-
-        // Μόνο για την επιλεγμένη κατηγορία
-        if (t.categoryId != _selectedCategoryUuid) continue;
-
-        final subcategoryId = t.subcategoryId;
-        var bucketId =
-            SubcategoryPolicy.isWithoutSubcategory(subcategoryId)
-                ? SubcategoryPolicy.withoutSubcategoryKey
-                : subcategoryId!;
-        // AUD-060: υποκατηγορία που δεν υπάρχει πλέον στον κατάλογο —
-        // το ποσό μένει στα σύνολα με ετικέτα αντί να χαθεί σιωπηλά.
-        if (!subcategoryTotals.containsKey(bucketId)) {
-          bucketId = _orphanSubcategoryBucketId;
-          subcategoryTotals.putIfAbsent(bucketId, () => 0.0);
-          subcategoryNames[bucketId] =
-              TransactionReferencePolicy.orphanSubcategoryLabel;
-        }
-
-        subcategoryTotals[bucketId] =
-            (subcategoryTotals[bucketId] ?? 0.0) + t.amount.abs();
-      }
+      // SPoT: άθροισμα ανά υποκατηγορία με buckets «χωρίς»/«ορφανή».
+      final subcategoryTotals = MovementSumPolicy.bySubcategory(
+        transactionsProvider.getTransactionsForPeriod(widget.selectedPeriod),
+        MovementSumPolicy.optionsFor(
+          MovementSurface.graf5Subcategories,
+          catalog: categoriesProvider.allCategories
+              .map((c) => c.uuid)
+              .toSet(),
+        ),
+        categoryId: _selectedCategoryUuid,
+        knownSubcategoryIds: subcategories.map((s) => s.uuid).toSet(),
+      );
 
       // Build result list
       final List<Map<String, dynamic>> result = [];
       double totalExpense = 0.0;
 
-      subcategoryTotals.forEach((subcategoryId, total) {
+      for (final entry in subcategoryTotals.entries) {
+        final total = entry.value.gross;
         if (total > 0) {
           result.add({
-            'subcategory_id': subcategoryId,
-            'subcategory': subcategoryNames[subcategoryId] ?? 'Unknown',
+            'subcategory_id': entry.key,
+            'subcategory': subcategoryNames[entry.key] ?? 'Unknown',
             'total': total,
           });
           totalExpense += total;
         }
-      });
+      }
 
       // Sort by total descending
       result.sort((a, b) => (b['total'] as double).compareTo(a['total'] as double));

@@ -27,6 +27,8 @@ import 'package:family_economy/core/utils/number_display.dart';
 
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/movement_sum_policy.dart';
+import 'package:family_economy/core/utils/subcategory_policy.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
@@ -683,14 +685,14 @@ class _Stats2AveragesPageState extends State<Stats2AveragesPage> {
         final expenseCategories = categoriesP.getCategoriesByType('expense');
         final expenseCatIds = expenseCategories.map((c) => c.uuid).toSet();
 
-        // Filter: expense only, no transfers, no deleted
-        final expenseTxs = allTxs.where((t) {
-          if (t.isTransfer) return false;
-          if (t.categoryId == null) return false;
-          if (!expenseCatIds.contains(t.categoryId)) return false;
-          // expense amounts are negative
-          return t.amount < 0;
-        }).toList();
+        // SPoT: μόνο έξοδα (doc type), μεταφορές/εκκρεμείς έξω.
+        final expenseTxs = MovementSumPolicy.filter(
+          allTxs,
+          MovementSumPolicy.optionsFor(
+            MovementSurface.stats2,
+            catalog: expenseCatIds,
+          ),
+        );
 
         final isLoading = transactionsP.isLoadingPeriod(_periodKey);
         final hasError = transactionsP.getErrorForPeriod(_periodKey) != null;
@@ -757,36 +759,59 @@ class _Stats2AveragesPageState extends State<Stats2AveragesPage> {
           );
         }
 
-        // Aggregate by category/subcategory
+        // Aggregate by category/subcategory (SPoT: αθροίσματα από τον κανόνα)
         final Map<String, _CategoryAvg> categories = {};
+        final stats2Options = MovementSumPolicy.optionsFor(
+          MovementSurface.stats2,
+          catalog: expenseCatIds,
+        );
+        final categoryTotals = MovementSumPolicy.byCategory(
+          expenseTxs,
+          stats2Options,
+        );
 
-        for (final t in expenseTxs) {
-          final catId = t.categoryId!;
-          final cat = categoriesP.getCategoryByUuid(catId);
-          final catName = cat?.name ?? 'Άγνωστη Κατηγορία';
+        for (final category in categoryTotals.entries) {
+          final catId = category.key;
+          final catEntry = _CategoryAvg(
+            id: catId,
+            name: categoriesP.getCategoryByUuid(catId)?.name ??
+                'Άγνωστη Κατηγορία',
+          )..totalAmountAbs = category.value.gross;
 
-          final subId = t.subcategoryId;
-          String subName = 'Χωρίς υποκατηγορία';
-          if (subId != null) {
-            final sub = categoriesP.getSubcategoryByUuid(catId, subId);
-            subName = sub?.name ?? 'Άγνωστη Υποκατηγορία';
+          final knownSubIds = categoriesP
+              .getSubcategoriesForCategory(catId)
+              .map((s) => s.uuid)
+              .toSet();
+          final subTotals = MovementSumPolicy.bySubcategory(
+            expenseTxs,
+            stats2Options,
+            categoryId: catId,
+            knownSubcategoryIds: knownSubIds,
+          );
+
+          for (final sub in subTotals.entries) {
+            final bucket = sub.key;
+            final isWithout =
+                bucket == SubcategoryPolicy.withoutSubcategoryKey;
+            final subKey = isWithout ? '_none' : bucket;
+            final String subName;
+            if (isWithout) {
+              subName = 'Χωρίς υποκατηγορία';
+            } else if (bucket ==
+                MovementSumPolicy.orphanSubcategoryBucketId) {
+              subName = 'Άγνωστη Υποκατηγορία';
+            } else {
+              subName =
+                  categoriesP.getSubcategoryByUuid(catId, bucket)?.name ??
+                      'Άγνωστη Υποκατηγορία';
+            }
+
+            catEntry.subs[subKey] = _SubAvg(id: subKey, name: subName)
+              ..totalAmountAbs = sub.value.gross
+              ..count = sub.value.count;
           }
 
-          final catEntry = categories.putIfAbsent(
-            catId,
-                () => _CategoryAvg(id: catId, name: catName),
-          );
-
-          catEntry.totalAmountAbs += t.amount.abs();
-
-          final subKey = subId ?? '_none';
-          final subEntry = catEntry.subs.putIfAbsent(
-            subKey,
-                () => _SubAvg(id: subKey, name: subName),
-          );
-
-          subEntry.totalAmountAbs += t.amount.abs();
-          subEntry.count += 1;
+          categories[catId] = catEntry;
         }
 
         // Ταξινόμηση κατηγοριών κατά Μ.Ο. φθίνουσα

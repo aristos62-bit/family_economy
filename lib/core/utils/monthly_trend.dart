@@ -5,6 +5,7 @@
 // ============================================================
 
 import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/providers/transactions_provider.dart';
 
 class MonthlyPoint {
@@ -23,23 +24,27 @@ List<MonthlyPoint> computeMonthlyTrend({
   required String? categoryId,
   required String? subcategoryId,
 }) {
-  final monthly = List<double>.filled(12, 0.0);
-  if (categoryId != null) {
-    for (final t in transactions) {
-      if (t.isTransfer) continue;
-      if (t.isPendingScheduled) continue; // E110: δεν έχει εκτελεστεί
-      if (t.date.year != year) continue;
-      if (t.categoryId != categoryId) continue;
-      if (subcategoryId != null && t.subcategoryId != subcategoryId) continue;
-      monthly[t.date.month - 1] = monthly[t.date.month - 1] + t.amount.abs();
-    }
-  }
+  // SPoT: ένα άθροισμα ανά μήνα για τη ζητούμενη κατηγορία/υποκατηγορία.
+  final months = categoryId == null
+      ? null
+      : MovementSumPolicy.byMonthOfYear(
+          transactions,
+          MovementSumPolicy.optionsFor(
+            MovementSurface.monthlyTrend,
+            from: DateTime(year, 1, 1),
+            to: DateTime(year, 12, 31, 23, 59, 59, 999),
+            categoryIds: <String>{categoryId},
+            subcategoryIds:
+                subcategoryId == null ? const <String>{} : {subcategoryId},
+          ),
+        );
+
   final out = <MonthlyPoint>[];
   for (var i = 0; i < 12; i++) {
-    final cur = CurrencyFormatter.round(monthly[i]);
+    final cur = months?[i + 1]?.amount ?? 0.0;
     double? pct;
     if (i > 0) {
-      final prev = CurrencyFormatter.round(monthly[i - 1]);
+      final prev = months?[i]?.amount ?? 0.0;
       if (prev == 0 && cur > 0) {
         pct = 100.0;
       } else if (prev != 0) {

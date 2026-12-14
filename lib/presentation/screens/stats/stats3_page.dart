@@ -20,6 +20,7 @@ import 'package:provider/provider.dart';
 import 'package:family_economy/core/session/session_scope.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/number_display.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
@@ -172,40 +173,27 @@ class _Stats3PageState extends State<Stats3Page> {
       CategoriesProvider catP,
       ) {
     final allTxs = transP.getTransactionsForPeriod(_periodKey);
-    final now = DateTime.now();
 
-    final rows = <_MonthRow>[];
-    for (int m = 1; m <= 12; m++) {
-      double totalExpenses = 0;
-      double totalIncome = 0;
+    // SPoT: ένα άθροισμα ανά μήνα (doc kind, ορατός κατάλογος, έως σήμερα).
+    final months = MovementSumPolicy.byMonthOfYear(
+      allTxs,
+      MovementSumPolicy.optionsFor(
+        MovementSurface.stats3,
+        now: DateTime.now(),
+        from: DateTime(_selectedYear, 1, 1),
+        to: DateTime(_selectedYear, 12, 31, 23, 59, 59, 999),
+        catalog: catP.allCategories.map((c) => c.uuid).toSet(),
+      ),
+    );
 
-      for (final t in allTxs) {
-        if (t.date.year != _selectedYear || t.date.month != m) continue;
-
-        // Εξαίρεση μελλοντικών ημερομηνιών — η σύγκριση γίνεται
-        // ημερολογιακά, ώστε οι σημερινές κινήσεις με ώρα να μη χάνονται.
-        if (!Stats3Policy.isOnOrBeforeToday(t.date, now)) continue;
-
-        if (t.isTransfer) continue;
-
-        final catId = t.categoryId;
-        if (catId == null) continue;
-
-        final cat = catP.getCategoryByUuid(catId);
-        if (cat == null) continue;
-
-        if (cat.type == 'income') {
-          totalIncome += t.amount.abs();
-        } else if (cat.type == 'expense') {
-          totalExpenses += t.amount.abs();
-        }
-      }
-
-      rows.add(
-        _MonthRow(month: m, expenses: totalExpenses, income: totalIncome),
-      );
-    }
-    return rows;
+    return <_MonthRow>[
+      for (var m = 1; m <= 12; m++)
+        _MonthRow(
+          month: m,
+          expenses: months[m]!.grossOf(MovementKind.expense),
+          income: months[m]!.grossOf(MovementKind.income),
+        ),
+    ];
   }
 
   // ── Σύνολα μόνο για κλεισμένους μήνες ──────

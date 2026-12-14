@@ -12,22 +12,38 @@ import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:family_economy/core/utils/account_balance.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
-import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/period_lease_policy.dart';
-import 'package:family_economy/core/utils/subcategory_policy.dart';
 
 /// Transaction model για charts (lightweight)
-class TransactionModel {
+class TransactionModel implements Movement {
+  @override
   final String id;
   final String userId;
+  @override
   final String accountId;
+  @override
   final String? categoryId;
+  @override
   final String? subcategoryId;
+  @override
   final String? transferGroupId;
+  @override
   final double amount;
+  @override
   final DateTime date;
+
+  /// Ακατέργαστο `transaction_type` του doc — `null` όταν λείπει.
+  ///
+  /// Ο κανόνας είδους (`MovementSumPolicy.kindOf`) διαβάζει αυτό, ώστε doc
+  /// χωρίς πεδίο να κρίνεται από το πρόσημο και όχι από σιωπηλό default.
+  @override
+  final String? rawType;
+
   final String transactionType; // 'expense' | 'income' | 'transfer'
+  @override
   final bool isScheduled; // E110: προγραμματισμένη κίνηση
+  @override
   final bool isExecuted; // E110: έχει εφαρμοστεί στο υπόλοιπο
   final String? notes;
   final List<String> tagIds; // ✅ ΝΕΟΝ: tag UUIDs
@@ -41,6 +57,7 @@ class TransactionModel {
     this.transferGroupId,
     required this.amount,
     required this.date,
+    this.rawType,
     this.transactionType = 'expense',
     this.isScheduled = false,
     this.isExecuted = false,
@@ -50,6 +67,7 @@ class TransactionModel {
 
   factory TransactionModel.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>;
+    final rawType = data['transaction_type'] as String?;
 
     return TransactionModel(
       id: doc.id,
@@ -60,7 +78,8 @@ class TransactionModel {
       transferGroupId: data['transfer_group_id'] as String?,
       amount: (data['amount'] as num).toDouble(),
       date: (data['date'] as Timestamp).toDate(),
-      transactionType: (data['transaction_type'] as String?) ?? 'expense',
+      rawType: rawType,
+      transactionType: rawType ?? 'expense',
       isScheduled: data['is_scheduled'] as bool? ?? false,
       isExecuted: data['is_executed'] as bool? ?? false,
       notes: data['notes'] as String?,
@@ -491,206 +510,37 @@ class TransactionsProvider extends ChangeNotifier {
   }
 
   // ============================================================
-  // FILTERING HELPERS (for charts)
-  // ============================================================
-
-  /// Common filter helper to avoid duplicated filters in pages
-  /// Notes:
-  /// - provider returns the period cache (already sorted by date desc)
-  /// - categories provider is NOT imported here, so we accept a callback to resolve category type.
-  List<TransactionModel> getFilteredTransactionsForPeriod(
-      String period, {
-        bool includeTransfers = false,
-        bool includeFuture = true,
-        bool includePendingScheduled = false,
-        DateTime? nowOverride,
-        DateTime? from,
-        DateTime? to,
-        Set<String>? accountIds,
-        Set<String>? categoryIds,
-        Set<String>? subcategoryIds,
-        Set<String> withoutSubcategoryCategoryIds = const <String>{},
-        Set<String> orphanSubcategoryCategoryIds = const <String>{},
-        String? movementType, // 'income' | 'expense'
-        String? Function(String categoryId)? categoryTypeOf,
-      }) {
-    final txs = getTransactionsForPeriod(
-      period,
-      includePendingScheduled: includePendingScheduled,
-    );
-    final now = nowOverride ?? DateTime.now();
-
-    return txs.where((t) {
-      // transfers
-      if (!includeTransfers && t.isTransfer) return false;
-
-      // future
-      if (!includeFuture && t.date.isAfter(now)) return false;
-
-      // optional from/to (inclusive)
-      if (from != null && t.date.isBefore(from)) return false;
-      if (to != null && t.date.isAfter(to)) return false;
-
-      // account filter
-      if (accountIds != null && accountIds.isNotEmpty) {
-        if (!accountIds.contains(t.accountId)) return false;
-      }
-
-      final catId = t.categoryId;
-
-      // movement type filter (needs categoryTypeOf)
-      if (movementType != null) {
-        if (catId == null) return false;
-        final ct = categoryTypeOf?.call(catId);
-        if (ct == null) return false;
-        if (ct != movementType) return false;
-      }
-
-      // selected categories
-      if (categoryIds != null && categoryIds.isNotEmpty) {
-        if (catId == null || !categoryIds.contains(catId)) return false;
-      }
-
-      // selected subcategories (and «χωρίς υποκατηγορία» per category)
-      final hasSubcategoryFilter =
-          (subcategoryIds?.isNotEmpty ?? false) ||
-          withoutSubcategoryCategoryIds.isNotEmpty ||
-          orphanSubcategoryCategoryIds.isNotEmpty;
-      if (hasSubcategoryFilter) {
-        final matches = SubcategoryPolicy.matchesSelection(
-          subcategoryId: t.subcategoryId,
-          categoryId: catId,
-          subcategoryIds: subcategoryIds ?? const <String>{},
-          withoutSubcategoryCategoryIds: withoutSubcategoryCategoryIds,
-          orphanSubcategoryCategoryIds: orphanSubcategoryCategoryIds,
-        );
-        if (!matches) return false;
-      }
-
-      return true;
-    }).toList();
-  }
-
-  /// Get income transactions for period
-  List<TransactionModel> getIncomeTransactions(
-      String period,
-      Map<String, String> categoryTypes, // categoryId → type
-      ) {
-    final transactions = getTransactionsForPeriod(period);
-    return transactions.where((t) {
-      if (t.isTransfer) return false;
-      final categoryType = t.categoryId != null ? categoryTypes[t.categoryId] : null;
-      return categoryType == 'income';
-    }).toList();
-  }
-
-  /// Get expense transactions for period
-  List<TransactionModel> getExpenseTransactions(
-      String period,
-      Map<String, String> categoryTypes, // categoryId → type
-      ) {
-    final transactions = getTransactionsForPeriod(period);
-    return transactions.where((t) {
-      if (t.isTransfer) return false;
-      final categoryType = t.categoryId != null ? categoryTypes[t.categoryId] : null;
-      return categoryType == 'expense';
-    }).toList();
-  }
-
-  /// Get transfer transactions for period
-  List<TransactionModel> getTransferTransactions(String period) {
-    final transactions = getTransactionsForPeriod(period);
-    return transactions.where((t) => t.isTransfer).toList();
-  }
-
-  /// Get transactions by category
-  List<TransactionModel> getTransactionsByCategory(
-      String period,
-      String categoryId,
-      ) {
-    final transactions = getTransactionsForPeriod(period);
-    return transactions.where((t) => t.categoryId == categoryId).toList();
-  }
-
-  /// Get transactions by subcategory
-  List<TransactionModel> getTransactionsBySubcategory(
-      String period,
-      String categoryId,
-      String subcategoryId,
-      ) {
-    final transactions = getTransactionsForPeriod(period);
-    return transactions.where((t) => t.categoryId == categoryId && t.subcategoryId == subcategoryId)
-        .toList();
-  }
-
-  /// Get transactions by account
-  List<TransactionModel> getTransactionsByAccount(
-      String period,
-      String accountId,
-      ) {
-    final transactions = getTransactionsForPeriod(period);
-    return transactions.where((t) => t.accountId == accountId).toList();
-  }
-
-  // ============================================================
   // AGGREGATION HELPERS (for charts)
   // ============================================================
 
-  /// Calculate total income for period
+  /// Calculate total income for period (SPoT: `MovementSurface.graf1Income`).
   double getTotalIncome(
       String period,
       Map<String, String> categoryTypes,
       ) {
-    final incomeTransactions = getIncomeTransactions(period, categoryTypes);
-    final total = incomeTransactions.fold(0.0, (total, t) => total + t.amount);
-    return CurrencyFormatter.round(total);
+    final total = MovementSumPolicy.sum(
+      getTransactionsForPeriod(period),
+      MovementSumPolicy.optionsFor(
+        MovementSurface.graf1Income,
+        catalog: categoryTypes.keys.toSet(),
+      ),
+    );
+    return total.amount;
   }
 
-  /// Calculate total expense for period
+  /// Calculate total expense for period (SPoT: `MovementSurface.graf1Expense`).
   double getTotalExpense(
       String period,
       Map<String, String> categoryTypes,
       ) {
-    final expenseTransactions = getExpenseTransactions(period, categoryTypes);
-    final total = expenseTransactions.fold(0.0, (total, t) => total + t.amount.abs());
-    return CurrencyFormatter.round(total);
-  }
-
-  /// Group transactions by category with totals
-  Map<String, double> groupByCategory(
-      String period,
-      String categoryType, // 'income' or 'expense'
-      Map<String, String> categoryTypes,
-      ) {
-    final transactions = categoryType == 'income'
-        ? getIncomeTransactions(period, categoryTypes)
-        : getExpenseTransactions(period, categoryTypes);
-
-    final Map<String, double> totals = {};
-
-    for (final t in transactions) {
-      if (t.categoryId == null) continue;
-      totals[t.categoryId!] = CurrencyFormatter.round((totals[t.categoryId!] ?? 0.0) + t.amount.abs());
-    }
-
-    return totals;
-  }
-
-  /// Group transactions by subcategory with totals
-  Map<String, double> groupBySubcategory(
-      String period,
-      String categoryId,
-      ) {
-    final transactions = getTransactionsByCategory(period, categoryId);
-
-    final Map<String, double> totals = {};
-
-    for (final t in transactions) {
-      if (t.subcategoryId == null) continue;
-      totals[t.subcategoryId!] = CurrencyFormatter.round((totals[t.subcategoryId!] ?? 0.0) + t.amount.abs());
-    }
-
-    return totals;
+    final total = MovementSumPolicy.sum(
+      getTransactionsForPeriod(period),
+      MovementSumPolicy.optionsFor(
+        MovementSurface.graf1Expense,
+        catalog: categoryTypes.keys.toSet(),
+      ),
+    );
+    return total.amount;
   }
 
   // ============================================================

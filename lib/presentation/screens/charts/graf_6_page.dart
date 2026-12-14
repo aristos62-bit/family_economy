@@ -5,16 +5,16 @@
 // ============================================================
 
 import 'package:material_ui/material_ui.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 
 import 'package:family_economy/providers/accounts_provider.dart';
 import 'package:family_economy/providers/categories_provider.dart';
-import 'package:family_economy/core/utils/account_balance.dart';
+import 'package:family_economy/providers/transactions_provider.dart';
 import 'package:family_economy/core/utils/chart_helpers.dart';
+import 'package:family_economy/core/utils/movement_sum_policy.dart';
+import 'package:family_economy/core/utils/period_lease_policy.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
-import 'package:family_economy/core/session/session_scope.dart';
 
 class Graf6Page extends StatefulWidget {
   final String selectedPeriod;
@@ -26,115 +26,137 @@ class Graf6Page extends StatefulWidget {
 }
 
 class _Graf6PageState extends State<Graf6Page> {
+  static const int _maxRows = 100;
+
   String _filterType = 'all'; // all, income, expense, transfer
 
-  // Για να μη “φωνάζει” ο screen reader σε κάθε rebuild/stream tick
+  /// E118: lease της περιόδου — ο listener κλείνει με το release.
+  PeriodLease? _periodLease;
+
+  // Για να μη “φωνάζει” ο screen reader σε κάθε rebuild
   int? _lastAnnouncedCount;
   bool _lastAnnouncedError = false;
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadPeriod();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant Graf6Page oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedPeriod != widget.selectedPeriod) {
+      _loadPeriod();
+    }
+  }
+
+  @override
+  void dispose() {
+    _periodLease?.release();
+    super.dispose();
+  }
+
+  String get _periodKey => widget.selectedPeriod;
+
   // ----------------------------
-  // QUERY (Realtime, Offline-safe)
+  // PERIOD (Realtime, Offline-safe — ίδιος provider με τα άλλα γραφήματα)
   // ----------------------------
-  Query<Map<String, dynamic>> _buildTransactionsQuery(String userId) {
+  Future<void> _loadPeriod() async {
+    if (!mounted) return;
+
+    final transactionsProvider = context.read<TransactionsProvider>();
     final dateRange = ChartHelpers.getDateRange(widget.selectedPeriod);
     final startDate = DateTime.parse(dateRange['start']!);
-    final endDate = DateTime.parse(
-      dateRange['end']!,
-    ).add(const Duration(days: 1));
+    final endDate = DateTime.parse(dateRange['end']!);
 
-    return FirebaseFirestore.instance
-        .collection('users')
-        .doc(userId)
-        .collection('transactions')
-        .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(startDate))
-        .where('date', isLessThan: Timestamp.fromDate(endDate))
-        .where('deleted', isEqualTo: false)
-        .orderBy('date', descending: true)
-        .limit(100);
+    if (_periodLease?.key == _periodKey) {
+      await transactionsProvider.loadPeriod(
+        _periodKey,
+        startDate,
+        endDate,
+      );
+    } else {
+      _periodLease?.release();
+      _periodLease = transactionsProvider.retainPeriod(
+        _periodKey,
+        startDate,
+        endDate,
+      );
+    }
   }
 
   // ----------------------------
-  // SNAPSHOT -> UI MODEL
+  // MOVEMENTS -> UI MODEL (SPoT)
   // ----------------------------
-  List<Map<String, dynamic>> _mapSnapshotToTransactions({
-    required QuerySnapshot<Map<String, dynamic>> snapshot,
+  MovementKind? get _kindFilter {
+    switch (_filterType) {
+      case 'income':
+        return MovementKind.income;
+      case 'expense':
+        return MovementKind.expense;
+      case 'transfer':
+        return MovementKind.transfer;
+      default:
+        return null;
+    }
+  }
+
+  List<TransactionModel> _filteredMovements(
+    List<TransactionModel> transactions,
+  ) {
+    return MovementSumPolicy.filter(
+      transactions,
+      MovementSumPolicy.optionsFor(
+        MovementSurface.graf6List,
+        now: DateTime.now(),
+        kind: _kindFilter,
+      ),
+    );
+  }
+
+  List<Map<String, dynamic>> _buildEntries({
+    required List<TransactionModel> shownMovements,
     required AccountsProvider accountsProvider,
     required CategoriesProvider categoriesProvider,
   }) {
-    final now = DateTime.now();
-    final List<Map<String, dynamic>> transactionsList = [];
+    return [
+      for (final t in shownMovements)
+        _mapTransaction(t, accountsProvider, categoriesProvider),
+    ];
+  }
 
-    for (final doc in snapshot.docs) {
-      final data = doc.data();
+  Map<String, dynamic> _mapTransaction(
+    TransactionModel t,
+    AccountsProvider accountsProvider,
+    CategoriesProvider categoriesProvider,
+  ) {
+    final kind = MovementSumPolicy.kindOf(t);
+    final type = kind.name;
 
-      // E110: οι εκκρεμείς προγραμματισμένες δεν έχουν εκτελεστεί —
-      // δεν εμφανίζονται ούτε στα σύνολα ούτε στη λίστα.
-      if (AccountBalanceRules.isPendingScheduled(data)) continue;
+    final account = accountsProvider.getAccountByUuid(t.accountId);
+    final categoryId = t.categoryId;
+    final category =
+        categoryId != null ? categoriesProvider.getCategoryByUuid(categoryId) : null;
+    final subcategory = (categoryId != null && t.subcategoryId != null)
+        ? categoriesProvider.getSubcategoryByUuid(categoryId, t.subcategoryId!)
+        : null;
 
-      // Skip future transactions
-      final dateValue = data['date'];
-      if (dateValue == null) continue;
-      final transDate = (dateValue as Timestamp).toDate();
-      if (transDate.isAfter(now)) continue;
-
-      // Determine transaction type
-      String type;
-      final transferGroupId = data['transfer_group_id'];
-      if (transferGroupId != null) {
-        type = 'transfer';
-      } else {
-        final categoryId = data['category_id'] as String?;
-        if (categoryId != null) {
-          final category = categoriesProvider.getCategoryByUuid(categoryId);
-          type = category?.type ?? 'unknown';
-        } else {
-          type = 'unknown';
-        }
-      }
-
-      // Apply filter
-      if (_filterType != 'all' && type != _filterType) continue;
-
-      // Account
-      final accountId = data['account_id'] as String?;
-      final account = accountId != null
-          ? accountsProvider.getAccountByUuid(accountId)
-          : null;
-
-      // Category
-      final categoryId = data['category_id'] as String?;
-      final category = categoryId != null
-          ? categoriesProvider.getCategoryByUuid(categoryId)
-          : null;
-
-      // Subcategory
-      final subcategoryId = data['subcategory_id'] as String?;
-      final subcategory = (categoryId != null && subcategoryId != null)
-          ? categoriesProvider.getSubcategoryByUuid(categoryId, subcategoryId)
-          : null;
-
-      // Amount
-      final amountValue = data['amount'];
-      if (amountValue == null) continue;
-      final amount = (amountValue as num).toDouble();
-
-      final notes = data['notes'] as String?;
-
-      transactionsList.add({
-        'id': doc.id,
-        'type': type,
-        'amount': amount,
-        'date': transDate,
-        'account_name': account?.name ?? 'Άγνωστος',
-        'category_name': type == 'transfer'
-            ? 'Μεταφορά'
-            : (category?.name ?? 'Χωρίς κατηγορία'),
-        'subcategory_name': type == 'transfer' ? null : subcategory?.name,
-        'notes': notes,
-      });
-    }
-
-    return transactionsList;
+    return {
+      'id': t.id,
+      'type': type,
+      'amount': t.amount,
+      'date': t.date,
+      'account_name': account?.name ?? 'Άγνωστος',
+      'category_name': kind == MovementKind.transfer
+          ? 'Μεταφορά'
+          : (category?.name ?? 'Χωρίς κατηγορία'),
+      'subcategory_name':
+          kind == MovementKind.transfer ? null : subcategory?.name,
+      'notes': t.notes,
+    };
   }
 
   // ----------------------------
@@ -201,39 +223,26 @@ class _Graf6PageState extends State<Graf6Page> {
   }
 
   // ----------------------------
-  // SEMANTIC SUMMARY
+  // SEMANTIC SUMMARY (SPoT)
   // ----------------------------
-  String _buildSemanticSummaryFrom(List<Map<String, dynamic>> transactions) {
-    if (transactions.isEmpty) {
+  String _buildSemanticSummaryFrom(List<TransactionModel> movements) {
+    if (movements.isEmpty) {
       return 'Δεν υπάρχουν κινήσεις για την περίοδο ${ChartHelpers.formatPeriodLabel(widget.selectedPeriod)}.';
     }
 
-    int incomeCount = 0;
-    int expenseCount = 0;
-    int transferCount = 0;
-    double totalIncome = 0.0;
-    double totalExpense = 0.0;
-
-    for (var t in transactions) {
-      final type = t['type'] as String;
-      final amount = (t['amount'] as num).toDouble();
-
-      if (type == 'income') {
-        incomeCount++;
-        totalIncome += amount;
-      } else if (type == 'expense') {
-        expenseCount++;
-        totalExpense += amount.abs();
-      } else if (type == 'transfer') {
-        transferCount++;
-      }
-    }
+    final total = MovementSumPolicy.sum(
+      movements,
+      MovementSumPolicy.optionsFor(
+        MovementSurface.graf6List,
+        now: DateTime.now(),
+      ),
+    );
 
     return 'Αναλυτική προβολή κινήσεων. '
-        'Σύνολο: ${transactions.length} κινήσεις. '
-        'Έσοδα: $incomeCount (${ChartHelpers.formatMoney(totalIncome)}). '
-        'Έξοδα: $expenseCount (${ChartHelpers.formatMoney(totalExpense)}). '
-        'Μεταφορές: $transferCount.';
+        'Σύνολο: ${total.count} κινήσεις. '
+        'Έσοδα: ${total.countOf(MovementKind.income)} (${ChartHelpers.formatMoney(total.netOf(MovementKind.income))}). '
+        'Έξοδα: ${total.countOf(MovementKind.expense)} (${ChartHelpers.formatMoney(total.grossOf(MovementKind.expense))}). '
+        'Μεταφορές: ${total.countOf(MovementKind.transfer)}.';
   }
 
   // ----------------------------
@@ -589,14 +598,29 @@ class _Graf6PageState extends State<Graf6Page> {
   Widget build(BuildContext context) {
     final brightness = Theme.of(context).brightness;
 
-    // ✅ Rebuild μόνο όταν αλλάζει το isLoading (όχι σε κάθε notifyListeners)
-    final accountsLoading = context.select<AccountsProvider, bool>(
-      (p) => p.isLoading,
+    final transactionsProvider = context.watch<TransactionsProvider>();
+    final accountsProvider = context.watch<AccountsProvider>();
+    final categoriesProvider = context.watch<CategoriesProvider>();
+
+    final transactions =
+        transactionsProvider.getTransactionsForPeriod(_periodKey);
+    final isLoading = transactionsProvider.isLoadingPeriod(_periodKey) &&
+        transactions.isEmpty;
+    // Το σφάλμα listener δεν κρύβει ό,τι υπάρχει ήδη στην cache.
+    final hasError = transactions.isEmpty &&
+        transactionsProvider.getErrorForPeriod(_periodKey) != null;
+
+    final filteredMovements = _filteredMovements(transactions);
+    final totalCount = filteredMovements.length;
+    final shownMovements = filteredMovements.take(_maxRows).toList();
+
+    final entries = _buildEntries(
+      shownMovements: shownMovements,
+      accountsProvider: accountsProvider,
+      categoriesProvider: categoriesProvider,
     );
-    final categoriesLoading = context.select<CategoriesProvider, bool>(
-      (p) => p.isLoading,
-    );
-    final providersReady = !accountsLoading && !categoriesLoading;
+
+    final shownCount = entries.length;
 
     return Semantics(
       container: true,
@@ -609,66 +633,45 @@ class _Graf6PageState extends State<Graf6Page> {
           _buildFilterChips(brightness),
           const SizedBox(height: 12),
 
-          if (!providersReady)
+          if (isLoading)
             Semantics(
               label: 'Φόρτωση κινήσεων',
               liveRegion: true,
               excludeSemantics: true,
               child: _buildSkeleton(brightness),
             )
-          else
+          else if (hasError) ...[
             Builder(
               builder: (context) {
-                final userId = context.session.userId;
-
-                // ⚠️ read (όχι watch) για να μην ξαναχτίζεται όλη η λίστα με κάθε provider update
-                final accountsProvider = context.read<AccountsProvider>();
-                final categoriesProvider = context.read<CategoriesProvider>();
-
-                final query = _buildTransactionsQuery(userId);
-
-                return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                  stream: query.snapshots(),
-                  builder: (context, snap) {
-                    if (snap.connectionState == ConnectionState.waiting &&
-                        !snap.hasData) {
-                      return Semantics(
-                        label: 'Φόρτωση κινήσεων',
-                        child: _buildSkeleton(brightness),
-                      );
-                    }
-
-                    if (snap.hasError) {
-                      _announceErrorOnce();
-                      return _buildEmptyState(brightness);
-                    }
-
-                    final data = snap.data;
-                    if (data == null) {
-                      _announceCountIfChanged(0);
-                      return _buildEmptyState(brightness);
-                    }
-
-                    final transactions = _mapSnapshotToTransactions(
-                      snapshot: data,
-                      accountsProvider: accountsProvider,
-                      categoriesProvider: categoriesProvider,
-                    );
-
-                    _announceCountIfChanged(transactions.length);
-
-                    // 🔎 Semantic summary βασισμένο στα realtime δεδομένα
-                    return Semantics(
-                      container: true,
-                      label: _buildSemanticSummaryFrom(transactions),
-                      child: transactions.isEmpty
-                          ? _buildEmptyState(brightness)
-                          : _buildTransactionsList(transactions, brightness),
-                    );
-                  },
-                );
+                _announceErrorOnce();
+                return _buildEmptyState(brightness);
               },
             ),
+          ] else ...[
+            Builder(
+              builder: (context) {
+                _announceCountIfChanged(entries.length);
+                return const SizedBox.shrink();
+              },
+            ),
+            if (totalCount > entries.length)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Text(
+                  'Εμφανίζονται $shownCount από $totalCount',
+                  style: TypographyUI.bodySmall(brightness).copyWith(
+                    color: ColorsUI.getTextSecondary(brightness),
+                  ),
+                ),
+              ),
+            Semantics(
+              container: true,
+              label: _buildSemanticSummaryFrom(shownMovements),
+              child: entries.isEmpty
+                  ? _buildEmptyState(brightness)
+                  : _buildTransactionsList(entries, brightness),
+            ),
+          ],
         ],
       ),
     );

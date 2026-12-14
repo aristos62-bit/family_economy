@@ -12,6 +12,7 @@ import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/period_lease_policy.dart';
 
 import 'package:family_economy/providers/transactions_provider.dart';
@@ -633,33 +634,22 @@ class _CalendarPageState extends State<CalendarPage> {
     List<TransactionModel> transactions,
     Map<String, String> categoryTypes,
   ) {
-    final map = <String, _DayData>{};
+    // SPoT: ημερήσιο άθροισμα ανά είδος (doc kind, ορατός κατάλογος).
+    final totals = MovementSumPolicy.byDay(
+      transactions,
+      MovementSumPolicy.optionsFor(
+        MovementSurface.calendarMonth,
+        catalog: categoryTypes.keys.toSet(),
+      ),
+    );
 
-    for (final tx in transactions) {
-      if (tx.isTransfer) continue;
-
-      final categoryType = tx.categoryId != null
-          ? categoryTypes[tx.categoryId]
-          : null;
-      if (categoryType != 'income' && categoryType != 'expense') continue;
-
-      final key = _dateKey(tx.date);
-      final existing = map[key] ?? _DayData(income: 0.0, expense: 0.0);
-
-      if (categoryType == 'income') {
-        map[key] = _DayData(
-          income: existing.income + tx.amount.abs(),
-          expense: existing.expense,
-        );
-      } else {
-        map[key] = _DayData(
-          income: existing.income,
-          expense: existing.expense + tx.amount.abs(),
-        );
-      }
-    }
-
-    return map;
+    return <String, _DayData>{
+      for (final entry in totals.entries)
+        _dateKey(entry.key): _DayData(
+          income: entry.value.grossOf(MovementKind.income),
+          expense: entry.value.grossOf(MovementKind.expense),
+        ),
+    };
   }
 
   DateTime _dateOnly(DateTime d) {
@@ -690,27 +680,30 @@ class _CalendarPageState extends State<CalendarPage> {
       categoryTypes[category.uuid] = category.type;
     }
 
-    // ✅ Φιλτράρισμα transactions της συγκεκριμένης ημέρας (χωρίς transfers)
-    final dayTransactions = transactions.where((tx) {
-      if (tx.isTransfer) return false;
-      if (!_isSameDay(tx.date, day)) return false;
-      final ct = tx.categoryId != null ? categoryTypes[tx.categoryId] : null;
-      return ct == 'income' || ct == 'expense';
-    }).toList();
+    // ✅ SPoT: κινήσεις της ημέρας ανά είδος doc (χωρίς transfers)
+    final dayTransactions = MovementSumPolicy.filter(
+      transactions.where((tx) => _isSameDay(tx.date, day)),
+      MovementSumPolicy.optionsFor(
+        MovementSurface.calendarMonth,
+        catalog: categoryTypes.keys.toSet(),
+      ),
+    );
 
     DebugConfig.print(
       '📅 [CALENDAR] Day $day: ${dayTransactions.length} transactions (excl. transfers)',
     );
 
-    final incomeTransactions = dayTransactions.where((tx) {
-      final ct = tx.categoryId != null ? categoryTypes[tx.categoryId] : null;
-      return ct == 'income';
-    }).toList();
+    final incomeTransactions = dayTransactions
+        .where(
+          (tx) => MovementSumPolicy.kindOf(tx) == MovementKind.income,
+        )
+        .toList();
 
-    final expenseTransactions = dayTransactions.where((tx) {
-      final ct = tx.categoryId != null ? categoryTypes[tx.categoryId] : null;
-      return ct == 'expense';
-    }).toList();
+    final expenseTransactions = dayTransactions
+        .where(
+          (tx) => MovementSumPolicy.kindOf(tx) == MovementKind.expense,
+        )
+        .toList();
 
     DebugConfig.print(
       '📅 [CALENDAR] Income: ${incomeTransactions.length}, Expense: ${expenseTransactions.length}',

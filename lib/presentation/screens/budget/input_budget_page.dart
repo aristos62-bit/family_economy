@@ -15,6 +15,7 @@ import 'package:family_economy/core/widgets/custom_currency_field.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
+import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/period_lease_policy.dart';
 import 'package:family_economy/core/utils/budget_edit_policy.dart';
 
@@ -381,26 +382,20 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
     TransactionsProvider transactionsP,
     CategoriesProvider categoriesP,
   ) {
-    // same rule as old sqlite:
-    // - exclude transfers
-    // - if _selectedAccountId != null → filter account
-    // - if _onlyIncome → amount > 0 only
-    final txs = transactionsP.getTransactionsForPeriod(_periodKey());
+    // SPoT: «μόνο έσοδα» ή καθαρό μη μεταφορών — ίδιος κανόνας παντού.
+    final total = MovementSumPolicy.sum(
+      transactionsP.getTransactionsForPeriod(_periodKey()),
+      MovementSumPolicy.optionsFor(
+        _onlyIncome
+            ? MovementSurface.inputBudgetOn
+            : MovementSurface.inputBudgetOff,
+        accountIds: _selectedAccountId == null
+            ? const <String>{}
+            : <String>{_selectedAccountId!},
+      ),
+    );
 
-    double total = 0.0;
-    for (final t in txs) {
-      if (t.isTransfer) continue;
-
-      if (_selectedAccountId != null && t.accountId != _selectedAccountId) {
-        continue;
-      }
-
-      if (_onlyIncome && t.amount <= 0) continue;
-
-      total += t.amount;
-    }
-
-    return total;
+    return total.amount;
   }
 
   // ============================================================

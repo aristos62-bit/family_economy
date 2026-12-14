@@ -27,9 +27,9 @@ import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
+import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/number_display.dart';
 import 'package:family_economy/core/utils/period_lease_policy.dart';
-import 'package:family_economy/core/utils/stats3_policy.dart';
 import 'package:family_economy/core/utils/stats4_policy.dart';
 import 'package:family_economy/core/utils/subcategory_policy.dart';
 import 'package:family_economy/models/budget_model.dart';
@@ -471,19 +471,18 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
     // E110: το getTransactionsForPeriod εξαιρεί ήδη τις εκκρεμείς προγραμματισμένες.
     final txs = transP.getTransactionsForPeriod(_periodKey);
 
-    // Έξοδα όπως τα μετρά το Spent των προϋπολογισμών (isExpenseMovement)
-    // σε ενεργές κατηγορίες εξόδων, μέχρι και σήμερα (ημερολογιακά).
-    final eligible = <TransactionModel>[];
+    // SPoT: έξοδα (doc kind) σε ενεργές κατηγορίες εξόδων, έως σήμερα.
+    final eligible = MovementSumPolicy.filter(
+      txs,
+      MovementSumPolicy.optionsFor(
+        MovementSurface.stats4,
+        now: today,
+        catalog: expenseCategoryIds,
+      ),
+    ).where((t) => t.amount.abs() > 0).toList();
+
     DateTime? firstExpense;
-    for (final t in txs) {
-      if (!t.isExpenseMovement) continue;
-      final categoryId = t.categoryId;
-      if (categoryId == null || !expenseCategoryIds.contains(categoryId)) {
-        continue;
-      }
-      if (t.amount.abs() <= 0) continue;
-      if (!Stats3Policy.isOnOrBeforeToday(t.date, today)) continue;
-      eligible.add(t);
+    for (final t in eligible) {
       final d = Stats4Policy.dateOnly(t.date);
       if (firstExpense == null || d.isBefore(firstExpense)) firstExpense = d;
     }
@@ -500,29 +499,54 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
       return _CalcOutcome.failed(_windowIssueMessage(resolved.issue));
     }
 
-    final catTotals = <String, double>{};
-    final catSubTotals = <String, Map<String, double>>{};
-    var counted = 0;
-    for (final t in eligible) {
-      final d = Stats4Policy.dateOnly(t.date);
-      if (d.isBefore(window.start) || d.isAfter(window.end)) continue;
+    // SPoT: παράθυρο υπολογισμού, ένα άθροισμα ανά κατηγορία/υποκατηγορία.
+    final windowOptions = MovementSumPolicy.optionsFor(
+      MovementSurface.stats4,
+      now: today,
+      from: window.start,
+      to: DateTime(
+        window.end.year,
+        window.end.month,
+        window.end.day,
+        23,
+        59,
+        59,
+        999,
+      ),
+      catalog: expenseCategoryIds,
+    );
 
-      final categoryId = t.categoryId!;
-      final subKey = SubcategoryPolicy.isWithoutSubcategory(t.subcategoryId)
-          ? SubcategoryPolicy.withoutSubcategoryKey
-          : t.subcategoryId!;
-      final amount = t.amount.abs();
-
-      catTotals[categoryId] = (catTotals[categoryId] ?? 0.0) + amount;
-      final subs =
-          catSubTotals.putIfAbsent(categoryId, () => <String, double>{});
-      subs[subKey] = (subs[subKey] ?? 0.0) + amount;
-      counted++;
-    }
-
-    if (counted == 0) {
+    final windowTxs = MovementSumPolicy.filter(eligible, windowOptions);
+    if (windowTxs.isEmpty) {
       return _CalcOutcome.failed(
           _windowIssueMessage(Stats4WindowIssue.noExpenses));
+    }
+
+    final catTotals = <String, double>{};
+    final catSubTotals = <String, Map<String, double>>{};
+
+    final byCategory = MovementSumPolicy.byCategory(
+      windowTxs,
+      windowOptions,
+    );
+    for (final entry in byCategory.entries) {
+      catTotals[entry.key] = entry.value.gross;
+    }
+
+    for (final cat in expenseCategories) {
+      final subIds = categoriesProvider
+          .getSubcategoriesForCategory(cat.uuid)
+          .map((s) => s.uuid)
+          .toSet();
+      final bySub = MovementSumPolicy.bySubcategory(
+        windowTxs,
+        windowOptions,
+        categoryId: cat.uuid,
+        knownSubcategoryIds: subIds,
+      );
+      catSubTotals[cat.uuid] = <String, double>{
+        for (final entry in bySub.entries) entry.key: entry.value.gross,
+      };
     }
 
     final results = <_CategoryBudget>[];

@@ -76,59 +76,6 @@ void main() {
     });
   });
 
-  group('TransactionsProvider.getFilteredTransactionsForPeriod — AUD-059', () {
-    TransactionsProvider seededProvider() {
-      final provider = TransactionsProvider(userId: 'u1');
-      provider.seedPeriodCacheForTest('TEST', [
-        _tx(id: 's1', categoryId: 'c1', subcategoryId: 's1'),
-        _tx(id: 's2', categoryId: 'c2', subcategoryId: 's2'),
-        _tx(id: 'n1', categoryId: 'c1'),
-        _tx(id: 'e1', categoryId: 'c1', subcategoryId: ''),
-        _tx(id: 'n2', categoryId: 'c2'),
-      ]);
-      return provider;
-    }
-
-    test('empty sets return all cached transactions', () {
-      final result = seededProvider().getFilteredTransactionsForPeriod('TEST');
-      expect(result.map((t) => t.id), ['s1', 's2', 'n1', 'e1', 'n2']);
-    });
-
-    test('without set only returns null/empty of the selected category', () {
-      final result = seededProvider().getFilteredTransactionsForPeriod(
-        'TEST',
-        withoutSubcategoryCategoryIds: {'c1'},
-      );
-      expect(result.map((t) => t.id), ['n1', 'e1']);
-    });
-
-    test('real set only excludes transactions without subcategory', () {
-      final result = seededProvider().getFilteredTransactionsForPeriod(
-        'TEST',
-        subcategoryIds: {'s1'},
-      );
-      expect(result.map((t) => t.id), ['s1']);
-    });
-
-    test('both sets return the union', () {
-      final result = seededProvider().getFilteredTransactionsForPeriod(
-        'TEST',
-        subcategoryIds: {'s1'},
-        withoutSubcategoryCategoryIds: {'c2'},
-      );
-      expect(result.map((t) => t.id), ['s1', 'n2']);
-    });
-
-    test('stale category outside categoryIds never leaks', () {
-      final result = seededProvider().getFilteredTransactionsForPeriod(
-        'TEST',
-        categoryIds: {'c1'},
-        withoutSubcategoryCategoryIds: {'c2'},
-      );
-      expect(result, isEmpty);
-    });
-  });
-
   group('TransactionsProvider — E118 period leases', () {
     final start = DateTime(2026, 12, 1);
     final end = DateTime(2027, 1, 1);
