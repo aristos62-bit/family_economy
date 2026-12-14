@@ -5,7 +5,9 @@
 // (ίδια πηγή με τα άλλα γραφήματα) και όχι δικό της query:
 // - όριο εμφάνισης 100 με ένδειξη «Εμφανίζονται 100 από N»,
 // - είδος από το doc (όχι από την κατηγορία),
-// - κενή περίοδος → empty state.
+// - κενή περίοδος → empty state,
+// - F1: η σύνοψη/ανακοίνωση μετρά όλες τις κινήσεις, όχι τις 100,
+// - F2: «Διαγραμμένη κατηγορία» ≠ «Χωρίς κατηγορία».
 // ============================================================
 
 import 'package:flutter_test/flutter_test.dart';
@@ -125,5 +127,56 @@ void main() {
 
     expect(find.text('Δεν βρέθηκαν κινήσεις'), findsOneWidget);
     expect(find.textContaining('Εμφανίζονται'), findsNothing);
+  });
+
+  testWidgets('F1: η σύνοψη μετρά όλες τις κινήσεις, όχι το όριο 100', (
+    tester,
+  ) async {
+    final handle = tester.ensureSemantics();
+
+    await _pump(tester, [
+      for (var i = 0; i < 120; i++)
+        _tx(
+          id: 'tx$i',
+          notes: 'κίνηση $i',
+          rawType: i.isEven ? 'income' : 'expense',
+          amount: i.isEven ? 10.0 : -10.0,
+        ),
+    ]);
+
+    expect(
+      find.bySemanticsLabel(RegExp(r'Σύνολο: 120 κινήσεις')),
+      findsOneWidget,
+    );
+    expect(
+      find.bySemanticsLabel(RegExp(r'Σύνολο: 100 κινήσεις')),
+      findsNothing,
+    );
+
+    handle.dispose();
+  });
+
+  testWidgets('F2: διαγραμμένη κατηγορία ≠ κίνηση χωρίς κατηγορία', (
+    tester,
+  ) async {
+    await _pump(tester, [
+      _tx(
+        id: 'orphan',
+        notes: 'ΟΡΦΑΝΗ-ΚΑΤΗΓΟΡΙΑ',
+        rawType: 'expense',
+        amount: -10.0,
+        categoryId: 'deleted-category',
+      ),
+      _tx(
+        id: 'noCategory',
+        notes: 'ΧΩΡΙΣ-ΚΑΤΗΓΟΡΙΑ',
+        rawType: 'expense',
+        amount: -5.0,
+        categoryId: null,
+      ),
+    ]);
+
+    expect(find.text('Διαγραμμένη κατηγορία'), findsOneWidget);
+    expect(find.text('Χωρίς κατηγορία'), findsOneWidget);
   });
 }

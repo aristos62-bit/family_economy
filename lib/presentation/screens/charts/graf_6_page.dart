@@ -13,6 +13,7 @@ import 'package:family_economy/providers/transactions_provider.dart';
 import 'package:family_economy/core/utils/chart_helpers.dart';
 import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/period_lease_policy.dart';
+import 'package:family_economy/core/utils/transaction_reference_policy.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 
@@ -138,11 +139,20 @@ class _Graf6PageState extends State<Graf6Page> {
 
     final account = accountsProvider.getAccountByUuid(t.accountId);
     final categoryId = t.categoryId;
+    final hasCategory = categoryId != null && categoryId.trim().isNotEmpty;
     final category =
-        categoryId != null ? categoriesProvider.getCategoryByUuid(categoryId) : null;
-    final subcategory = (categoryId != null && t.subcategoryId != null)
+        hasCategory ? categoriesProvider.getCategoryByUuid(categoryId) : null;
+    final subcategory = (hasCategory && t.subcategoryId != null)
         ? categoriesProvider.getSubcategoryByUuid(categoryId, t.subcategoryId!)
         : null;
+
+    // AUD-060: κίνηση χωρίς κατηγορία ≠ κίνηση σε διαγραμμένη κατηγορία.
+    final categoryName = kind == MovementKind.transfer
+        ? 'Μεταφορά'
+        : !hasCategory
+            ? 'Χωρίς κατηγορία'
+            : (category?.name ??
+                TransactionReferencePolicy.orphanCategoryLabel);
 
     return {
       'id': t.id,
@@ -150,9 +160,7 @@ class _Graf6PageState extends State<Graf6Page> {
       'amount': t.amount,
       'date': t.date,
       'account_name': account?.name ?? 'Άγνωστος',
-      'category_name': kind == MovementKind.transfer
-          ? 'Μεταφορά'
-          : (category?.name ?? 'Χωρίς κατηγορία'),
+      'category_name': categoryName,
       'subcategory_name':
           kind == MovementKind.transfer ? null : subcategory?.name,
       'notes': t.notes,
@@ -650,7 +658,8 @@ class _Graf6PageState extends State<Graf6Page> {
           ] else ...[
             Builder(
               builder: (context) {
-                _announceCountIfChanged(entries.length);
+                // F1: η ανακοίνωση μετρά ΟΛΕΣ τις κινήσεις, όχι το όριο 100.
+                _announceCountIfChanged(totalCount);
                 return const SizedBox.shrink();
               },
             ),
@@ -666,7 +675,8 @@ class _Graf6PageState extends State<Graf6Page> {
               ),
             Semantics(
               container: true,
-              label: _buildSemanticSummaryFrom(shownMovements),
+              // F1: η σύνοψη αφορά όλες τις κινήσεις της περιόδου, όχι τις 100.
+              label: _buildSemanticSummaryFrom(filteredMovements),
               child: entries.isEmpty
                   ? _buildEmptyState(brightness)
                   : _buildTransactionsList(entries, brightness),

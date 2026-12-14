@@ -26,6 +26,7 @@ import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/subcategory_policy.dart';
+import 'package:family_economy/core/utils/transaction_reference_policy.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/services/connectivity_service.dart';
@@ -355,6 +356,10 @@ class _TagStatsPageState extends State<TagStatsPage> {
         final cat = t.categoryId != null
             ? categoriesP.getCategoryByUuid(t.categoryId!)
             : null;
+        // AUD-060: καμία κενή ετικέτα για διαγραμμένη/κρυφή κατηγορία.
+        final categoryName = t.categoryId == null || t.categoryId!.trim().isEmpty
+            ? ''
+            : (cat?.name ?? TransactionReferencePolicy.orphanCategoryLabel);
 
         String subName = '';
         if (SubcategoryPolicy.isWithoutSubcategory(t.subcategoryId)) {
@@ -375,7 +380,7 @@ class _TagStatsPageState extends State<TagStatsPage> {
           _TagReportRow(
             date: t.date,
             accountName: acc?.name ?? '',
-            categoryName: cat?.name ?? '',
+            categoryName: categoryName,
             subcategoryName: subName,
             amount: t.amount,
             notes: t.notes,
