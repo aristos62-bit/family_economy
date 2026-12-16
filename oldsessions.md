@@ -142,14 +142,15 @@
 | 107 | 2026-12-10 | — | [Stats: πύλη περιόδου, live επιλογές & StatsReportPolicy](oldsessions/107-stats-report-policy.md) | Νέο `StatsReportPolicy` (γραμμές/sort/group/σύνολα/without/ορφανά) + 22 tests· πύλη `isPeriodReady`/`getErrorForPeriod` πριν την αναφορά· live cleanup επιλογών + auto-select νέων subs (E123/E124 ✅)· `periodStillLoading`· **2.4.11+51** (χωρίς bump)· analyze 0/0/0, **859/859**· device test POCO X3 ✅ |
 | 108 | 2026-12-10 | — | [AUD-026: R8, obfuscation & Gson TypeToken](oldsessions/108-aud026-release-obfuscation.md) | R8 minify/shrink + Dart obfuscation + symbols/mapping ανά έκδοση· wire-format literals (journal/tank/theme/session)· **Gson TypeToken keep** (R8 9.3.16 έχανε το generic signature → σπασμένες scheduled notifications)· **2.4.12+52**· analyze 0/0/0, **882/882**· device test POCO X3 ✅ |
 | 109 | 2026-12-14 | — | [E127: SPoT αθροισμάτων κινήσεων](oldsessions/109-e127-movement-sum-spot.md) | Νέο `MovementSumPolicy` + 16 επιφάνειες· είδος από doc (`transaction_type`→πρόσημο), ένταξη/άθροισμα σε cents· 14 call sites (και `graf_6` χωρίς δικό του query, όριο 100 με «Εμφανίζονται 100 από N»)· αφαίρεση παλιών provider helpers· parity/guard/widget tests· **2.4.13+53**· analyze 0/0/0, **929/929**· E127 ✅ FIXED, νέο E128 (P3) |
+| 110 | 2026-12-16 | — | [E129/E130/E131: επεξεργασία προϋπολογισμού — focus, σύμπτυξη, αρχική κατάσταση](oldsessions/110-budget-edit-focus-collapse.md) | `_hadFocus` guard στο `_onFocusChange` (το `FocusNode` ειδοποιεί και για `canRequestFocus`, όχι μόνο για blur)· `_seedPrefillAmounts` σπέρνει μόνο ό,τι λείπει (η σύμπτυξη δεν ακυρώνεται πια)· καμία αυτόματη ανάπτυξη: η σελίδα ανοίγει όλη συμπτυγμένη· αφαίρεση προσωρινών debug logs· **2.4.13+53** (χωρίς bump)· analyze 0/0/0, **934/934**, apk debug ✅· device test POCO X3 ✅· E129/E130/E131 ✅ FIXED |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **108** (01–108) |
+| Κεφάλαια στον φάκελο | **110** (01–110) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **6672** |
+| Σύνολο γραμμών κεφαλαίων | **6793** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

@@ -88,6 +88,12 @@ class _CustomCurrencyFieldState extends State<CustomCurrencyField> {
   bool _isInternalFocusNode = false;
   String? _errorText;
 
+  /// E129: τελευταία πραγματική κατάσταση focus.
+  /// Ο `FocusNode` ειδοποιεί τους listeners και όταν αλλάζει μόνο το
+  /// `canRequestFocus` (π.χ. όταν το πεδίο γίνεται `enabled: false`),
+  /// οπότε χρειάζεται σύγκριση για να μη θεωρείται blur.
+  bool _hadFocus = false;
+
   @override
   void initState() {
     super.initState();
@@ -178,6 +184,14 @@ class _CustomCurrencyFieldState extends State<CustomCurrencyField> {
 
   void _onFocusChange() {
     final hasFocus = _focusNode.hasFocus;
+
+    // E129: το FocusNode ειδοποιεί και για αλλαγή `canRequestFocus`
+    // (π.χ. `enabled: true → false`). Χωρίς αυτόν τον έλεγχο έτρεχε
+    // `_commit()` σαν ψευδο-blur και το πεδίο της κατηγορίας «έσβηνε»
+    // τις υποκατηγορίες που μόλις είχε πληκτρολογήσει ο χρήστης.
+    if (hasFocus == _hadFocus) return;
+    _hadFocus = hasFocus;
+
     setState(() {});
 
     if (hasFocus) {

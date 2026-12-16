@@ -227,10 +227,6 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
         subController.text = subAmount > 0
             ? CurrencyFormatter.formatForInput(subAmount)
             : '';
-
-        if (subAmount > 0) {
-          _expandedCategories.add(catId);
-        }
       }
     }
 
@@ -293,13 +289,13 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
 
       for (final sc in subcats) {
         final subId = sc.uuid;
-        final amount = _subcategoryAmounts.putIfAbsent(
-          subId,
-          () => prefill.subcategoryAmounts[subId] ?? 0.0,
-        );
-        if (amount > 0) {
-          _expandedCategories.add(catId);
-        }
+
+        // E130: «σπέρνουμε» μόνο γραμμές που δεν υπάρχουν ακόμη.
+        // E131: καμία αυτόματη ανάπτυξη — η σελίδα ανοίγει πάντα με όλες
+        // τις κατηγορίες συμπτυγμένες και ο χρήστης ανοίγει όποια θέλει.
+        if (_subcategoryAmounts.containsKey(subId)) continue;
+
+        _subcategoryAmounts[subId] = prefill.subcategoryAmounts[subId] ?? 0.0;
       }
     }
   }
