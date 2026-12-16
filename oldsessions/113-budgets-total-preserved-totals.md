@@ -34,3 +34,7 @@
 ## Backups
 
 `backups/` — αντίγραφα ανά βήμα (μεταξύ άλλων `budget_page_20261216_e142.bak`, `input_budget_page_20261216_e142.bak`, `budget_page_20261216_e143.bak`, `error_list_20261216_e135-e143_final.bak`, `oldsessions_20261216_e135-e143_final.bak`, `pubspec_20261216_2.4.15.bak`). Κανένα credentials/secret σε backups ή repo.
+
+### Device test
+
+Device test: POCO X3 ✅ (build 2.4.15+55)
