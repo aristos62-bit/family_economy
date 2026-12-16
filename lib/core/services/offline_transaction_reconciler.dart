@@ -47,6 +47,7 @@ class OfflineTransactionReconciler {
 
   static const Duration _queueTimeout = Duration(seconds: 10);
   static const Duration _readTimeout = Duration(seconds: 10);
+  static const Duration _notifyTimeout = Duration(seconds: 3);
 
   final FirebaseFirestore _db;
   final OfflineTransactionJournalService _journal;
@@ -88,7 +89,7 @@ class OfflineTransactionReconciler {
   Future<OfflineReconcileReport> _reconcile(String uid) async {
     final pending = await _journal.pending(uid);
     if (pending.isEmpty) {
-      rejected.value = await _journal.rejectedEntries(uid);
+      _publishRejected(await _journal.rejectedEntries(uid));
       return OfflineReconcileReport(
         rejected: rejected.value,
         postponed: false,
@@ -102,7 +103,7 @@ class OfflineTransactionReconciler {
       DebugConfig.print(
         'reconciler: postponed (queue not empty/offline): ${e.runtimeType}',
       );
-      rejected.value = await _journal.rejectedEntries(uid);
+      _publishRejected(await _journal.rejectedEntries(uid));
       return OfflineReconcileReport(
         rejected: rejected.value,
         postponed: true,
@@ -120,6 +121,20 @@ class OfflineTransactionReconciler {
           uid,
           entry.txId,
         ).get(const GetOptions(source: Source.server)).timeout(_readTimeout);
+
+        if (entry.kind == OfflineTransactionJournalKind.delete) {
+          // AUD-047: offline delete = soft delete (`deleted: true`) ή πλήρης
+          // απουσία του doc — και τα δύο σημαίνουν ότι η διαγραφή ίσχυσε.
+          final data = snapshot.exists ? snapshot.data() : null;
+          if (!snapshot.exists || data?['deleted'] == true) {
+            await _journal.remove(uid: uid, txId: entry.txId, kind: entry.kind);
+            reconciled++;
+          } else {
+            await _reject(uid, entry, OfflineTransactionRejectReason.unknown);
+            newlyRejected++;
+          }
+          continue;
+        }
 
         if (entry.kind == OfflineTransactionJournalKind.edit) {
           if (!snapshot.exists) {
@@ -174,7 +189,7 @@ class OfflineTransactionReconciler {
       }
     }
 
-    rejected.value = await _journal.rejectedEntries(uid);
+    _publishRejected(await _journal.rejectedEntries(uid));
 
     if (newlyRejected > 0) {
       await _notifyRejected(newlyRejected);
@@ -256,16 +271,46 @@ class OfflineTransactionReconciler {
     }
   }
 
+  /// AUD-047: ενημερώνει το notifier μόνο όταν η λίστα των rejected αλλάξει
+  /// πραγματικά, ώστε κάθε reconcile να μην προκαλεί άσκοπα rebuilds.
+  void _publishRejected(List<OfflineTransactionJournalEntry> next) {
+    final previous = rejected.value;
+    if (_sameEntries(previous, next)) return;
+    rejected.value = next;
+  }
+
+  bool _sameEntries(
+    List<OfflineTransactionJournalEntry> a,
+    List<OfflineTransactionJournalEntry> b,
+  ) {
+    if (identical(a, b)) return true;
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      final x = a[i];
+      final y = b[i];
+      if (x.txId != y.txId ||
+          x.kind != y.kind ||
+          x.status != y.status ||
+          x.rejectReason != y.rejectReason ||
+          x.createdAt != y.createdAt) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   Future<void> _notifyRejected(int count) async {
     try {
-      await NotificationsService().showImmediateNotification(
-        title: 'Κινήσεις που δεν καταχωρήθηκαν',
-        message: count == 1
-            ? 'Μία κίνηση δεν καταχωρήθηκε επειδή η κατηγορία ή η '
-                  'υποκατηγορία δεν υπάρχει πλέον. Ανοίξτε τις Κινήσεις.'
-            : '$count κινήσεις δεν καταχωρήθηκαν επειδή η κατηγορία ή η '
-                  'υποκατηγορία δεν υπάρχει πλέον. Ανοίξτε τις Κινήσεις.',
-      );
+      await NotificationsService()
+          .showImmediateNotification(
+            title: 'Μη ολοκληρωμένες κινήσεις',
+            message: count == 1
+                ? 'Μία κίνηση δεν ολοκληρώθηκε στον διακομιστή. '
+                      'Ανοίξτε τις Κινήσεις για να δείτε τι χρειάζεται.'
+                : '$count κινήσεις δεν ολοκληρώθηκαν στον διακομιστή. '
+                      'Ανοίξτε τις Κινήσεις για να δείτε τι χρειάζεται.',
+          )
+          .timeout(_notifyTimeout);
     } catch (e) {
       DebugConfig.print('reconciler: notification failed: $e');
     }

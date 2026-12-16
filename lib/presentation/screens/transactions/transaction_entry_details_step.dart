@@ -5,12 +5,17 @@
 // VERSION: Firebase Migration - Fixed
 // ============================================================
 
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import 'package:uuid/uuid.dart';
 import 'package:family_economy/core/data/user_doc_policy.dart';
 import 'package:family_economy/core/services/offline_transaction_journal_service.dart';
+import 'package:family_economy/core/services/offline_transaction_reconciler.dart';
 import 'package:family_economy/core/utils/offline_transaction_journal.dart';
 import 'package:family_economy/core/utils/transaction_reference_policy.dart';
 import 'package:family_economy/presentation/screens/transactions/transaction_entry_state.dart';
@@ -898,6 +903,20 @@ class _SaveButtonState extends State<_SaveButton> {
                             tagIds: tagIdsSnap,
                             transactionUuid: scheduledUuid,
                           ),
+                          onLateError: (error) {
+                            final code = error is FirebaseException
+                                ? error.code
+                                : null;
+                            DebugConfig.print(
+                              'queued late error kind=scheduledCreate '
+                              'code=${code ?? 'none'}',
+                            );
+                            unawaited(
+                              OfflineTransactionReconciler.instance.reconcile(
+                                userIdSnap,
+                              ),
+                            );
+                          },
                         );
 
                         if (scheduledUuid != null &&
@@ -915,9 +934,7 @@ class _SaveButtonState extends State<_SaveButton> {
                           successText:
                               'Η κίνηση προγραμματίστηκε για '
                               '${dateSnap.day}/${dateSnap.month}/${dateSnap.year}',
-                          queuedText: referenceCheck.needsVerification
-                              ? TransactionReferencePolicy.verificationMessage
-                              : null,
+                          needsVerification: referenceCheck.needsVerification,
                         );
                         if (outcome == WriteOutcome.confirmed ||
                             outcome == WriteOutcome.queued) {
@@ -989,6 +1006,20 @@ class _SaveButtonState extends State<_SaveButton> {
                         tagIds: tagIdsSnap,
                         transactionUuid: transactionUuidSnap,
                       ),
+                      onLateError: (error) {
+                        final code = error is FirebaseException
+                            ? error.code
+                            : null;
+                        DebugConfig.print(
+                          'queued late error kind=create '
+                          'code=${code ?? 'none'}',
+                        );
+                        unawaited(
+                          OfflineTransactionReconciler.instance.reconcile(
+                            userIdSnap,
+                          ),
+                        );
+                      },
                     );
 
                     if (transactionUuidSnap != null &&
@@ -1007,9 +1038,7 @@ class _SaveButtonState extends State<_SaveButton> {
                           ? 'Η κίνηση αποθηκεύτηκε'
                           : 'Η κίνηση αποθηκεύτηκε με σημερινή ημερομηνία '
                                 '${saveDate.day}/${saveDate.month}/${saveDate.year}',
-                      queuedText: referenceCheck.needsVerification
-                          ? TransactionReferencePolicy.verificationMessage
-                          : null,
+                      needsVerification: referenceCheck.needsVerification,
                     );
                     if (outcome == WriteOutcome.confirmed ||
                         outcome == WriteOutcome.queued) {
@@ -1064,14 +1093,26 @@ class _SaveButtonState extends State<_SaveButton> {
   void _showOutcomeMessage(
     WriteOutcome outcome, {
     required String successText,
-    String? queuedText,
+    bool needsVerification = false,
   }) {
     switch (outcome) {
       case WriteOutcome.confirmed:
         AppMessenger.success(context, successText);
         break;
       case WriteOutcome.queued:
-        AppMessenger.info(context, queuedText ?? MessagePolicy.writeQueued);
+        final text = MessagePolicy.queuedMessage(
+          isWeb: kIsWeb,
+          verification: needsVerification,
+        );
+        if (kIsWeb) {
+          AppMessenger.warning(
+            context,
+            text,
+            duration: MessagePolicy.queuedWebWarningDuration,
+          );
+        } else {
+          AppMessenger.info(context, text);
+        }
         break;
       case WriteOutcome.denied:
         AppMessenger.error(context, MessagePolicy.writeDenied);

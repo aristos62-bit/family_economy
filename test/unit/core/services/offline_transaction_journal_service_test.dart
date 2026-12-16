@@ -114,6 +114,47 @@ void main() {
     expect(await service.rejectedEntries('u1'), isEmpty);
   });
 
+  test('AUD-047: delete add/remove/markRejected/clearRejected', () async {
+    final service = OfflineTransactionJournalService();
+    expect(
+      await service.add(
+        uid: 'u1',
+        txId: 'tx1',
+        kind: OfflineTransactionJournalKind.delete,
+      ),
+      isTrue,
+    );
+    final pending = await service.pending('u1');
+    expect(pending.single.kind, OfflineTransactionJournalKind.delete);
+    expect(pending.single.categoryId, isNull);
+    expect(pending.single.subcategoryId, isNull);
+
+    await service.markRejected(
+      uid: 'u1',
+      txId: 'tx1',
+      kind: OfflineTransactionJournalKind.delete,
+      reason: OfflineTransactionRejectReason.unknown,
+    );
+    final rejected = await service.rejectedEntries('u1');
+    expect(rejected.single.kind, OfflineTransactionJournalKind.delete);
+    expect(rejected.single.isRejected, isTrue);
+
+    await service.clearRejected('u1');
+    expect(await service.rejectedEntries('u1'), isEmpty);
+
+    await service.add(
+      uid: 'u1',
+      txId: 'tx1',
+      kind: OfflineTransactionJournalKind.delete,
+    );
+    await service.remove(
+      uid: 'u1',
+      txId: 'tx1',
+      kind: OfflineTransactionJournalKind.delete,
+    );
+    expect(await service.pending('u1'), isEmpty);
+  });
+
   test('κενό uid δεν διαβάζει δεδομένα', () async {
     final service = OfflineTransactionJournalService();
     expect(await service.read(''), isEmpty);

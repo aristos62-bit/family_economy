@@ -19,6 +19,9 @@ enum OfflineTransactionJournalKind {
 
   /// Δημιουργία προγραμματισμένης κίνησης.
   scheduledCreate,
+
+  /// Offline διαγραφή (soft delete) υπάρχουσας κίνησης.
+  delete,
 }
 
 /// Κατάσταση εγγραφής journal.
@@ -87,6 +90,7 @@ class OfflineTransactionJournalEntry {
         OfflineTransactionJournalKind.create => 'create',
         OfflineTransactionJournalKind.edit => 'edit',
         OfflineTransactionJournalKind.scheduledCreate => 'scheduledCreate',
+        OfflineTransactionJournalKind.delete => 'delete',
       },
       'cat': categoryId,
       'sub': subcategoryId,
@@ -119,6 +123,7 @@ class OfflineTransactionJournalEntry {
       'create' => OfflineTransactionJournalKind.create,
       'edit' => OfflineTransactionJournalKind.edit,
       'scheduledCreate' => OfflineTransactionJournalKind.scheduledCreate,
+      'delete' => OfflineTransactionJournalKind.delete,
       _ => null,
     };
     if (kind == null) return null;
@@ -175,13 +180,32 @@ class OfflineTransactionJournal {
   static String storageKey(String uid) => 'offline_tx_journal_$uid';
 
   static String encode(List<OfflineTransactionJournalEntry> entries) {
-    final limited = entries.length > maxEntries
-        ? entries.sublist(entries.length - maxEntries)
-        : entries;
+    final limited = _trim(entries);
     return jsonEncode(<String, Object>{
       'v': recordVersion,
       'items': limited.map((e) => e.toJson()).toList(),
     });
+  }
+
+  /// AUD-047: όριο [maxEntries] με προτεραιότητα στα pending — πρώτα
+  /// θυσιάζονται τα παλαιότερα rejected, μετά τα παλαιότερα pending.
+  static List<OfflineTransactionJournalEntry> _trim(
+    List<OfflineTransactionJournalEntry> entries,
+  ) {
+    if (entries.length <= maxEntries) return entries;
+    final result = List<OfflineTransactionJournalEntry>.of(entries);
+    var excess = result.length - maxEntries;
+    for (var i = 0; i < result.length && excess > 0; i++) {
+      if (result[i].isRejected) {
+        result.removeAt(i);
+        i--;
+        excess--;
+      }
+    }
+    while (result.length > maxEntries) {
+      result.removeAt(0);
+    }
+    return result;
   }
 
   /// Επιστρέφει κενή λίστα για κενή/κατεστραμμένη εγγραφή.
@@ -226,8 +250,7 @@ class OfflineTransactionJournal {
         .toList()
       ..add(entry);
 
-    if (result.length <= maxEntries) return result;
-    return result.sublist(result.length - maxEntries);
+    return _trim(result);
   }
 
   static List<OfflineTransactionJournalEntry> remove(

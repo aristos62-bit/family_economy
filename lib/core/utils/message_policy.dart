@@ -11,6 +11,8 @@ import '../errors/user_message_exception.dart';
 import '../theme/ui_tokens.dart';
 import 'amount_parser.dart';
 import 'currency_formatter.dart';
+import 'offline_transaction_journal.dart';
+import 'transaction_reference_policy.dart';
 
 /// Οι τέσσερις τύποι μηνυμάτων της εφαρμογής.
 enum MessageKind { success, info, warning, error }
@@ -58,6 +60,66 @@ class MessagePolicy {
   /// AUD-021: η εγγραφή έμεινε στην τοπική ουρά και θα συγχρονιστεί.
   static const String writeQueued =
       'Η αλλαγή καταχωρήθηκε τοπικά και θα συγχρονιστεί μόλις υπάρξει σύνδεση.';
+
+  /// AUD-047: στο Web η ουρά είναι memory-only — ειλικρινής προειδοποίηση.
+  static const String queuedWebWarning =
+      'Προσοχή: αν κλείσετε ή ανανεώσετε τη σελίδα πριν σταλεί, '
+      'δεν θα καταχωρηθεί.';
+
+  /// AUD-047: διάρκεια του Web queued warning — όχι persist, για να μην
+  /// μπλοκάρει την ουρά μηνυμάτων του root messenger.
+  static const Duration queuedWebWarningDuration = Duration(seconds: 8);
+
+  /// AUD-047: μήνυμα queued ανά πλατφόρμα/ανάγκη επαλήθευσης.
+  static String queuedMessage({
+    required bool isWeb,
+    required bool verification,
+  }) {
+    final base = verification
+        ? TransactionReferencePolicy.verificationMessage
+        : writeQueued;
+    return isWeb ? '$base $queuedWebWarning' : base;
+  }
+
+  /// AUD-047: τίτλος/υπόδειξη/κουμπί του banner μη ολοκληρωμένων κινήσεων.
+  static const String rejectedBannerTitle = 'Μη ολοκληρωμένες κινήσεις';
+  static const String rejectedBannerHint =
+      'Ελέγξτε τις Κινήσεις και καταχωρίστε τις ξανά. '
+      'Η επιβεβαίωση ισχύει για όλες τις ειδοποιήσεις.';
+  static const String rejectedBannerAction = 'Κατάλαβα';
+
+  static String rejectedBannerSubtitle(int count) => count == 1
+      ? 'Μία κίνηση δεν καταχωρήθηκε.'
+      : '$count κινήσεις δεν καταχωρήθηκαν.';
+
+  static String rejectedBannerMore(int remaining) => '+$remaining ακόμη';
+
+  /// AUD-047: γραμμή ανά απορριφθείσα εγγραφή journal.
+  static String rejectedEntryLine(OfflineTransactionJournalEntry entry) {
+    final base = switch (entry.kind) {
+      OfflineTransactionJournalKind.delete =>
+        'Η διαγραφή δεν ολοκληρώθηκε· η κίνηση εξακολουθεί να υπάρχει.',
+      OfflineTransactionJournalKind.create => 'Η καταχώρηση δεν ολοκληρώθηκε.',
+      OfflineTransactionJournalKind.edit =>
+        'Η επεξεργασία δεν αποθηκεύτηκε.',
+      OfflineTransactionJournalKind.scheduledCreate =>
+        'Η προγραμματισμένη κίνηση δεν καταχωρήθηκε.',
+    };
+    if (entry.kind == OfflineTransactionJournalKind.delete) return base;
+    final reason = switch (entry.rejectReason) {
+      null => null,
+      OfflineTransactionRejectReason.categoryMissing =>
+        'η κατηγορία δεν υπάρχει πλέον',
+      OfflineTransactionRejectReason.categoryDeleted =>
+        'η κατηγορία έχει διαγραφεί',
+      OfflineTransactionRejectReason.subcategoryMissing =>
+        'η υποκατηγορία δεν υπάρχει πλέον',
+      OfflineTransactionRejectReason.subcategoryDeleted =>
+        'η υποκατηγορία έχει διαγραφεί',
+      OfflineTransactionRejectReason.unknown => 'άγνωστη αιτία',
+    };
+    return reason == null ? base : '$base ($reason)';
+  }
 
   /// AUD-039: αμφίσημη online αποτυχία (timeout/δίκτυο) — δεν ξέρουμε αν
   /// γράφτηκε· η λίστα επαναφορτώνεται και δεν στέλνεται offline batch.

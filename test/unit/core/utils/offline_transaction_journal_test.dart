@@ -48,6 +48,18 @@ void main() {
       expect(decoded[1].kind, OfflineTransactionJournalKind.edit);
     });
 
+    test('AUD-047: delete round-trip', () {
+      final decoded = OfflineTransactionJournal.decode(
+        OfflineTransactionJournal.encode([
+          _entry(kind: OfflineTransactionJournalKind.delete),
+        ]),
+      );
+      expect(decoded.single.kind, OfflineTransactionJournalKind.delete);
+      expect((jsonDecode(OfflineTransactionJournal.encode([
+        _entry(kind: OfflineTransactionJournalKind.delete),
+      ])) as Map<String, dynamic>)['items'][0]['kind'], 'delete');
+    });
+
     test('scheduledCreate round-trip', () {
       final decoded = OfflineTransactionJournal.decode(
         OfflineTransactionJournal.encode([
@@ -187,6 +199,43 @@ void main() {
       expect(decoded, hasLength(OfflineTransactionJournal.maxEntries));
       expect(decoded.first.txId, 'tx5');
       expect(decoded.last.txId, 'tx${entries.length - 1}');
+    });
+
+    test('AUD-047: πάνω από maxEntries θυσιάζονται πρώτα τα rejected', () {
+      final entries = <OfflineTransactionJournalEntry>[
+        for (var i = 0; i < 3; i++)
+          _entry(
+            txId: 'old-rej-$i',
+            status: OfflineTransactionJournalStatus.rejected,
+          ),
+        for (var i = 0; i < OfflineTransactionJournal.maxEntries; i++)
+          _entry(txId: 'keep-$i'),
+      ];
+      final decoded = OfflineTransactionJournal.decode(
+        OfflineTransactionJournal.encode(entries),
+      );
+      expect(decoded, hasLength(OfflineTransactionJournal.maxEntries));
+      expect(decoded.any((e) => e.txId.startsWith('old-rej-')), isFalse);
+      expect(decoded.first.txId, 'keep-0');
+      expect(decoded.last.txId, 'keep-${OfflineTransactionJournal.maxEntries - 1}');
+    });
+
+    test('AUD-047: upsert πάνω από maxEntries θυσιάζει παλαιότερο rejected', () {
+      final entries = <OfflineTransactionJournalEntry>[
+        _entry(
+          txId: 'rej',
+          status: OfflineTransactionJournalStatus.rejected,
+        ),
+        for (var i = 0; i < OfflineTransactionJournal.maxEntries - 1; i++)
+          _entry(txId: 'p-$i'),
+      ];
+      final updated = OfflineTransactionJournal.upsert(
+        entries,
+        _entry(txId: 'new'),
+      );
+      expect(updated, hasLength(OfflineTransactionJournal.maxEntries));
+      expect(updated.any((e) => e.txId == 'rej'), isFalse);
+      expect(updated.last.txId, 'new');
     });
 
     test('storageKey είναι ανά χρήστη', () {

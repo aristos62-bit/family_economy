@@ -82,6 +82,7 @@ void main() {
     String id = 'tx1',
     String? categoryId = 'cat1',
     String? subcategoryId = 'sub1',
+    bool deleted = false,
   }) {
     return db
         .collection('users')
@@ -92,7 +93,7 @@ void main() {
           'user_id': userId,
           'category_id': categoryId,
           'subcategory_id': subcategoryId,
-          'deleted': false,
+          'deleted': deleted,
         });
   }
 
@@ -204,6 +205,131 @@ void main() {
 
     expect(report.reconciled, 1);
     expect(await journal.pending(userId), isEmpty);
+  });
+
+  group('AUD-047: delete', () {
+    test('delete με deleted:true -> καθαρίζει το journal', () async {
+      await seedCategory();
+      await seedSubcategory();
+      await seedTransaction(deleted: true);
+      await addJournal(
+        kind: OfflineTransactionJournalKind.delete,
+        categoryId: null,
+        subcategoryId: null,
+      );
+
+      final report = await reconciler.reconcile(userId);
+
+      expect(report.reconciled, 1);
+      expect(report.rejected, isEmpty);
+      expect(await journal.pending(userId), isEmpty);
+    });
+
+    test('delete με ανύπαρκτο doc -> καθαρίζει το journal', () async {
+      await addJournal(
+        kind: OfflineTransactionJournalKind.delete,
+        categoryId: null,
+        subcategoryId: null,
+      );
+
+      final report = await reconciler.reconcile(userId);
+
+      expect(report.reconciled, 1);
+      expect(report.rejected, isEmpty);
+      expect(await journal.pending(userId), isEmpty);
+    });
+
+    test('delete που δεν εφαρμόστηκε (deleted:false) -> rejected', () async {
+      await seedCategory();
+      await seedSubcategory();
+      await seedTransaction();
+      await addJournal(
+        kind: OfflineTransactionJournalKind.delete,
+        categoryId: null,
+        subcategoryId: null,
+      );
+
+      final report = await reconciler.reconcile(userId);
+
+      expect(report.reconciled, 0);
+      expect(report.rejected, hasLength(1));
+      expect(
+        report.rejected.single.kind,
+        OfflineTransactionJournalKind.delete,
+      );
+      expect(
+        report.rejected.single.rejectReason,
+        OfflineTransactionRejectReason.unknown,
+      );
+    });
+
+    test('delete χωρίς πεδίο deleted -> rejected', () async {
+      await db
+          .collection('users')
+          .doc(userId)
+          .collection('transactions')
+          .doc('tx1')
+          .set(<String, dynamic>{
+            'user_id': userId,
+            'category_id': 'cat1',
+            'subcategory_id': 'sub1',
+          });
+      await addJournal(
+        kind: OfflineTransactionJournalKind.delete,
+        categoryId: null,
+        subcategoryId: null,
+      );
+
+      final report = await reconciler.reconcile(userId);
+
+      expect(report.reconciled, 0);
+      expect(report.rejected, hasLength(1));
+    });
+
+    test('delete που δεν εφαρμόστηκε + postpone -> κρατά το journal', () async {
+      db.failQueue = true;
+      await addJournal(
+        kind: OfflineTransactionJournalKind.delete,
+        categoryId: null,
+        subcategoryId: null,
+      );
+
+      final report = await reconciler.reconcile(userId);
+
+      expect(report.postponed, isTrue);
+      expect(await journal.pending(userId), hasLength(1));
+    });
+
+    test('delete + edit ίδιου txId είναι ανεξάρτητες εγγραφές', () async {
+      await seedCategory();
+      await seedSubcategory();
+      await seedTransaction(deleted: true);
+      await addJournal(
+        kind: OfflineTransactionJournalKind.delete,
+        categoryId: null,
+        subcategoryId: null,
+      );
+      await addJournal(kind: OfflineTransactionJournalKind.edit);
+
+      final report = await reconciler.reconcile(userId);
+
+      expect(report.reconciled, 2);
+      expect(await journal.pending(userId), isEmpty);
+    });
+  });
+
+  test('AUD-047: ίδια λίστα rejected -> καμία νέα ειδοποίηση', () async {
+    await addJournal();
+    await reconciler.reconcile(userId);
+
+    var notifications = 0;
+    reconciler.rejected.addListener(() => notifications++);
+
+    await reconciler.reconcile(userId);
+    await reconciler.reconcile(userId);
+
+    expect(reconciler.rejected.value, hasLength(1));
+    expect(notifications, 0);
   });
 
   test('ουρά που δεν αδειάζει -> postponed και κρατά το journal', () async {

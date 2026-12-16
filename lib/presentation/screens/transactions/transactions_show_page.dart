@@ -3,6 +3,9 @@
 // Path: lib/presentation/screens/transactions/transactions_show_page.dart
 // ============================================================
 
+import 'dart:async';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
@@ -17,7 +20,9 @@ import 'package:family_economy/core/utils/transaction_reference_policy.dart';
 import 'package:family_economy/core/utils/transaction_write_policy.dart';
 import 'package:family_economy/core/utils/write_outcome.dart';
 import 'package:family_economy/core/services/offline_transaction_journal_service.dart';
+import 'package:family_economy/core/services/offline_transaction_reconciler.dart';
 import 'package:family_economy/core/session/session_scope.dart';
+import 'package:family_economy/core/widgets/offline_rejected_banner.dart';
 import 'package:provider/provider.dart';
 import 'package:family_economy/providers/categories_provider.dart';
 import 'package:family_economy/core/services/transactions_actions_service.dart';
@@ -76,6 +81,26 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
     AppMessenger.info(context, message, messenger: messenger);
   }
 
+  /// AUD-047: queued μήνυμα — στο Web warning 8″ (όχι persist).
+  void _showQueuedSnack() {
+    final messenger = _scaffoldMessengerKey.currentState;
+    if (messenger == null) return;
+    final text = MessagePolicy.queuedMessage(
+      isWeb: kIsWeb,
+      verification: false,
+    );
+    if (kIsWeb) {
+      AppMessenger.warning(
+        context,
+        text,
+        messenger: messenger,
+        duration: MessagePolicy.queuedWebWarningDuration,
+      );
+    } else {
+      AppMessenger.info(context, text, messenger: messenger);
+    }
+  }
+
   // ============================================================
   // LIFECYCLE METHODS
   // ============================================================
@@ -83,6 +108,9 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
   @override
   void initState() {
     super.initState();
+    OfflineTransactionReconciler.instance.rejected.addListener(
+      _onRejectedChanged,
+    );
 
     // ✅ Καθυστέρηση μέχρι να είναι έτοιμο το widget tree
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -94,6 +122,19 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
         );
       }
     });
+  }
+
+  @override
+  void dispose() {
+    OfflineTransactionReconciler.instance.rejected.removeListener(
+      _onRejectedChanged,
+    );
+    super.dispose();
+  }
+
+  void _onRejectedChanged() {
+    if (!mounted) return;
+    _loadTransactions();
   }
 
   // ============================================================
@@ -415,9 +456,35 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
           scaffoldContext.read<ConnectivityService>().isConfirmedOffline;
 
       if (offline) {
+        // AUD-047: journal πριν την offline διαγραφή (guard txUuid).
+        final deleteJournalTxId = (txUuid ?? '').trim();
+        final deleteJournalNeeded = deleteJournalTxId.isNotEmpty;
+        if (deleteJournalNeeded) {
+          await OfflineTransactionJournalService.instance.add(
+            uid: userId,
+            txId: deleteJournalTxId,
+            kind: OfflineTransactionJournalKind.delete,
+          );
+        }
+
         final outcome = await awaitWriteOutcome(
           service.deleteTransactionOffline(userId: userId, tx: tx),
+          onLateError: (error) {
+            final code = error is FirebaseException ? error.code : null;
+            DebugConfig.print(
+              'queued late error kind=delete code=${code ?? 'none'}',
+            );
+            unawaited(OfflineTransactionReconciler.instance.reconcile(userId));
+          },
         );
+
+        if (deleteJournalNeeded && outcome != WriteOutcome.queued) {
+          await OfflineTransactionJournalService.instance.remove(
+            uid: userId,
+            txId: deleteJournalTxId,
+            kind: OfflineTransactionJournalKind.delete,
+          );
+        }
 
         if (!mounted) return;
 
@@ -426,7 +493,7 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
             _showSuccessSnack('Η κίνηση διαγράφηκε');
             _loadTransactions(); // τελική “συμφωνία” με cache/server
           case WriteOutcome.queued:
-            _showInfoSnack(MessagePolicy.writeQueued);
+            _showQueuedSnack();
           case WriteOutcome.denied:
             setState(() {
               _transactions = backup;
@@ -565,6 +632,7 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
         body: SafeArea(
           child: Column(
             children: [
+              const OfflineRejectedBanner(),
               _buildAccountHeader(brightness, horizontalPadding),
               if (_selectedDateRange != null)
                 Padding(
@@ -1213,6 +1281,20 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
                                               // AUD-044: κενό πεδίο → ''
                                               newNotes: result.notes ?? '',
                                             ),
+                                            onLateError: (error) {
+                                              final code = error
+                                                  is FirebaseException
+                                                  ? error.code
+                                                  : null;
+                                              DebugConfig.print(
+                                                'queued late error kind=edit code=${code ?? 'none'}',
+                                              );
+                                              unawaited(
+                                                OfflineTransactionReconciler
+                                                    .instance
+                                                    .reconcile(userId),
+                                              );
+                                            },
                                           );
 
                                           if (!mounted) return;
@@ -1238,9 +1320,7 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
                                               _loadTransactions();
                                               break;
                                             case WriteOutcome.queued:
-                                              _showInfoSnack(
-                                                MessagePolicy.writeQueued,
-                                              );
+                                              _showQueuedSnack();
                                               break;
                                             case WriteOutcome.denied:
                                               setState(() {

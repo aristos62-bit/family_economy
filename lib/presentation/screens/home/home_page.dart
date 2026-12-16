@@ -20,6 +20,7 @@ import 'package:family_economy/presentation/screens/charts/chart_layout_prefs.da
 import 'package:family_economy/presentation/screens/charts/general_view_page.dart';
 import 'package:family_economy/presentation/screens/calendar/calendar_page.dart';
 import 'package:family_economy/core/widgets/offline_appbar_chip.dart';
+import 'package:family_economy/core/widgets/offline_rejected_banner.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key, this.initialChartLayout});
@@ -416,11 +417,18 @@ class _HomePageState extends State<HomePage> {
       ),
 
       // ✅ Smooth swipe με BouncingScrollPhysics
-      body: PageView(
-        controller: _pageController,
-        onPageChanged: _onPageChanged,
-        physics: const BouncingScrollPhysics(),
-        children: pages,
+      body: Column(
+        children: [
+          const OfflineRejectedBanner(),
+          Expanded(
+            child: PageView(
+              controller: _pageController,
+              onPageChanged: _onPageChanged,
+              physics: const BouncingScrollPhysics(),
+              children: pages,
+            ),
+          ),
+        ],
       ),
 
       bottomNavigationBar: Container(

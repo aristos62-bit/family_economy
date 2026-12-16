@@ -13,6 +13,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:family_economy/core/errors/user_message_exception.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
+import 'package:family_economy/core/utils/offline_transaction_journal.dart';
 
 double _contrast(Color a, Color b) {
   final l1 = a.computeLuminance();
@@ -171,6 +172,92 @@ void main() {
       expect(MessagePolicy.widthFor(360), isNull);
       expect(MessagePolicy.widthFor(600), isNull);
       expect(MessagePolicy.widthFor(601), 560);
+    });
+  });
+
+  group('MessagePolicy — AUD-047 queued/banner', () {
+    test('queuedMessage native/Web ± verification', () {
+      expect(
+        MessagePolicy.queuedMessage(isWeb: false, verification: false),
+        MessagePolicy.writeQueued,
+      );
+      expect(
+        MessagePolicy.queuedMessage(isWeb: false, verification: true),
+        contains('συγχρονισμό'),
+      );
+      final web = MessagePolicy.queuedMessage(isWeb: true, verification: false);
+      expect(web, contains(MessagePolicy.writeQueued));
+      expect(web, contains(MessagePolicy.queuedWebWarning));
+      final webVer = MessagePolicy.queuedMessage(
+        isWeb: true,
+        verification: true,
+      );
+      expect(webVer, contains(MessagePolicy.queuedWebWarning));
+    });
+
+    test('queuedWebWarningDuration == 8s', () {
+      expect(
+        MessagePolicy.queuedWebWarningDuration,
+        const Duration(seconds: 8),
+      );
+    });
+
+    test('rejectedEntryLine ανά kind/reason', () {
+      OfflineTransactionJournalEntry entry({
+        required OfflineTransactionJournalKind kind,
+        OfflineTransactionRejectReason? reason,
+      }) => OfflineTransactionJournalEntry(
+        txId: 'tx1',
+        kind: kind,
+        createdAt: '2026-12-16T10:00:00.000',
+        status: OfflineTransactionJournalStatus.rejected,
+        rejectReason: reason,
+      );
+
+      final deleteLine = MessagePolicy.rejectedEntryLine(
+        entry(
+          kind: OfflineTransactionJournalKind.delete,
+          reason: OfflineTransactionRejectReason.unknown,
+        ),
+      );
+      expect(deleteLine, contains('διαγραφή'));
+      expect(deleteLine, isNot(contains('άγνωστη')));
+
+      expect(
+        MessagePolicy.rejectedEntryLine(
+          entry(kind: OfflineTransactionJournalKind.create),
+        ),
+        contains('καταχώρηση'),
+      );
+      expect(
+        MessagePolicy.rejectedEntryLine(
+          entry(kind: OfflineTransactionJournalKind.edit),
+        ),
+        contains('επεξεργασία'),
+      );
+      expect(
+        MessagePolicy.rejectedEntryLine(
+          entry(kind: OfflineTransactionJournalKind.scheduledCreate),
+        ),
+        contains('προγραμματισμένη'),
+      );
+      expect(
+        MessagePolicy.rejectedEntryLine(
+          entry(
+            kind: OfflineTransactionJournalKind.create,
+            reason: OfflineTransactionRejectReason.categoryDeleted,
+          ),
+        ),
+        contains('έχει διαγραφεί'),
+      );
+    });
+
+    test('λεκτικά banner: ισχύει για όλες', () {
+      expect(MessagePolicy.rejectedBannerHint, contains('όλες'));
+      expect(MessagePolicy.rejectedBannerAction, 'Κατάλαβα');
+      expect(MessagePolicy.rejectedBannerSubtitle(1), contains('Μία'));
+      expect(MessagePolicy.rejectedBannerSubtitle(3), contains('3'));
+      expect(MessagePolicy.rejectedBannerMore(2), contains('+2'));
     });
   });
 

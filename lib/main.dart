@@ -124,7 +124,13 @@ void _setupOfflineReconciler(ConnectivityService connectivityService) {
   connectivityService.onConfirmedOnline = reconcileIfSignedIn;
 
   FirebaseAuth.instance.authStateChanges().listen((user) {
-    if (user == null) return;
+    final rejected = OfflineTransactionReconciler.instance.rejected;
+    if (user == null) {
+      rejected.value = const [];
+      return;
+    }
+    // AUD-047: καθαρισμός πριν το νέο reconcile — όχι ξένες απορρίψεις.
+    rejected.value = const [];
     if (connectivityService.isOnline) reconcileIfSignedIn();
   });
 }
@@ -266,8 +272,12 @@ Future<void> _bootstrap({
   // πριν την πρώτη ανάγνωση Firestore (app_start.dart).
   await _clearLegacyWebCacheIfNeeded();
 
-  // Firestore logging
-  FirebaseFirestore.setLoggingEnabled(DebugConfig.isDebug);
+  // Firestore logging (E133: στο Web το static setLoggingEnabled αγγίζει το
+  // singleton platform χωρίς settings → default getFirestore() και μετά το
+  // initializeFirestore με τα settings του AUD-014 πετά failed-precondition).
+  if (!kIsWeb) {
+    FirebaseFirestore.setLoggingEnabled(DebugConfig.isDebug);
+  }
   DebugConfig.startup("Firestore configured");
 
   // SEC-006a: το composition root ορίζει την πλοήγηση του guard, ώστε το

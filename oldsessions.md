@@ -24,9 +24,9 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.4.13+53** |
-| Τελευταίο κεφάλαιο | **109** — E127: SPoT αθροισμάτων κινήσεων |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **929/929** · rules emulator ✅ **141/141** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.11+51) · apk release ✅ (2.4.13+53) · apk debug ✅ (2.4.13+53) · Windows installer ✅ (2.4.12.52) · device test ✅ (POCO X3, 2.4.13+53) |
+| Έκδοση | **2.4.14+54** |
+| Τελευταίο κεφάλαιο | **111** — AUD-047: καθυστερημένη απόρριψη queued εγγραφής & Web προειδοποίηση |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **953/953** · rules emulator ✅ **141/141** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.11+51) · apk release ✅ (2.4.13+53) · apk debug ✅ (2.4.14+54) · web ✅ (2.4.14+54) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.13+53) |
 | Επόμενη εκκρεμότητα | **AUD-045…AUD-048** (P3/P4) · σύνολο **17 ανοιχτά** (8 από τα 33 του audit + **AUD-006-R4** + **AUD-045…AUD-048** + **E111** + **E125/E126** + **E128**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
@@ -143,14 +143,16 @@
 | 108 | 2026-12-10 | — | [AUD-026: R8, obfuscation & Gson TypeToken](oldsessions/108-aud026-release-obfuscation.md) | R8 minify/shrink + Dart obfuscation + symbols/mapping ανά έκδοση· wire-format literals (journal/tank/theme/session)· **Gson TypeToken keep** (R8 9.3.16 έχανε το generic signature → σπασμένες scheduled notifications)· **2.4.12+52**· analyze 0/0/0, **882/882**· device test POCO X3 ✅ |
 | 109 | 2026-12-14 | — | [E127: SPoT αθροισμάτων κινήσεων](oldsessions/109-e127-movement-sum-spot.md) | Νέο `MovementSumPolicy` + 16 επιφάνειες· είδος από doc (`transaction_type`→πρόσημο), ένταξη/άθροισμα σε cents· 14 call sites (και `graf_6` χωρίς δικό του query, όριο 100 με «Εμφανίζονται 100 από N»)· αφαίρεση παλιών provider helpers· parity/guard/widget tests· **2.4.13+53**· analyze 0/0/0, **929/929**· E127 ✅ FIXED, νέο E128 (P3) |
 | 110 | 2026-12-16 | — | [E129/E130/E131: επεξεργασία προϋπολογισμού — focus, σύμπτυξη, αρχική κατάσταση](oldsessions/110-budget-edit-focus-collapse.md) | `_hadFocus` guard στο `_onFocusChange` (το `FocusNode` ειδοποιεί και για `canRequestFocus`, όχι μόνο για blur)· `_seedPrefillAmounts` σπέρνει μόνο ό,τι λείπει (η σύμπτυξη δεν ακυρώνεται πια)· καμία αυτόματη ανάπτυξη: η σελίδα ανοίγει όλη συμπτυγμένη· αφαίρεση προσωρινών debug logs· **2.4.13+53** (χωρίς bump)· analyze 0/0/0, **934/934**, apk debug ✅· device test POCO X3 ✅· E129/E130/E131 ✅ FIXED |
+| 111 | 2026-12-16 | — | [AUD-047: καθυστερημένη απόρριψη queued εγγραφής & Web προειδοποίηση](oldsessions/111-aud047-late-reject-web.md) | Journal kind `delete` + `_trim` προτεραιότητας pending· reconciler κλάδος delete (`deleted:true`/απών → clear), `_publishRejected` dedupe, `_notifyRejected` timeout 3s· νέο `OfflineRejectedBanner` (Αρχική + Κινήσεις, «Κατάλαβα» = όλα)· Web queued warning 8″ χωρίς persist· `onLateError` → reconcile· auth reset· **2.4.14+54**· analyze 0/0/0, **953/953** |
+| 112 | 2026-12-16 | — | [E132/E133: Web σύνδεση/AppStart — kIsWeb guard & Firestore init](oldsessions/112-e132-e133-web-login.md) | E132: `kIsWeb` guard στο `AccessibilityService` πριν το `Platform.isWindows`· E133: `setLoggingEnabled` μόνο εκτός Web (αποφυγή default `getFirestore()` + `initializeFirestore` conflict)· **2.4.14+54**· analyze 0/0/0, **953/953**· Chrome smoke ✅· E132/E133 ✅ FIXED |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **110** (01–110) |
+| Κεφάλαια στον φάκελο | **112** (01–112) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **6793** |
+| Σύνολο γραμμών κεφαλαίων | **6864** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

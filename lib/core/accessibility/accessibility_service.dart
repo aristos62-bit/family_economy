@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/semantics.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'dart:io' show Platform;
@@ -31,8 +32,8 @@ class AccessibilityService {
     final cleaned = message.trim();
     if (cleaned.isEmpty) return;
 
-    // 🚫 Windows fix
-    if (Platform.isWindows) {
+    // 🚫 Windows fix (E132: στο Web το Platform.isWindows πετά UnsupportedError)
+    if (kIsWeb || Platform.isWindows) {
       return;
     }
 
