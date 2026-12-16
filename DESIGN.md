@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.4.14+54`** (`pubspec.yaml`) |
+| App version | **`2.4.15+55`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,17 +131,17 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.4.14+54)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.4.15+55)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
    ├── Windows   Runner.rc         FLUTTER_VERSION* (flutter_tools/cmake)   (auto)
    ├── Web       build/web/version.json                                     (auto)
    │
-   └── build_and_setup_final.bat  APP_VER=2.4.14 · BUILD_NO=54   (από pubspec, STEP 0)
-         ├── APK      FamilyBudget_v2.4.14.apk
+   └── build_and_setup_final.bat  APP_VER=2.4.15 · BUILD_NO=55   (από pubspec, STEP 0)
+         ├── APK      FamilyBudget_v2.4.15.apk
          └── ISCC /DMyAppVersion /DMyBuildNo /DMyOutputBase
-               └── FamilyBudgetSetup_v2.4.14.exe   (FileVersion 2.4.14.54)
+               └── FamilyBudgetSetup_v2.4.15.exe   (FileVersion 2.4.15.55)
 ```
 
 **Κανόνες παραγωγής (R1–R5):**
@@ -154,7 +154,7 @@ pubspec.yaml  (version: 2.4.14+54)       ← ΜΟΝΟ εδώ αλλάζει η �
 | **R4** | Κάθε παραδοτέο φέρει την έκδοση **στο όνομα** | `FamilyBudget_v2.1.2.apk`, `FamilyBudgetSetup_v2.1.2.exe` |
 | **R5** | Κάθε release = **tag** | `v2.1.0` στο commit του release |
 
-Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.14 (build 54)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
+Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.15 (build 55)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
 
 #### 1.5.3 Πίνακας απόφασης
 
@@ -248,7 +248,7 @@ pubspec.yaml  (version: 2.4.14+54)       ← ΜΟΝΟ εδώ αλλάζει η �
 
 | Στοιχείο | Πλήθος |
 |---|---|
-| Dart αρχεία στο `lib/` | **146** (0 tracked `*.backup`· τα τοπικά είναι ignored) |
+| Dart αρχεία στο `lib/` | **148** (0 tracked `*.backup`· τα τοπικά είναι ignored) |
 | Σελίδες (`*_page.dart`) | 32 |
 | Αρχεία Oil module | 13 (`oil_page.dart` + `oil/`) |
 | Providers | 7 |
@@ -268,7 +268,7 @@ lib/
     errors/
       user_message_exception.dart              # L11: εξαίρεση με μήνυμα ασφαλές για χρήστη
     messaging/
-      app_messenger.dart                       # L11: κεντρικός presenter (ουρά ανά ScaffoldMessengerState)
+      app_messenger.dart                       # L11/E139: κεντρικός presenter (ουρά ανά ScaffoldMessengerState, showWriteOutcome)
     data/
       schema.dart                              # Έκδοση δεδομένων: σταθερές, parser, καθαρή απόφαση (χωρίς Firebase)
       schema_service.dart                      # Gate + migrations + εγγραφή έκδοσης (timeout + cache verify)
@@ -311,14 +311,16 @@ lib/
       stats4_policy.dart                       # E121: περίοδοι μέσων όρων, DST-safe ημέρες, replaceable UUIDs (καθαρό Dart)
       stats_report_policy.dart                 # E123/E124: γραμμές/ταξινόμηση/ομαδοποίηση/σύνολα αναφοράς stats_page, without/ορφανά (καθαρό Dart)
       transaction_write_policy.dart            # AUD-039: κανόνας delete/edit online (καθαρό Dart)
-      write_outcome.dart                       # AUD-021: confirmed/queued/denied/failed για εγγραφές κινήσεων (καθαρό Dart)
+      write_outcome.dart                       # AUD-021/E139: WriteOutcome/WriteOutcomeResult + awaitWriteOutcome (καθαρό Dart)
       scheduled_execution_policy.dart          # AUD-022: due/skip/cancel για προγραμματισμένες κινήσεις (καθαρό Dart)
       account_deletion_policy.dart             # Κανόνας πλήρους διαγραφής: σειρά 12 συλλογών, chunks, μηνύματα (SEC-005, καθαρό Dart)
       app_info.dart                            # έκδοση από package_info_plus (footer Επιλογών)
       app_lock_policy.dart                     # E109: κανόνας κλειδώματος σε resume, grace 5s (καθαρό Dart)
       biometric_settings_policy.dart           # E65: αλλαγή βιομετρικών που αδυνατίζει την προστασία → επιβεβαίωση (καθαρό Dart)
-      budget_edit_policy.dart                  # E106: prefill/plan επεξεργασίας budget, χωρίς σιωπηλή διαγραφή (καθαρό Dart)
+      budget_batch_policy.dart                 # E139: chunks ≤499 για batch writes (καθαρό Dart)
+      budget_edit_policy.dart                  # E106/E135–E138: prefill/plan/groupActionMembers/carryPreservedToGroup/totalUsed (καθαρό Dart)
       budget_spent_sync_policy.dart            # E101: fingerprint/range για τον μοναδικό δρόμο spent (καθαρό Dart)
+      calendar_date_policy.dart                # E140/E141: dateOnly/dayAfter/startOfWeek/endOfWeek, χωρίς DST (καθαρό Dart)
       chart_helpers.dart
       currency_formatter.dart
       debug_config.dart                        # _debug = false (logs OFF)
@@ -349,12 +351,12 @@ lib/
       tag_selector_widget.dart
 
   models/
-    budget_model.dart              # BudgetModel: budget_type, περίοδος, spent, matchesTransaction
+    budget_model.dart              # BudgetModel: budget_type, περίοδος, spent, matchesTransaction (E140), withGroupIdentity (E136)
     notification_model.dart        # NotificationModel: recurring (series, stop conditions)
 
   providers/                       # ChangeNotifier (6/7 με StreamSubscription· όχι το ThemeProvider)
     accounts_provider.dart         # AccountModel + AccountsProvider (local balance deltas)
-    budgets_provider.dart          # Budgets + in-memory spent calculation
+    budgets_provider.dart          # Budgets + in-memory spent· E137/E139: κανένα auto cleanup, typed chunked batch writes
     categories_provider.dart       # CategoryModel, SubcategoryModel + firstLoad flag
     notifications_provider.dart    # Notifications + offline-first scheduling + recurring engine
     tags_provider.dart             # TagModel, TagColorUtil + optimistic CRUD
@@ -504,8 +506,8 @@ lib/
 |---|---|---|
 | `AccountsProvider` | Λίστα λογαριασμών + **εξαιρέσεις από το σύνολο** (E27) | `updateAccountBalance` **ενεργή** (εγγραφή E20)· οι εξαιρέσεις ζουν εδώ (getter/setter, prefs) ώστε Λογαριασμοί & `graf_4` να δείχνουν το ίδιο σύνολο· η νεκρή `applyLocalBalanceDelta` **αφαιρέθηκε** (E22) |
 | `CategoriesProvider` | Categories + subcategories | `firstLoad` flag για UI readiness· `ensureDefaultSubcategory` (AUD-061) γράφει πραγματική default υποκατηγορία «Χωρίς Υποκατηγορία» (E122 — κοινό όνομα για έσοδα/έξοδα· σταθερό id ή auto id, μόνο επιτρεπτά πεδία) |
-| `TransactionsProvider` | Transactions ανά περίοδο | Cache + φίλτρα· `getTransactionsForPeriod` επιστρέφει **μόνο εφαρμοσμένες** κινήσεις (E110, default· opt-in `includePendingScheduled`)· `isPeriodReady` (ενεργός listener + cache + εύρος) για spent· **E118:** listeners με lease ανά period key (`core/utils/period_lease_policy.dart`) — `retainPeriod`/`releasePeriod`· ο listener κλείνει μόνο όταν φύγει ο τελευταίος κάτοχος, το cache μένει· 9 σελίδες (Ημερολόγιο, stats3, Προϋπολογισμός, input budget, graf_1/2/3/5/7) |
-| `BudgetsProvider` | Budgets + spent | **Μία** διαδρομή: `syncSpentFromCache` + fingerprint (βλ. §5.6) |
+| `TransactionsProvider` | Transactions ανά περίοδο | Cache + φίλτρα· E140: ημερολογιακά όρια ημερομηνιών (`CalendarDatePolicy`)· `getTransactionsForPeriod` επιστρέφει **μόνο εφαρμοσμένες** κινήσεις (E110, default· opt-in `includePendingScheduled`)· `isPeriodReady` (ενεργός listener + cache + εύρος) για spent· **E118:** listeners με lease ανά period key (`core/utils/period_lease_policy.dart`) — `retainPeriod`/`releasePeriod`· ο listener κλείνει μόνο όταν φύγει ο τελευταίος κάτοχος, το cache μένει· 9 σελίδες (Ημερολόγιο, stats3, Προϋπολογισμός, input budget, graf_1/2/3/5/7) |
+| `BudgetsProvider` | Budgets + spent | **Μία** διαδρομή: `syncSpentFromCache` + fingerprint (βλ. §5.6)· **E137:** κανένας αυτόματος καθαρισμός ορφανών· **E139:** typed `WriteOutcomeResult`, chunked batches ≤499, optimistic rollback/denied banners (βλ. §8.9) |
 | `NotificationsProvider` | Ειδοποιήσεις + scheduling | Timer **2 λεπτών** για catch-up recurring |
 | `TagsProvider` | Tags | Optimistic CRUD |
 | `ThemeProvider` | ThemeMode | Μόνο SharedPreferences — **χωρίς** Firestore |
@@ -548,7 +550,7 @@ lib/
 | Στοιχείο | Ρόλος |
 |---|---|
 | `core/utils/message_policy.dart` | Καθαρή πολιτική: `MessageKind` (success/info/warning/error), χρόνοι **3/3/5/6s**, semantic χρώματα + max-contrast foreground, πλάτος **560** σε οθόνες >600px, `fromError(e, action:)`, `fromProvider(message, action:)` (allowlist μόνο για τα γνωστά μηνύματα `TagsProvider`), `genericError`, `queuedMessage(isWeb, verification)` — Web queued warning **8s** χωρίς persist (AUD-047) |
-| `core/messaging/app_messenger.dart` | Presenter: `success` / `info` / `warning` / `error`, προαιρετικό `actionLabel`+`onAction`, `persist`, `messenger:` για στοχευμένο `ScaffoldMessengerState`. Ουρά ανά messenger (`Expando`)· μη-persist αντικαθίσταται, persistent προστατεύεται. `liveRegion: true` για screen readers |
+| `core/messaging/app_messenger.dart` | Presenter: `success` / `info` / `warning` / `error`, προαιρετικό `actionLabel`+`onAction`, `persist`, `messenger:` για στοχευμένο `ScaffoldMessengerState`. Ουρά ανά messenger (`Expando`)· μη-persist αντικαθίσταται, persistent προστατεύεται. `liveRegion: true` για screen readers. **E139:** `showWriteOutcome(result)` — κοινή εμφάνιση confirmed/queued/denied/failed/partial για budget writes (Web queued warning 8″ χωρίς persist) |
 | `core/errors/user_message_exception.dart` | `UserMessageException`: μήνυμα ασφαλές για χρήστη· οτιδήποτε άλλο → `MessagePolicy` generic |
 | Guard test | `test/unit/core/messaging/l11_guard_test.dart`: (1) κανένα `SnackBar(` έξω από το `app_messenger.dart`, (2) κανένα raw `$e`/`$error` σε UI sinks (taint tracking ανά αρχείο: πιάνει και `_error = e.toString(); Text(_error)`), εξαιρούνται σχόλια/logging/allowlist `MessagePolicy` και fixtures αυτοελέγχου (E82) |
 
@@ -565,14 +567,14 @@ lib/
 | Στοιχείο | Ρόλος |
 |---|---|
 | `core/utils/budget_spent_sync_policy.dart` | Καθαρό Dart (0 Firebase): `buildSpentFingerprint(...)` — ταξινομημένο αποτύπωμα `id/ποσό/account/category/subcategory/transferGroup/date/type` + `is_scheduled`/`is_executed` (E110) για κινήσεις + πεδία budgets + `rangeKey`· `shouldSyncSpent(...)` → `false` όταν `datasetReady == false` |
-| `BudgetsProvider.syncSpentFromCache(...)` (`budgets_provider.dart:210`) | Ο **μόνος** δρόμος: αν το fingerprint/range άλλαξε, καλεί `calculateSpentAmountsFromCache` + `notifyListeners()`· αλλιώς δεν κάνει τίποτα. Καλείται από `budget_page.dart` |
-| `BudgetsProvider.invalidateSpentFingerprint()` (`:245`) | Μηδενίζει το αποτύπωμα (app resume) **χωρίς** να αγγίξει το cache |
-| `calculateSpentAmountsFromCache(...)` (`:253`) | In-memory, 0 queries· `MovementSumPolicy.sum(... MovementSurface.budgets)` = μόνο έξοδα (doc kind), εκκρεμείς προγραμματισμένες έξω, άθροισμα σε cents· το matching προϋπολογισμού μένει στο `BudgetModel.matchesTransaction` |
-| `TransactionsProvider.isPeriodReady(period, start, end)` (`transactions_provider.dart:214`) | «Είναι έτοιμο το dataset;» = ενεργός listener **και** cache **και** ακριβές εύρος. Αποφασίζει **μόνο** τον υπολογισμό, ποτέ τη φόρτωση (δεν δημιουργεί βρόχο σε permission-denied) |
+| `BudgetsProvider.syncSpentFromCache(...)` (`budgets_provider.dart:177`) | Ο **μόνος** δρόμος: αν το fingerprint/range άλλαξε, καλεί `calculateSpentAmountsFromCache` + `notifyListeners()`· αλλιώς δεν κάνει τίποτα. Καλείται από `budget_page.dart` |
+| `BudgetsProvider.invalidateSpentFingerprint()` (`:212`) | Μηδενίζει το αποτύπωμα (app resume) **χωρίς** να αγγίξει το cache |
+| `calculateSpentAmountsFromCache(...)` (`:220`) | In-memory, 0 queries· `MovementSumPolicy.sum(... MovementSurface.budgets)` = μόνο έξοδα (doc kind), εκκρεμείς προγραμματισμένες έξω, άθροισμα σε cents· το matching προϋπολογισμού μένει στο `BudgetModel.matchesTransaction` |
+| `TransactionsProvider.isPeriodReady(period, start, end)` (`transactions_provider.dart:234`) | «Είναι έτοιμο το dataset;» = ενεργός listener **και** cache **και** ακριβές εύρος. Αποφασίζει **μόνο** τον υπολογισμό, ποτέ τη φόρτωση (δεν δημιουργεί βρόχο σε permission-denied) |
 
 **Αφαιρέθηκαν (E101):** `calculateSpentAmount`, `recalculateAllSpentAmounts`, `_calculateSpentAmountsAsync`, `saveBudget` (0 call sites), `isSpentCachePopulated`, ο μηδενισμός του cache στο `saveBudgetBatch` και ο επανυπολογισμός στο `updateBudgetDates`.
 
-`BudgetModel.matchesTransaction` ακολουθεί το Firestore query: `date >= startDate && date < endDate + 1 ημέρα` — περιλαμβάνει **όλη** την `endDate` (π.χ. 23:59).
+`BudgetModel.matchesTransaction` ακολουθεί το Firestore query: `date >= startDate && date < endDate + 1 ημέρα` — περιλαμβάνει **όλη** την `endDate` (π.χ. 23:59). **E140:** το άνω όριο είναι ημερολογιακή επόμενη ημέρα (`CalendarDatePolicy.dayAfter(endDate)`), όχι `+24h`, και στο `transactions_provider.dart:316-323`.
 
 ### 5.7 Session
 
@@ -748,6 +750,8 @@ machine-first, ώστε το `1.500` σε String του Firestore να σημα�
 | AUD-060 | Οι αναφορές σε διαγραμμένη/κρυφή κατηγορία ή υποκατηγορία εμφανίζονται με ετικέτα και **δεν** χάνονται από σύνολα/γραφικά· καμία εγγραφή ή διόρθωση δεδομένων· το φίλτρο τύπου για ορφανή κατηγορία χρησιμοποιεί το πρόσημο του ποσού |
 
 > Το journal δεν περιέχει ποσά/σημειώσεις και δεν αντικαθιστά την εσωτερική ουρά του Firestore· ο έλεγχος γίνεται με rules + reconciliation. Για `edit`, η επιβεβαίωση βασίζεται στις αναφορές του server doc (ίδιες/άλλες)· αλλαγή μόνο ποσού χωρίς αλλαγή αναφοράς δεν διακρίνεται από επιτυχημένη εγγραφή (L43).
+>
+> **E139 (budgets):** τα budget writes δεν χρησιμοποιούν αυτό το journal· η έκβασή τους είναι typed `WriteOutcomeResult` με Web queued warning (βλ. §8.9, L49).
 
 ### 5.18 Ενιαίο άθροισμα κινήσεων — SPoT (E127)
 
@@ -838,6 +842,8 @@ alert_threshold, allow_overspend, is_active,
 created_at, updated_at, last_modified_device_id, deleted
 ```
 
+> **E135:** `budget_type: 'total'` παραμένει μόνο για legacy docs· η εφαρμογή δεν δημιουργεί πλέον τέτοια και τα κρύβει από λίστα/ενέργειες/αθροίσματα (§8.9).
+
 **notifications**
 
 ```
@@ -884,10 +890,10 @@ schema_version (int), schema_updated_at (Timestamp)
 
 | # | Πεδία | Χρήση (query) | Κατάσταση |
 |---|---|---|---|
-| D1 | `account_id ASC`, `deleted ASC`, `date ASC`, `__name__ ASC` | Budgets spent **ανά λογαριασμό** — in-memory (`budgets_provider.dart:253`, §5.6) | ✅ ενεργό |
-| D2 | `account_id ASC`, `deleted ASC`, `date DESC`, `__name__ DESC` | Κινήσεις λογαριασμού (`transactions_show_page.dart:159-185`) | ✅ ενεργό |
+| D1 | `account_id ASC`, `deleted ASC`, `date ASC`, `__name__ ASC` | Budgets spent **ανά λογαριασμό** — in-memory (`budgets_provider.dart:220`, §5.6) | ✅ ενεργό |
+| D2 | `account_id ASC`, `deleted ASC`, `date DESC`, `__name__ DESC` | Κινήσεις λογαριασμού (`transactions_show_page.dart:160-180`) | ✅ ενεργό |
 | D3 | `category_id ASC`, `deleted ASC`, `date ASC`, `__name__ ASC` | — κανένα τρέχον query (equality-only → index merging) | ⚠️ legacy |
-| D4 | `deleted ASC`, `date ASC`, `__name__ ASC` | Περίοδος: `TransactionsProvider.loadPeriod` (`transactions_provider.dart:295-299`) + budgets spent in-memory (`budgets_provider.dart:253`, §5.6) | ✅ ενεργό |
+| D4 | `deleted ASC`, `date ASC`, `__name__ ASC` | Περίοδος: `TransactionsProvider.loadPeriod` (`transactions_provider.dart:312-324`) + budgets spent in-memory (`budgets_provider.dart:220`, §5.6) | ✅ ενεργό |
 | D5 | `deleted ASC`, `date DESC`, `__name__ DESC` | Γράφημα 6 (`graf_6_page.dart:45-53`) | ✅ ενεργό |
 | D6 | `is_scheduled ASC`, `is_executed ASC`, `deleted ASC`, `scheduled_for_date ASC`, `__name__ ASC` | Προγραμματισμένες + executor (`scheduled_transactions_service.dart:389-397, 1170-1179`) | ✅ ενεργό |
 | D7 | `user_id ASC`, `is_scheduled ASC`, `is_executed ASC`, `deleted ASC`, `scheduled_for_date ASC`, `__name__ ASC` | — κανένα query δεν φιλτράρει `user_id` | ⚠️ legacy |
@@ -1025,6 +1031,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 - `DebugConfig._debug = false` (default OFF).
 - `DebugConfig.print()` — κανονικά logs, `DebugConfig.startup()` — χρόνοι εκκίνησης.
 - `if (!kIsWeb) FirebaseFirestore.setLoggingEnabled(DebugConfig.isDebug)` (`main.dart:278–280`, E133: στο Web αποφεύγεται το platform singleton πριν τα `Settings`).
+- **E143:** αφαιρέθηκε το debug block «ΑΦΑΙΡΕΣΕ ΜΕΤΑ» από το `_moveGroupedBudget` (`budget_page.dart`) — κανένα print UUID/ποσών.
 
 ### 8.6 Theme & τοπικοποίηση
 
@@ -1052,16 +1059,22 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 
 ### 8.9 Budgets
 
-- `budget_type`: `total` / `category` / `subcategory`.
-- `matchesTransaction(...)` αποφασίζει αν μια συναλλαγή «πέφτει» στο budget.
+- `budget_type`: `total` / `category` / `subcategory`. **E135:** νέοι `total` δεν δημιουργούνται (`stats4` γράφει μόνο category/subcategory)· τα legacy `total` κρύβονται από λίστα/ενέργειες/αθροίσματα και εμφανίζονται μόνο σε banner με πλήθος και ρητό καθαρισμό (επιβεβαίωση → `deleteBudgetBatch`). Το `groupActionMembers` εξαιρεί legacy `total`.
+- `matchesTransaction(...)` αποφασίζει αν μια συναλλαγή «πέφτει» στο budget· **E140:** τα όρια ημερομηνιών είναι ημερολογιακά (`CalendarDatePolicy.dayAfter`), χωρίς `+24h`/DST.
 - Spent: **μία** διαδρομή — `BudgetsProvider.syncSpentFromCache(...)` από το cache των κινήσεων (E101, βλ. §5.6).
-- **E106 (30/11/2026) — επεξεργασία χωρίς σιωπηλή διαγραφή.** Η φόρμα δεν αποφασίζει μόνη της: `core/utils/budget_edit_policy.dart` (καθαρό Dart) παράγει το prefill και το πλάνο αποθήκευσης.
+- **E106/E135–E136 — επεξεργασία χωρίς σιωπηλή διαγραφή.** Η φόρμα δεν αποφασίζει μόνη της: `core/utils/budget_edit_policy.dart` (καθαρό Dart) παράγει το prefill και το πλάνο αποθήκευσης.
   - `buildPrefill`: ποσό κατηγορίας διατηρείται (`manualCategories`) όταν δεν υπάρχουν ποσά υποκατηγοριών· αλλιώς η κατηγορία δείχνει το άθροισμά τους· μηδενικά/αρνητικά δεν σβήνουν θετικό αποθηκευμένο ποσό.
   - `buildPlan`: επαναχρήση uuid για ίδιο `(categoryId, subcategoryId)` — νέο id μόνο για νέες γραμμές· `created_at`/`last_modified_device_id` διατηρούνται.
   - Κενή φόρμα → `isBlocked` + `budgetNothingToSave` (καμία κλήση `saveBudgetBatch`).
   - Αφαίρεση ποσών → `AlertDialog` επιβεβαίωσης με πλήθος πριν από το batch (`deleteUuids`).
-  - Εγγραφές που η φόρμα δεν αναπαριστά (`total`, ανενεργές, κατηγορίες/υποκατηγορίες εκτός λίστας) **δεν** διαγράφονται.
-  - `BudgetsProvider` έχει `_disposed` guard σε listeners/`notifyListeners()`.
+  - Εγγραφές που η φόρμα δεν αναπαριστά (`total`, ανενεργές, κατηγορίες/υποκατηγορίες εκτός λίστας) **δεν** διαγράφονται· **E136:** `carryPreservedToGroup`/`BudgetModel.withGroupIdentity` τις μεταφέρει στη νέα ταυτότητα ομάδας (νέο όνομα/λογαριασμός/ημερομηνίες/`period_type`/`updated_at`, ίδιο uuid/ποσό/τύπος/κατηγορία) στο ίδιο batch.
+  - **E137:** κανένας αυτόματος cleanup ορφανών budgets· `deleteBudgetBatch` μόνο από ρητές ενέργειες χρήστη.
+- **E138:** `BudgetEditPolicy.totalUsedCents`/`totalUsed` — «χρησιμοποιημένο» είναι μόνο το άθροισμα των ποσών κατηγοριών (όχι και των υποκατηγοριών)· ίδια πηγή για warning ορίου και pie.
+- **E139:** `saveBudgetBatch`/`deleteBudgetBatch`/`updateBudgetDates` επιστρέφουν `WriteOutcomeResult` (`confirmed`/`queued`/`denied`/`failed`, partial)· `BudgetBatchPolicy` chunks ≤499· optimistic updates με guarded rollback/denied banners· `AppMessenger.showWriteOutcome` για ειλικρινή μηνύματα (Web queued warning 8″ χωρίς persist)· κανένα νέο budget journal (L49).
+- **E141:** «Εβδομάδα» Δευτέρα–Κυριακή με τοπικά μεσάνυχτα μέσω `CalendarDatePolicy.startOfWeek`/`endOfWeek` (όχι ώρα/DST).
+- **E142:** theme-aware χρώματα στις σελίδες budget (chart/legend, διάλογοι, error banner, κουμπιά, progress, borders/shadows).
+- **E143:** αφαιρέθηκαν debug prints UUID/ποσών από `_moveGroupedBudget`.
+- `BudgetsProvider` έχει `_disposed` guard σε listeners/`notifyListeners()`.
 
 ### 8.10 Accessibility
 
@@ -1198,6 +1211,7 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 | L46 | **AUD-047 UI χωρίς widget tests:** `transactions_show_page`, `home_page`, `transaction_entry_details_step` δεν έχουν widget tests· οι αλλαγές τους καλύπτονται μόνο από `analyze` + χειροκίνητο smoke (το νέο layout `Column` + `Expanded` ελέγχεται σε στενή οθόνη/desktop/μεγάλο text scale) | §5.17 |
 | L47 | **AUD-047 reconcile race:** reconcile που ξεκίνησε πριν προστεθεί νέα γραμμή journal επιστρέφει το τρέχον future· η νέα γραμμή ελέγχεται στην επόμενη επαναφορά δικτύου ή εκκίνηση (όχι σιωπηλή απώλεια) | §5.17 |
 | L48 | **AUD-047 «Κατάλαβα» = όλα:** καθαρίζει όλα τα rejected, όχι μόνο τα 3 που φαίνονται· η υπόδειξη το δηλώνει ρητά | §5.17 |
+| L49 | **Budget offline (E139):** δεν υπάρχει persistent budget journal· στο Web (memory-only cache) queued budget writes χάνονται με reload — μόνο μη-persistent warning 8″· σε Android/Windows μένουν στην τοπική ουρά Firestore | §8.3, §8.9 |
 
 ---
 

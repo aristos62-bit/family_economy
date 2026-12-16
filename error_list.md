@@ -185,6 +185,7 @@
 | Ημερομηνία | Περιοχή | Εύρημα | Επίπτωση | Πρόταση διόρθωσης | Προτεραιότητα | Κατάσταση |
 |---|---|---|---|---|---|---|
 | 2026-12-16 | Docs — `DESIGN.md` / `oldsessions.md` / `error_list.md` / `oldsessions/112` | Ασυμφωνίες μετά τα AUD-047/E132/E133/E134: έκδοση `2.4.13+53`→`2.4.14+54` (6 σημεία), 144→**146** Dart αρχεία, §3.2 χωρίς `offline_rejected_banner.dart`, `AccessibilityService` 59→**57**, §5.1 72/32→**71/31** (UI 31/11), μετατοπισμένα line refs (§4.1/§4.4/§6.2/§6.3/§8.5/§11, `transactions_show_page.dart`), §8.3 offline writes Web + journal kind `delete`, §5.5 Web queued warning 8″, §5.17 τίτλος/E134, «Τελευταίο κεφάλαιο 111→112», quality gates device `2.4.14+54`/Chrome smoke, 17→**16** ανοιχτά (AUD-045/046/048), E111 φραστική/`accessibility_service.dart:36`/E134 `L135-141` | Παραπλανητική τεκμηρίωση | Ενημέρωση docs (χωρίς κώδικα/version bump) | P4 | ✅ FIXED 2026-12-16 |
+| 2026-12-16 | Docs — `DESIGN.md` / `oldsessions.md` / `README.md` / `error_list.md` | Ασυμφωνίες μετά τα E135–E143: έκδοση `2.4.14+54`→`2.4.15+55` (§1.1/§1.5.2/footer), 146→**148** Dart αρχεία, §3.2 χωρίς `budget_batch_policy.dart`/`calendar_date_policy.dart` & E135–E143 περιγραφές, §5.5/§8.5/§8.9 χωρίς E135–E143, μετατοπισμένα line refs (§5.6/§6.3), §11 L49 budget offline, README «ανά σύνολο», `oldsessions.md` τρέχουσα κατάσταση/device test/6904 γρ., `oldsessions/113` διαδρομή `core/messaging/app_messenger.dart` | Παραπλανητική τεκμηρίωση | Ενημέρωση docs (χωρίς κώδικα/version bump) | P4 | ✅ FIXED 2026-12-16 |
 
 ## Μελλοντικά Features
 
