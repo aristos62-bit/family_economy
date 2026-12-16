@@ -134,6 +134,9 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
 
   void _onRejectedChanged() {
     if (!mounted) return;
+    // E134: το «Κατάλαβα» αδειάζει τη λίστα χωρίς αλλαγή δεδομένων — καμία
+    // περιττή επαναφόρτωση/spinner.
+    if (OfflineTransactionReconciler.instance.rejected.value.isEmpty) return;
     _loadTransactions();
   }
 
