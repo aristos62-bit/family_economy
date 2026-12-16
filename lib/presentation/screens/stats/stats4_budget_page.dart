@@ -32,6 +32,7 @@ import 'package:family_economy/core/utils/number_display.dart';
 import 'package:family_economy/core/utils/period_lease_policy.dart';
 import 'package:family_economy/core/utils/stats4_policy.dart';
 import 'package:family_economy/core/utils/subcategory_policy.dart';
+import 'package:family_economy/core/utils/write_outcome.dart';
 import 'package:family_economy/models/budget_model.dart';
 import 'package:family_economy/providers/budgets_provider.dart';
 import 'package:family_economy/providers/categories_provider.dart';
@@ -889,7 +890,6 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
     try {
       final userId = context.session.userId;
       final budgetsP = context.read<BudgetsProvider>();
-      final offline = context.read<ConnectivityService>().isConfirmedOffline;
       final now = DateTime.now();
       final periodType = _getPeriodTypeString();
 
@@ -940,12 +940,7 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
         );
       }
 
-      // 1. Budget Συνόλου = άθροισμα των στρογγυλοποιημένων κατηγοριών
-      final totalSuggested =
-          results.fold(0.0, (s, r) => s + r.suggestedBudget);
-      toSave.add(make(budgetType: 'total', amount: totalSuggested));
-
-      // 2. Budget ανά κατηγορία + υποκατηγορία
+      // E135: μόνο κατηγορίες/υποκατηγορίες — κανένα legacy budget «total».
       for (final cat in results) {
         toSave.add(make(
           budgetType: 'category',
@@ -967,8 +962,8 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
         }
       }
 
-      // Ενιαία διαδρομή αποθήκευσης: όριο 499, optimistic update, denied → rethrow.
-      await budgetsP.saveBudgetBatch(
+      // Ενιαία διαδρομή αποθήκευσης: όριο 499, optimistic update, typed έκβαση.
+      final result = await budgetsP.saveBudgetBatch(
         toSave,
         createUuids: createUuids,
         deleteUuids: replaceUuids,
@@ -978,14 +973,15 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
 
       setState(() {
         _isSavingBudget = false;
-        _budgetSaved = true;
+        _budgetSaved = result.outcome == WriteOutcome.confirmed;
       });
 
-      _showSnack(
-        offline
-            ? 'Οι προϋπολογισμοί αποθηκεύτηκαν τοπικά (θα συγχρονιστούν αργότερα).'
-            : 'Οι προϋπολογισμοί δημιουργήθηκαν επιτυχώς στη σελίδα Προϋπολογισμών!',
-        isError: false,
+      AppMessenger.showWriteOutcome(
+        context,
+        result,
+        successText:
+            'Οι προϋπολογισμοί δημιουργήθηκαν επιτυχώς στη σελίδα Προϋπολογισμών!',
+        failureAction: 'αποθήκευσης',
       );
     } catch (e) {
       if (!mounted) return;

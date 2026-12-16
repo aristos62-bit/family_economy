@@ -11,6 +11,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:family_economy/core/utils/account_balance.dart';
+import 'package:family_economy/core/utils/calendar_date_policy.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/period_lease_policy.dart';
@@ -313,7 +314,13 @@ class TransactionsProvider extends ChangeNotifier {
           .doc(uid)
           .collection('transactions')
           .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(startDate))
-          .where('date', isLessThan: Timestamp.fromDate(endDate.add(const Duration(days: 1))))
+          // E140: αποκλειστικό άνω όριο = μεσάνυχτα της επόμενης ημερομηνίας.
+          .where(
+            'date',
+            isLessThan: Timestamp.fromDate(
+              CalendarDatePolicy.dayAfter(endDate),
+            ),
+          )
           .where('deleted', isEqualTo: false)
           .snapshots()
           .listen(

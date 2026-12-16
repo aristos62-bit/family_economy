@@ -20,7 +20,8 @@ import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
-import 'package:family_economy/core/utils/message_policy.dart';
+import 'package:family_economy/core/utils/write_outcome.dart';
+import 'package:family_economy/core/utils/budget_edit_policy.dart';
 
 import 'package:family_economy/models/budget_model.dart';
 import 'package:family_economy/providers/accounts_provider.dart';
@@ -139,10 +140,13 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
       Offset.zero & overlay.size,
     );
 
+    final brightness = context.brightness;
+    final infoColor = ColorsUI.getInfo(brightness);
+    final errorColor = ColorsUI.getError(brightness);
     final result = await showMenu<String>(
       context: context,
       position: position,
-      items: const [
+      items: [
         PopupMenuItem<String>(
           value: 'edit',
           child: Row(
@@ -160,11 +164,11 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
           value: 'move',
           child: Row(
             children: [
-              Icon(Icons.drive_file_move, color: Colors.blue, size: 20),
+              Icon(Icons.drive_file_move, color: infoColor, size: 20),
               SizedBox(width: 8),
               Text(
                 'Μετακίνηση',
-                style: TextStyle(color: Colors.blue, fontSize: 16),
+                style: TextStyle(color: infoColor, fontSize: 16),
               ),
             ],
           ),
@@ -173,11 +177,11 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
           value: 'delete',
           child: Row(
             children: [
-              Icon(Icons.delete, color: Colors.red, size: 20),
+              Icon(Icons.delete, color: errorColor, size: 20),
               SizedBox(width: 8),
               Text(
                 'Διαγραφή Προϋπολογισμού',
-                style: TextStyle(color: Colors.red, fontSize: 16),
+                style: TextStyle(color: errorColor, fontSize: 16),
               ),
             ],
           ),
@@ -205,14 +209,10 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
     // Use the first budget's key fields to find ALL budgets in this group
     final firstModel = groupBudgets.first.model;
 
-    final allGroupBudgets = budgetsP.budgets.where((b) {
-      // Match by name, accountId, startDate, endDate
-      final sameName = b.name == firstModel.name;
-      final sameAccount = b.accountId == firstModel.accountId;
-      final sameStart = b.startDate.isAtSameMomentAs(firstModel.startDate);
-      final sameEnd = b.endDate.isAtSameMomentAs(firstModel.endDate);
-      return sameName && sameAccount && sameStart && sameEnd;
-    }).toList();
+    final allGroupBudgets = BudgetEditPolicy.groupActionMembers(
+      budgets: budgetsP.budgets,
+      anchor: firstModel,
+    );
 
     final existing = allGroupBudgets;
 
@@ -221,7 +221,7 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
     final categoriesP = context.read<CategoriesProvider>();
     final transactionsP = context.read<TransactionsProvider>();
 
-    final result = await Navigator.push(
+    final result = await Navigator.push<WriteOutcomeResult>(
       context,
       MaterialPageRoute(
         builder: (_) => MultiProvider(
@@ -243,9 +243,13 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
       ),
     );
 
-    if (result == true) {
-      // Providers are real-time, nothing else needed.
-    }
+    if (!mounted || result == null) return;
+    AppMessenger.showWriteOutcome(
+      context,
+      result,
+      successText: null,
+      failureAction: 'αποθήκευσης προϋπολογισμού',
+    );
   }
 
   Future<void> _deleteGroupedBudget(
@@ -254,58 +258,60 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
   ) async {
     final shouldDelete = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Διαγραφή Προϋπολογισμού'),
-        content: Text(
-          'Θα διαγραφούν ${groupBudgets.length} κατηγορίες από τον προϋπολογισμό;',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Όχι'),
+      builder: (dialogContext) {
+        final errorColor = ColorsUI.getError(
+          Theme.of(dialogContext).brightness,
+        );
+        return AlertDialog(
+          title: const Text('Διαγραφή Προϋπολογισμού'),
+          content: Text(
+            'Θα διαγραφούν ${groupBudgets.length} κατηγορίες από τον προϋπολογισμό;',
           ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text('Ναι', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Όχι'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              style: ElevatedButton.styleFrom(backgroundColor: errorColor),
+              child: Text(
+                'Ναι',
+                style: TextStyle(
+                  color: ColorsUI.getAccessibleTextColor(errorColor),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
 
     if (shouldDelete != true || !mounted) return;
 
-    try {
-      // ✅ FIX: Βρες ΟΛΑ τα budgets του group (category + subcategory)
-      // ώστε να μην μένουν ορφανά subcategory records στο Firestore
-      final firstModel = groupBudgets.first.model;
-      final allGroupBudgets = budgetsProvider.budgets.where((b) {
-        final sameName = b.name == firstModel.name;
-        final sameAccount = b.accountId == firstModel.accountId;
-        final sameStart = b.startDate.isAtSameMomentAs(firstModel.startDate);
-        final sameEnd = b.endDate.isAtSameMomentAs(firstModel.endDate);
-        return sameName && sameAccount && sameStart && sameEnd;
-      }).toList();
+    // ✅ FIX: Βρες ΟΛΑ τα budgets του group (category + subcategory)
+    // ώστε να μην μένουν ορφανά subcategory records στο Firestore
+    final firstModel = groupBudgets.first.model;
+    final allGroupBudgets = BudgetEditPolicy.groupActionMembers(
+      budgets: budgetsProvider.budgets,
+      anchor: firstModel,
+    );
 
-      final uuids = allGroupBudgets.map((e) => e.uuid).toList();
+    final uuids = allGroupBudgets.map((e) => e.uuid).toList();
 
-      DebugConfig.print(
-        '[DELETE] Διαγραφή ${uuids.length} budgets (category + subcategory)',
-      );
+    DebugConfig.print(
+      '[DELETE] Διαγραφή ${uuids.length} budgets (category + subcategory)',
+    );
 
-      // SEC-007: επιτυχία μόνο μετά το await — αν οι κανόνες αρνηθούν,
-      // το catch δείχνει το πραγματικό μήνυμα και όχι ψευδή επιτυχία.
-      await budgetsProvider.deleteBudgetBatch(uuids);
+    final result = await budgetsProvider.deleteBudgetBatch(uuids);
 
-      if (!mounted) return;
-      AppMessenger.success(context, 'Ο προϋπολογισμός διαγράφηκε');
-    } catch (e) {
-      if (!mounted) return;
-      AppMessenger.error(
-        context,
-        MessagePolicy.fromError(e, action: 'διαγραφής προϋπολογισμού'),
-      );
-    }
+    if (!mounted) return;
+    AppMessenger.showWriteOutcome(
+      context,
+      result,
+      successText: 'Ο προϋπολογισμός διαγράφηκε',
+      failureAction: 'διαγραφής προϋπολογισμού',
+    );
   }
 
   Future<void> _moveGroupedBudget(
@@ -471,24 +477,28 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.blue.withValues(alpha: 0.1),
+                      color: ColorsUI.getInfo(
+                        context.brightness,
+                      ).withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: Colors.blue),
+                      border: Border.all(
+                        color: ColorsUI.getInfo(context.brightness),
+                      ),
                     ),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.info_outline,
-                          color: Colors.blue,
+                          color: ColorsUI.getInfo(context.brightness),
                           size: 20,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
                             'Θα μετακινηθεί στο διάστημα:\n${DateFormat('dd/MM/yyyy').format(newStartDate!)} - ${DateFormat('dd/MM/yyyy').format(newEndDate!)}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 12,
-                              color: Colors.blue,
+                              color: ColorsUI.getInfo(context.brightness),
                             ),
                           ),
                         ),
@@ -525,48 +535,25 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
 
     if (result != true || newStartDate == null || newEndDate == null) return;
 
-    try {
-      final firstModel = groupBudgets.first.model;
-      final allGroupBudgets = budgetsProvider.budgets.where((b) {
-        final sameName = b.name == firstModel.name;
-        final sameAccount = b.accountId == firstModel.accountId;
-        final sameStart = b.startDate.isAtSameMomentAs(firstModel.startDate);
-        final sameEnd = b.endDate.isAtSameMomentAs(firstModel.endDate);
-        return sameName && sameAccount && sameStart && sameEnd;
-      }).toList();
+    final firstModel = groupBudgets.first.model;
+    final allGroupBudgets = BudgetEditPolicy.groupActionMembers(
+      budgets: budgetsProvider.budgets,
+      anchor: firstModel,
+    );
 
-      // DEBUG - ΑΦΑΙΡΕΣΕ ΜΕΤΑ
-      DebugConfig.print('[MOVE] groupBudgets (visible): ${groupBudgets.length}');
-      for (final b in groupBudgets) {
-        DebugConfig.print(
-          '  [visible] uuid=${b.budgetUuid} cat=${b.categoryName} sub=${b.subcategoryId} amount=${b.amount}',
-        );
-      }
-      DebugConfig.print('[MOVE] allGroupBudgets (queried): ${allGroupBudgets.length}');
-      for (final b in allGroupBudgets) {
-        DebugConfig.print(
-          '  [all] uuid=${b.uuid} type=${b.budgetType} cat=${b.categoryId} sub=${b.subcategoryId} amount=${b.amount}',
-        );
-      }
+    final moveResult = await budgetsProvider.updateBudgetDates(
+      groupBudgets: allGroupBudgets,
+      newStartDate: newStartDate!,
+      newEndDate: newEndDate!,
+    );
 
-      await budgetsProvider.updateBudgetDates(
-        groupBudgets: allGroupBudgets,
-        newStartDate: newStartDate!,
-        newEndDate: newEndDate!,
-      );
-
-      if (!mounted) return;
-      AppMessenger.success(
-        context,
-        'Ο προϋπολογισμός μετακινήθηκε στο νέο διάστημα',
-      );
-    } catch (e) {
-      if (!mounted) return;
-      AppMessenger.error(
-        context,
-        MessagePolicy.fromError(e, action: 'μετακίνησης προϋπολογισμού'),
-      );
-    }
+    if (!mounted) return;
+    AppMessenger.showWriteOutcome(
+      context,
+      moveResult,
+      successText: 'Ο προϋπολογισμός μετακινήθηκε στο νέο διάστημα',
+      failureAction: 'μετακίνησης προϋπολογισμού',
+    );
   }
 
   Future<void> _addNewBudget() async {
@@ -576,7 +563,7 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
     final budgetsP = context.read<BudgetsProvider>();
     final transactionsP = context.read<TransactionsProvider>();
 
-    final result = await Navigator.push(
+    final result = await Navigator.push<WriteOutcomeResult>(
       context,
       MaterialPageRoute(
         builder: (_) => MultiProvider(
@@ -598,9 +585,13 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
       ),
     );
 
-    if (result == true) {
-      // Providers are real-time.
-    }
+    if (!mounted || result == null) return;
+    AppMessenger.showWriteOutcome(
+      context,
+      result,
+      successText: null,
+      failureAction: 'αποθήκευσης προϋπολογισμού',
+    );
   }
 
   // ============================================================
@@ -733,6 +724,120 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
     );
   }
 
+  /// E135: παλιοί προϋπολογισμοί `total` — κρυμμένοι από τη λίστα και τις
+  /// ενέργειες ομάδας· διαγράφονται μόνο με ρητή επιβεβαίωση του χρήστη.
+  Widget _buildLegacyTotalBanner(
+    BuildContext context,
+    List<BudgetModel> legacyTotals,
+  ) {
+    final brightness = Theme.of(context).brightness;
+    final warningColor = ColorsUI.getWarning(brightness);
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Container(
+        width: double.infinity,
+        margin: const EdgeInsets.fromLTRB(12, 12, 12, 0),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: warningColor.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: warningColor.withValues(alpha: 0.45)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(
+              child: Icon(
+                Icons.info_outline_rounded,
+                size: 20,
+                color: warningColor,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Παλιοί προϋπολογισμοί συνόλου: ${legacyTotals.length}',
+                    style: TypographyUI.bodyMedium(brightness).copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: context.cText,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Δεν εμφανίζονται πλέον στη λίστα. Ο καθαρισμός διαγράφει '
+                    'μόνο αυτές τις παλιές εγγραφές.',
+                    style: TypographyUI.bodySmall(
+                      brightness,
+                    ).copyWith(color: context.cText2),
+                  ),
+                  const SizedBox(height: 8),
+                  Semantics(
+                    button: true,
+                    label: 'Καθαρισμός παλιών προϋπολογισμών συνόλου',
+                    child: OutlinedButton(
+                      onPressed: () =>
+                          _confirmCleanupLegacyTotalBudgets(legacyTotals),
+                      child: const Text('Καθαρισμός παλιών συνόλων'),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _confirmCleanupLegacyTotalBudgets(
+    List<BudgetModel> legacyTotals,
+  ) async {
+    final uuids = legacyTotals.map((b) => b.uuid).toList(growable: false);
+    if (uuids.isEmpty) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Καθαρισμός παλιών προϋπολογισμών συνόλου'),
+        content: Text(
+          uuids.length == 1
+              ? 'Θα διαγραφεί 1 παλιός προϋπολογισμός συνόλου. Οι '
+                    'προϋπολογισμοί κατηγοριών και υποκατηγοριών δεν αλλάζουν.'
+              : 'Θα διαγραφούν ${uuids.length} παλιοί προϋπολογισμοί συνόλου. '
+                    'Οι προϋπολογισμοί κατηγοριών και υποκατηγοριών δεν '
+                    'αλλάζουν.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Άκυρο'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Διαγραφή'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    final budgetsP = context.read<BudgetsProvider>();
+    final result = await budgetsP.deleteBudgetBatch(uuids);
+
+    if (!mounted) return;
+    AppMessenger.showWriteOutcome(
+      context,
+      result,
+      successText: 'Οι παλιοί προϋπολογισμοί συνόλου διαγράφηκαν',
+      failureAction: 'καθαρισμού παλιών συνόλων',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     // session available if you need it later (δεν το περνάμε στο InputBudgetPage)
@@ -747,8 +852,12 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
       builder: (context, budgetsP, accountsP, categoriesP, transactionsP, _) {
         final loading = budgetsP.isLoading;
 
-        final visibleBudgets = budgetsP.budgets
-            .where((b) => !b.isSubcategoryBudget)
+        final activeBudgets = budgetsP.budgets;
+        final legacyTotals = activeBudgets
+            .where((b) => b.isTotalBudget)
+            .toList(growable: false);
+        final visibleBudgets = activeBudgets
+            .where((b) => !b.isSubcategoryBudget && !b.isTotalBudget)
             .toList();
 
         _ensureTransactionsListenerAndRecalc(
@@ -924,35 +1033,34 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                             vertical: 3,
                                           ),
                                           decoration: BoxDecoration(
-                                            color:
-                                                Theme.of(context).brightness ==
-                                                    Brightness.dark
-                                                ? (firstBudget.accountName !=
-                                                          null
-                                                      ? Colors.blue.withValues(
-                                                          alpha: 0.20,
-                                                        )
-                                                      : Colors.grey.withValues(
-                                                          alpha: 0.20,
-                                                        ))
-                                                : (firstBudget.accountName !=
-                                                          null
-                                                      ? Colors.blue.shade50
-                                                      : Colors.grey.shade100),
+                                            color: (firstBudget.accountName !=
+                                                        null
+                                                    ? ColorsUI.getInfo(
+                                                        context.brightness,
+                                                      )
+                                                    : ColorsUI.getTextSecondary(
+                                                        context.brightness,
+                                                      ))
+                                                .withValues(
+                                                  alpha:
+                                                      context.brightness ==
+                                                          Brightness.dark
+                                                      ? 0.22
+                                                      : 0.12,
+                                                ),
                                             borderRadius: BorderRadius.circular(
                                               8,
                                             ),
                                             border: Border.all(
-                                              color:
-                                                  Theme.of(
-                                                        context,
-                                                      ).brightness ==
-                                                      Brightness.dark
-                                                  ? (firstBudget.accountName !=
-                                                            null
-                                                        ? Colors.blue.shade300
-                                                        : Colors.grey.shade400)
-                                                  : Colors.transparent,
+                                              color: (firstBudget.accountName !=
+                                                          null
+                                                      ? ColorsUI.getInfo(
+                                                          context.brightness,
+                                                        )
+                                                      : ColorsUI.getTextSecondary(
+                                                          context.brightness,
+                                                        ))
+                                                  .withValues(alpha: 0.45),
                                               width: 1,
                                             ),
                                           ),
@@ -964,12 +1072,9 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                               color:
                                                   firstBudget.accountName !=
                                                       null
-                                                  ? (Theme.of(
-                                                              context,
-                                                            ).brightness ==
-                                                            Brightness.dark
-                                                        ? Colors.blue.shade200
-                                                        : Colors.blue.shade700)
+                                                  ? ColorsUI.getInfo(
+                                                      context.brightness,
+                                                    )
                                                   : context.cText2,
                                             ),
                                           ),
@@ -1020,6 +1125,13 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
 
                                     // Κατηγορίες
                                     ...sortedGroup.map((b) {
+                                      final brightness = context.brightness;
+                                      final successColor = ColorsUI.getSuccess(
+                                        brightness,
+                                      );
+                                      final errorColor = ColorsUI.getError(
+                                        brightness,
+                                      );
                                       final amount = b.amount;
                                       final spent = b.spentAmount;
                                       final pct = (spent / amount).clamp(0, 1);
@@ -1218,8 +1330,10 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                                             child: Container(
                                                               height: 5,
                                                               decoration: BoxDecoration(
-                                                                color: Colors
-                                                                    .grey[300],
+                                                                color: ColorsUI
+                                                                    .getBorder(
+                                                                      brightness,
+                                                                    ),
                                                                 borderRadius:
                                                                     BorderRadius.circular(
                                                                       3,
@@ -1236,8 +1350,8 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                                                       widthFactor:
                                                                           progress,
                                                                       child: Container(
-                                                                        color: Colors
-                                                                            .green,
+                                                                        color:
+                                                                            successColor,
                                                                       ),
                                                                     ),
                                                                     if (overspent)
@@ -1248,7 +1362,7 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                                                             Alignment.centerRight,
                                                                         child: Container(
                                                                           color:
-                                                                              Colors.red,
+                                                                              errorColor,
                                                                         ),
                                                                       ),
                                                                   ],
@@ -1273,8 +1387,7 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                                                   fontSize: 11,
                                                                   color:
                                                                       overspent
-                                                                      ? Colors
-                                                                            .red
+                                                                      ? errorColor
                                                                       : context
                                                                             .cText2,
                                                                   fontWeight:
@@ -1288,12 +1401,8 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                                                   fontSize: 11,
                                                                   color:
                                                                       overspent
-                                                                      ? Colors
-                                                                            .red
-                                                                      : (Theme.of(context).brightness ==
-                                                                                Brightness.dark
-                                                                            ? Colors.green.shade300
-                                                                            : Colors.green.shade700),
+                                                                      ? errorColor
+                                                                      : successColor,
                                                                   fontWeight:
                                                                       FontWeight
                                                                           .bold,
@@ -1389,9 +1498,10 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                                           child: Container(
                                                             width: 2,
                                                             height: 40,
-                                                            color: Colors
-                                                                .grey
-                                                                .shade300,
+                                                            color:
+                                                                ColorsUI.getBorder(
+                                                                  brightness,
+                                                                ),
                                                             margin:
                                                                 const EdgeInsets.only(
                                                                   right: 8,
@@ -1450,8 +1560,10 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                                                 child: Container(
                                                                   height: 3,
                                                                   decoration: BoxDecoration(
-                                                                    color: Colors
-                                                                        .grey[300],
+                                                                    color: ColorsUI
+                                                                        .getBorder(
+                                                                          brightness,
+                                                                        ),
                                                                     borderRadius:
                                                                         BorderRadius.circular(
                                                                           2,
@@ -1471,8 +1583,8 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                                                       child: Container(
                                                                         color:
                                                                             subOverspent
-                                                                            ? Colors.red
-                                                                            : Colors.green,
+                                                                            ? errorColor
+                                                                            : successColor,
                                                                       ),
                                                                     ),
                                                                   ),
@@ -1496,7 +1608,7 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                                                           10,
                                                                       color:
                                                                           subOverspent
-                                                                          ? Colors.red
+                                                                          ? errorColor
                                                                           : context.cText2,
                                                                     ),
                                                                   ),
@@ -1510,8 +1622,8 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                                                               .bold,
                                                                       color:
                                                                           subOverspent
-                                                                          ? Colors.red
-                                                                          : Colors.green.shade700,
+                                                                          ? errorColor
+                                                                          : successColor,
                                                                     ),
                                                                   ),
                                                                 ],
@@ -1533,11 +1645,9 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
 
                                     // Διαχωριστική γραμμή
                                     Divider(
-                                      color:
-                                          Theme.of(context).brightness ==
-                                              Brightness.dark
-                                          ? Colors.grey.shade700
-                                          : Colors.grey.shade300,
+                                      color: ColorsUI.getDivider(
+                                        context.brightness,
+                                      ),
                                       thickness: 1,
                                       height: 16,
                                     ),
@@ -1572,8 +1682,12 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                                   fontWeight: FontWeight.bold,
                                                   color:
                                                       totalSpent <= totalAmount
-                                                      ? Colors.green.shade700
-                                                      : Colors.red.shade600,
+                                                      ? ColorsUI.getSuccess(
+                                                          context.brightness,
+                                                        )
+                                                      : ColorsUI.getError(
+                                                          context.brightness,
+                                                        ),
                                                 ),
                                               ),
                                             ],
@@ -1595,7 +1709,9 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                                 style: TextStyle(
                                                   fontSize: 13,
                                                   fontWeight: FontWeight.bold,
-                                                  color: Colors.blue.shade700,
+                                                  color: ColorsUI.getInfo(
+                                                    context.brightness,
+                                                  ),
                                                 ),
                                               ),
                                             ],
@@ -1614,7 +1730,7 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                   right: 20,
                   bottom: 5,
                   child: FloatingActionButton(
-                    backgroundColor: Colors.blue,
+                    backgroundColor: context.cPrimary,
                     onPressed: _addNewBudget,
                     tooltip: 'Προσθήκη νέου προϋπολογισμού',
                     child: ExcludeSemantics(
@@ -1632,6 +1748,8 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
               children: [
                 if (budgetsP.writeError != null)
                   _buildWriteErrorBanner(context, budgetsP),
+                if (legacyTotals.isNotEmpty)
+                  _buildLegacyTotalBanner(context, legacyTotals),
                 Expanded(child: content),
               ],
             );

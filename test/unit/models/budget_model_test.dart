@@ -8,6 +8,8 @@ BudgetModel _budget({
   String? categoryId,
   String? subcategoryId,
   String? accountId,
+  DateTime? startDate,
+  DateTime? endDate,
 }) {
   return BudgetModel(
     uuid: 'b1',
@@ -17,8 +19,8 @@ BudgetModel _budget({
     subcategoryId: subcategoryId,
     accountId: accountId,
     periodType: 'monthly',
-    startDate: DateTime(2026, 5, 1),
-    endDate: DateTime(2026, 5, 31),
+    startDate: startDate ?? DateTime(2026, 5, 1),
+    endDate: endDate ?? DateTime(2026, 5, 31),
     amount: 500.0,
     createdAt: DateTime(2026, 5, 1),
     updatedAt: DateTime(2026, 5, 1),
@@ -101,6 +103,22 @@ void main() {
       );
     });
 
+    test('E140: συμπεριλαμβάνει όλη την ημέρα αλλαγής ώρας (25/10/2026)', () {
+      final b = _budget(
+        budgetType: 'total',
+        startDate: DateTime(2026, 10, 25),
+        endDate: DateTime(2026, 10, 25),
+      );
+      expect(
+        b.matchesTransaction(_tx(date: DateTime(2026, 10, 25, 23, 30))),
+        isTrue,
+      );
+      expect(
+        b.matchesTransaction(_tx(date: DateTime(2026, 10, 26, 0, 0))),
+        isFalse,
+      );
+    });
+
     test('rejects out-of-range dates', () {
       final b = _budget(budgetType: 'total');
       expect(b.matchesTransaction(_tx(date: DateTime(2026, 4, 30))), isFalse);
@@ -131,6 +149,59 @@ void main() {
 
       expect(map['start_date'], '2026-05-01');
       expect(map['end_date'], '2026-05-31');
+    });
+  });
+
+  group('BudgetModel.withGroupIdentity — E136', () {
+    test('μεταφέρει ταυτότητα, καθαρίζει nullable και κρατά uuid/ποσό', () {
+      final original = BudgetModel(
+        uuid: 'b-old',
+        userId: 'u1',
+        name: 'Παλιό',
+        budgetType: 'subcategory',
+        categoryId: 'c1',
+        subcategoryId: 's1',
+        accountId: 'a1',
+        periodType: 'monthly',
+        startDate: DateTime(2026, 11, 1, 15, 30),
+        endDate: DateTime(2026, 11, 30, 9),
+        amount: 120,
+        currency: 'EUR',
+        alertThreshold: 75,
+        allowOverspend: false,
+        isActive: true,
+        createdAt: DateTime(2026, 10, 1),
+        updatedAt: DateTime(2026, 10, 1),
+        lastModifiedDeviceId: 'dev-1',
+      );
+      final moved = original.withGroupIdentity(
+        name: null,
+        accountId: null,
+        periodType: 'yearly',
+        startDate: DateTime(2027, 1, 1, 18, 45),
+        endDate: DateTime(2027, 12, 31, 6),
+        updatedAt: DateTime(2026, 12, 16),
+      );
+
+      expect(moved.uuid, 'b-old');
+      expect(moved.userId, 'u1');
+      expect(moved.name, isNull);
+      expect(moved.accountId, isNull);
+      expect(moved.periodType, 'yearly');
+      expect(moved.startDate, DateTime(2027, 1, 1));
+      expect(moved.endDate, DateTime(2027, 12, 31));
+      expect(moved.budgetType, 'subcategory');
+      expect(moved.categoryId, 'c1');
+      expect(moved.subcategoryId, 's1');
+      expect(moved.amount, 120);
+      expect(moved.currency, 'EUR');
+      expect(moved.alertThreshold, 75);
+      expect(moved.allowOverspend, isFalse);
+      expect(moved.isActive, isTrue);
+      expect(moved.createdAt, DateTime(2026, 10, 1));
+      expect(moved.updatedAt, DateTime(2026, 12, 16));
+      expect(moved.lastModifiedDeviceId, 'dev-1');
+      expect(moved.deleted, isFalse);
     });
   });
 }

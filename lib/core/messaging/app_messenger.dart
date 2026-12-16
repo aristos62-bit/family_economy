@@ -5,9 +5,11 @@
 // Ουρά ανά ScaffoldMessengerState + αντικατάσταση μόνο μη-persist.
 // ============================================================
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../utils/message_policy.dart';
+import '../utils/write_outcome.dart';
 
 /// Εμφανίζει όλα τα μηνύματα της εφαρμογής με ενιαίο τρόπο.
 ///
@@ -104,6 +106,53 @@ class AppMessenger {
       persist: persist,
       duration: duration,
     );
+  }
+
+  /// E139: ενιαία εμφάνιση έκβασης μαζικής εγγραφής προϋπολογισμών.
+  ///
+  /// - partial → error [MessagePolicy.writeUnconfirmed].
+  /// - confirmed → success μόνο όταν δοθεί [successText].
+  /// - queued → info (native) ή warning 8s (Web, memory-only cache).
+  /// - denied → error [MessagePolicy.writeDenied].
+  /// - failed → error [MessagePolicy.actionError].
+  static void showWriteOutcome(
+    BuildContext context,
+    WriteOutcomeResult result, {
+    String? successText,
+    required String failureAction,
+    bool needsVerification = false,
+    bool isWeb = kIsWeb,
+  }) {
+    if (result.partial) {
+      error(context, MessagePolicy.writeUnconfirmed);
+      return;
+    }
+    switch (result.outcome) {
+      case WriteOutcome.confirmed:
+        if (successText != null) success(context, successText);
+        break;
+      case WriteOutcome.queued:
+        final text = MessagePolicy.queuedMessage(
+          isWeb: isWeb,
+          verification: needsVerification,
+        );
+        if (isWeb) {
+          warning(
+            context,
+            text,
+            duration: MessagePolicy.queuedWebWarningDuration,
+          );
+        } else {
+          info(context, text);
+        }
+        break;
+      case WriteOutcome.denied:
+        error(context, MessagePolicy.writeDenied);
+        break;
+      case WriteOutcome.failed:
+        error(context, MessagePolicy.actionError(failureAction));
+        break;
+    }
   }
 
   /// Κοινό σημείο εισόδου για κάθε μήνυμα.

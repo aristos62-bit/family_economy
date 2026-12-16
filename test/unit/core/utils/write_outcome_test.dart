@@ -132,6 +132,107 @@ void main() {
     });
   });
 
+  group('WriteOutcomeResult — single/empty/partial/combine', () {
+    test('single confirmed → 1/1, όχι partial', () {
+      const result = WriteOutcomeResult.single(WriteOutcome.confirmed);
+
+      expect(result.outcome, WriteOutcome.confirmed);
+      expect(result.confirmedChunks, 1);
+      expect(result.totalChunks, 1);
+      expect(result.partial, isFalse);
+    });
+
+    test('single non-confirmed → 0/1, όχι partial', () {
+      for (final outcome in <WriteOutcome>[
+        WriteOutcome.queued,
+        WriteOutcome.denied,
+        WriteOutcome.failed,
+      ]) {
+        final result = WriteOutcomeResult.single(outcome);
+        expect(result.outcome, outcome);
+        expect(result.confirmedChunks, 0);
+        expect(result.totalChunks, 1);
+        expect(result.partial, isFalse);
+      }
+    });
+
+    test('empty → confirmed 0/0 χωρίς partial', () {
+      const result = WriteOutcomeResult.empty();
+
+      expect(result.outcome, WriteOutcome.confirmed);
+      expect(result.confirmedChunks, 0);
+      expect(result.totalChunks, 0);
+      expect(result.partial, isFalse);
+    });
+
+    test('partial μόνο όταν υπάρχει επιβεβαιωμένο chunk και μη-confirmed', () {
+      for (final outcome in <WriteOutcome>[
+        WriteOutcome.queued,
+        WriteOutcome.denied,
+        WriteOutcome.failed,
+      ]) {
+        final result = WriteOutcomeResult(
+          outcome: outcome,
+          confirmedChunks: 1,
+          totalChunks: 2,
+        );
+        expect(result.partial, isTrue);
+      }
+      final confirmed = const WriteOutcomeResult(
+        outcome: WriteOutcome.confirmed,
+        confirmedChunks: 1,
+        totalChunks: 2,
+      );
+      expect(confirmed.partial, isFalse);
+    });
+
+    test('combine αθροίζει chunks και κρατά χειρότερη έκβαση', () {
+      final result = WriteOutcomeResult.combine(const [
+        WriteOutcomeResult.single(WriteOutcome.confirmed),
+        WriteOutcomeResult.single(WriteOutcome.queued),
+        WriteOutcomeResult.single(WriteOutcome.failed),
+      ]);
+
+      expect(result.outcome, WriteOutcome.failed);
+      expect(result.confirmedChunks, 1);
+      expect(result.totalChunks, 3);
+      expect(result.partial, isTrue);
+    });
+
+    test('combine προτεραιότητα denied > failed > queued > confirmed', () {
+      expect(
+        WriteOutcomeResult.combine(const [
+          WriteOutcomeResult.single(WriteOutcome.confirmed),
+          WriteOutcomeResult.single(WriteOutcome.queued),
+        ]).outcome,
+        WriteOutcome.queued,
+      );
+      expect(
+        WriteOutcomeResult.combine(const [
+          WriteOutcomeResult.single(WriteOutcome.queued),
+          WriteOutcomeResult.single(WriteOutcome.failed),
+        ]).outcome,
+        WriteOutcome.failed,
+      );
+      expect(
+        WriteOutcomeResult.combine(const [
+          WriteOutcomeResult.single(WriteOutcome.failed),
+          WriteOutcomeResult.single(WriteOutcome.denied),
+        ]).outcome,
+        WriteOutcome.denied,
+      );
+    });
+
+    test('combine κενής λίστας → confirmed 0/0 no-op', () {
+      final result = WriteOutcomeResult.combine(const []);
+
+      expect(result.outcome, WriteOutcome.confirmed);
+      expect(result.confirmedChunks, 0);
+      expect(result.totalChunks, 0);
+      expect(result.partial, isFalse);
+    });
+  });
+
   group('awaitOnlineOutcome — επιτυχία', () {
     test('επιστρέφει το typed αποτέλεσμα', () async {
       final outcome = await awaitOnlineOutcome<int>(

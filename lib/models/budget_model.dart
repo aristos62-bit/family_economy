@@ -5,6 +5,7 @@
 // ============================================================
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:family_economy/core/utils/calendar_date_policy.dart';
 import 'package:family_economy/providers/transactions_provider.dart';
 
 class BudgetModel {
@@ -189,13 +190,50 @@ class BudgetModel {
     );
   }
 
+  /// E136: μεταφέρει μια διατηρημένη εγγραφή στη νέα ταυτότητα ομάδας.
+  ///
+  /// Σε αντίθεση με το [copyWith], επιτρέπει ρητό `null` σε `name`/`accountId`
+  /// και κανονικοποιεί τις ημερομηνίες σε ημερολογιακή ημέρα (χωρίς ώρα).
+  /// Διατηρεί uuid, τύπο/ποσό, κατηγορία/υποκατηγορία, createdAt και flags.
+  BudgetModel withGroupIdentity({
+    required String? name,
+    required String? accountId,
+    required String periodType,
+    required DateTime startDate,
+    required DateTime endDate,
+    required DateTime updatedAt,
+  }) {
+    return BudgetModel(
+      uuid: uuid,
+      userId: userId,
+      name: name,
+      budgetType: budgetType,
+      categoryId: categoryId,
+      subcategoryId: subcategoryId,
+      accountId: accountId,
+      periodType: periodType,
+      startDate: CalendarDatePolicy.dateOnly(startDate),
+      endDate: CalendarDatePolicy.dateOnly(endDate),
+      amount: amount,
+      currency: currency,
+      alertThreshold: alertThreshold,
+      allowOverspend: allowOverspend,
+      isActive: isActive,
+      createdAt: createdAt,
+      updatedAt: updatedAt,
+      lastModifiedDeviceId: lastModifiedDeviceId,
+      deleted: deleted,
+    );
+  }
+
   /// Ελέγχει αν μια συναλλαγή αντιστοιχεί σε αυτόν τον προϋπολογισμό
   /// (ημερομηνία, λογαριασμός, budget type).
   /// ΔΕΝ ελέγχει income/expense/transfer — o caller κάνει skip.
   bool matchesTransaction(TransactionModel tx) {
     // E101: το άνω όριο ακολουθεί το Firestore query
     // (`date < endDate + 1 ημέρα`) → περιλαμβάνει ΟΛΗ την endDate (π.χ. 23:59).
-    final endExclusive = endDate.add(const Duration(days: 1));
+    // E140: ημερολογιακή επόμενη ημέρα (όχι +24 ώρες, που σπάει σε DST).
+    final endExclusive = CalendarDatePolicy.dayAfter(endDate);
     if (tx.date.isBefore(startDate) || !tx.date.isBefore(endExclusive)) {
       return false;
     }

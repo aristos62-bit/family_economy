@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
+import 'package:family_economy/core/utils/write_outcome.dart';
 
 Future<BuildContext> _pumpHost(
   WidgetTester tester, {
@@ -290,5 +291,159 @@ void main() {
 
     AppMessenger.info(context, 'Χωρίς messenger');
     expect(find.byType(SnackBar), findsNothing);
+  });
+
+  group('E139 showWriteOutcome', () {
+    testWidgets('confirmed με successText → success', (tester) async {
+      final context = await _pumpHost(tester);
+
+      AppMessenger.showWriteOutcome(
+        context,
+        const WriteOutcomeResult.single(WriteOutcome.confirmed),
+        successText: 'Αποθηκεύτηκε',
+        failureAction: 'αποθήκευσης',
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Αποθηκεύτηκε'), findsOneWidget);
+      expect(
+        tester.widget<SnackBar>(find.byType(SnackBar)).backgroundColor,
+        ColorsUI.getSuccess(Brightness.light),
+      );
+      await _drain(tester);
+    });
+
+    testWidgets('confirmed χωρίς successText → κανένα μήνυμα', (tester) async {
+      final context = await _pumpHost(tester);
+
+      AppMessenger.showWriteOutcome(
+        context,
+        const WriteOutcomeResult.single(WriteOutcome.confirmed),
+        successText: null,
+        failureAction: 'αποθήκευσης',
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(SnackBar), findsNothing);
+    });
+
+    testWidgets('queued native → info με writeQueued', (tester) async {
+      final context = await _pumpHost(tester);
+
+      AppMessenger.showWriteOutcome(
+        context,
+        const WriteOutcomeResult.single(WriteOutcome.queued),
+        successText: 'δεν πρέπει',
+        failureAction: 'αποθήκευσης',
+        isWeb: false,
+      );
+      await tester.pumpAndSettle();
+
+      final expected = MessagePolicy.queuedMessage(
+        isWeb: false,
+        verification: false,
+      );
+      expect(expected, MessagePolicy.writeQueued);
+      expect(find.text(expected), findsOneWidget);
+      final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
+      expect(snackBar.backgroundColor, ColorsUI.getInfo(Brightness.light));
+      expect(snackBar.duration, MessagePolicy.infoDuration);
+      await _drain(tester);
+    });
+
+    testWidgets('queued Web → warning 8s με queuedWebWarning', (tester) async {
+      final context = await _pumpHost(tester);
+
+      AppMessenger.showWriteOutcome(
+        context,
+        const WriteOutcomeResult.single(WriteOutcome.queued),
+        successText: 'δεν πρέπει',
+        failureAction: 'αποθήκευσης',
+        isWeb: true,
+      );
+      await tester.pumpAndSettle();
+
+      final expected = MessagePolicy.queuedMessage(
+        isWeb: true,
+        verification: false,
+      );
+      expect(expected, contains(MessagePolicy.queuedWebWarning));
+      expect(find.text(expected), findsOneWidget);
+      final snackBar = tester.widget<SnackBar>(find.byType(SnackBar));
+      expect(snackBar.backgroundColor, ColorsUI.getWarning(Brightness.light));
+      expect(snackBar.duration, MessagePolicy.queuedWebWarningDuration);
+      await _drain(tester);
+    });
+
+    testWidgets('denied → error writeDenied', (tester) async {
+      final context = await _pumpHost(tester);
+
+      AppMessenger.showWriteOutcome(
+        context,
+        const WriteOutcomeResult.single(WriteOutcome.denied),
+        successText: 'δεν πρέπει',
+        failureAction: 'αποθήκευσης',
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(MessagePolicy.writeDenied), findsOneWidget);
+      expect(
+        tester.widget<SnackBar>(find.byType(SnackBar)).backgroundColor,
+        ColorsUI.getError(Brightness.light),
+      );
+      await _drain(tester);
+    });
+
+    testWidgets('failed → error actionError(failureAction)', (tester) async {
+      final context = await _pumpHost(tester);
+
+      AppMessenger.showWriteOutcome(
+        context,
+        const WriteOutcomeResult.single(WriteOutcome.failed),
+        successText: 'δεν πρέπει',
+        failureAction: 'αποθήκευσης',
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(MessagePolicy.actionError('αποθήκευσης')),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<SnackBar>(find.byType(SnackBar)).backgroundColor,
+        ColorsUI.getError(Brightness.light),
+      );
+      await _drain(tester);
+    });
+
+    testWidgets('partial (queued/denied/failed) → error writeUnconfirmed',
+        (tester) async {
+      final context = await _pumpHost(tester);
+
+      for (final outcome in <WriteOutcome>[
+        WriteOutcome.queued,
+        WriteOutcome.denied,
+        WriteOutcome.failed,
+      ]) {
+        AppMessenger.showWriteOutcome(
+          context,
+          WriteOutcomeResult(
+            outcome: outcome,
+            confirmedChunks: 1,
+            totalChunks: 2,
+          ),
+          successText: 'δεν πρέπει',
+          failureAction: 'αποθήκευσης',
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text(MessagePolicy.writeUnconfirmed), findsOneWidget);
+        expect(
+          tester.widget<SnackBar>(find.byType(SnackBar)).backgroundColor,
+          ColorsUI.getError(Brightness.light),
+        );
+        await _drain(tester);
+      }
+    });
   });
 }

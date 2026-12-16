@@ -18,6 +18,8 @@ import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/period_lease_policy.dart';
 import 'package:family_economy/core/utils/budget_edit_policy.dart';
+import 'package:family_economy/core/utils/calendar_date_policy.dart';
+import 'package:family_economy/core/utils/write_outcome.dart';
 
 import 'package:family_economy/models/budget_model.dart';
 import 'package:family_economy/providers/accounts_provider.dart';
@@ -100,19 +102,7 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
   // ✅ NEW: για να κάνουμε refresh “Έσοδα περιόδου” μόνο όταν αλλάξει το snapshot
   int _lastTxCount = -1;
 
-  // chart colors (ίδια λογική)
-  final List<Color> budgetColors = const [
-    Color(0xFF563318),
-    Color(0xFFCB09EC),
-    Color(0xFFF10A0A),
-    Color(0xFFF15A2A),
-    Color(0xFFFFD54F),
-    Color(0xFF098BF3),
-    Color(0xFF0BF315),
-    Color(0xFF081CEE),
-    Color(0xFF623B1E),
-    Color(0xFF5A8F37),
-  ];
+  // E142: τα χρώματα του γραφήματος δίνονται theme-aware από το ColorsUI.
 
   // ============================================================
   // INIT
@@ -398,16 +388,9 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
   // TOTAL LIMIT (DEBOUNCE)
   // ============================================================
 
-  double _getTotalUsed() {
-    double total = 0.0;
-    for (final v in _categoryAmounts.values) {
-      total += v;
-    }
-    for (final v in _subcategoryAmounts.values) {
-      total += v;
-    }
-    return total;
-  }
+  // ============================================================
+  // TOTAL LIMIT (DEBOUNCE) — E138: κοινό totalUsed policy
+  // ============================================================
 
   void _checkTotalLimit(double accountIncome) {
     _limitDebounce?.cancel();
@@ -415,8 +398,11 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
     _limitDebounce = Timer(_limitDebounceDelay, () {
       if (!mounted) return;
 
-      final totalUsed = _getTotalUsed();
-      final newMsg = totalUsed > accountIncome
+      final usedCents = BudgetEditPolicy.totalUsedCents(
+        categoryAmounts: _categoryAmounts,
+      );
+      final incomeCents = (accountIncome * 100).round();
+      final newMsg = usedCents > incomeCents
           ? 'Υπέρβαση Συνολικού Ποσού Εσόδων Περιόδου'
           : null;
 
@@ -433,44 +419,32 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
   // ============================================================
 
   List<PieChartSectionData> _buildPieChartSections(
-    double totalIncome, {
-    CategoriesProvider? categoriesP,
-  }) {
+    double totalIncome,
+    Brightness brightness,
+  ) {
     final bool isFiltered =
         _selectedCategoryFilter != null && _selectedCategoryFilter != '-1';
 
     final List<PieChartSectionData> sections = [];
-    double totalBudget = 0.0;
+    final chartColors = ColorsUI.getChartColors(brightness);
+    final successColor = ColorsUI.getSuccess(brightness);
 
-    // Μάζεψε τα subcategory UUIDs της φιλτραρισμένης κατηγορίας
-    final Set<String> allowedSubcatIds = {};
-    if (isFiltered && categoriesP != null) {
-      final subcats = categoriesP.getSubcategoriesForCategory(
-        _selectedCategoryFilter!,
-      );
-      for (final sc in subcats) {
-        allowedSubcatIds.add(sc.uuid);
-      }
-    }
-
-    for (final entry in _categoryAmounts.entries) {
-      if (isFiltered && entry.key != _selectedCategoryFilter) continue;
-      totalBudget += entry.value;
-    }
-    for (final entry in _subcategoryAmounts.entries) {
-      if (isFiltered && !allowedSubcatIds.contains(entry.key)) continue;
-      totalBudget += entry.value;
-    }
+    // E138: ένας ορισμός used — μόνο ποσά κατηγοριών (το ποσό κατηγορίας
+    // περιλαμβάνει ήδη το άθροισμα των υποκατηγοριών της).
+    final totalBudget = BudgetEditPolicy.totalUsed(
+      categoryAmounts: _categoryAmounts,
+      categoryFilter: isFiltered ? _selectedCategoryFilter : null,
+    );
 
     if (totalBudget == 0) {
       sections.add(
         PieChartSectionData(
           value: 1,
-          color: Colors.green,
+          color: successColor,
           title: CurrencyFormatter.format(totalIncome),
           radius: 60,
-          titleStyle: const TextStyle(
-            color: Colors.white,
+          titleStyle: TextStyle(
+            color: ColorsUI.getAccessibleTextColor(successColor),
             fontWeight: FontWeight.bold,
             fontSize: 12,
           ),
@@ -483,17 +457,18 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
     _categoryAmounts.forEach((catId, amount) {
       if (amount <= 0) return;
       if (isFiltered && catId != _selectedCategoryFilter) return;
-      final colorIndex = idx % budgetColors.length;
+      final colorIndex = idx % chartColors.length;
       idx++;
+      final sliceColor = chartColors[colorIndex];
 
       sections.add(
         PieChartSectionData(
           value: amount,
-          color: budgetColors[colorIndex],
+          color: sliceColor,
           title: CurrencyFormatter.format(amount, decimalDigits: 0),
           radius: 70,
-          titleStyle: const TextStyle(
-            color: Colors.white,
+          titleStyle: TextStyle(
+            color: ColorsUI.getAccessibleTextColor(sliceColor),
             fontWeight: FontWeight.bold,
             fontSize: 12,
           ),
@@ -506,7 +481,7 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
       sections.add(
         PieChartSectionData(
           value: remaining,
-          color: Colors.green.shade300,
+          color: successColor.withValues(alpha: 0.65),
           title: '',
           radius: 60,
         ),
@@ -516,18 +491,22 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
     return sections;
   }
 
-  List<Widget> _buildLegend(CategoriesProvider categoriesP) {
+  List<Widget> _buildLegend(
+    CategoriesProvider categoriesP,
+    BuildContext context,
+  ) {
     final bool isFiltered =
         _selectedCategoryFilter != null && _selectedCategoryFilter != '-1';
 
     final List<Widget> items = [];
+    final chartColors = ColorsUI.getChartColors(context.brightness);
 
     int idx = 0;
     _categoryAmounts.forEach((catId, amount) {
       if (amount <= 0) return;
       if (isFiltered && catId != _selectedCategoryFilter) return;
 
-      final colorIndex = idx % budgetColors.length;
+      final colorIndex = idx % chartColors.length;
       idx++;
 
       final cat = categoriesP.getCategoryByUuid(catId);
@@ -543,7 +522,7 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                   width: 14,
                   height: 14,
                   decoration: BoxDecoration(
-                    color: budgetColors[colorIndex],
+                    color: chartColors[colorIndex],
                     borderRadius: BorderRadius.circular(3),
                   ),
                 ),
@@ -552,17 +531,14 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
               Expanded(
                 child: Text(
                   name,
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: Colors.black.withValues(alpha: 0.85),
-                  ),
+                  style: TextStyle(fontSize: 14, color: context.cText),
                 ),
               ),
               Text(
                 CurrencyFormatter.format(amount),
                 style: TextStyle(
                   fontSize: 14,
-                  color: budgetColors[colorIndex],
+                  color: chartColors[colorIndex],
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -707,6 +683,14 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
       final budgetName = _nameController.text.trim();
       final periodType = _mapUiToPeriodType(_periodTypeUi);
       final now = DateTime.now();
+      final groupName = budgetName.isEmpty ? null : budgetName;
+      final groupIdentity = BudgetEditGroupIdentity(
+        name: groupName,
+        accountId: _selectedAccountId,
+        periodType: periodType,
+        startDate: _startDate!,
+        endDate: _endDate!,
+      );
 
       final toSave = <BudgetModel>[];
       final createUuids = <String>{};
@@ -717,7 +701,7 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
           BudgetModel(
             uuid: uuid,
             userId: userId,
-            name: budgetName.isEmpty ? null : budgetName,
+            name: groupName,
             budgetType: row.subcategoryId == null ? 'category' : 'subcategory',
             categoryId: row.categoryId,
             subcategoryId: row.subcategoryId,
@@ -738,16 +722,38 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
         );
       }
 
+      // E136: τα preserved μέλη (π.χ. total, off-list κατηγορίες/υποκατηγορίες)
+      // ακολουθούν τη νέα ταυτότητα ομάδας με ίδιο uuid/ποσό, χωρίς delete.
+      toSave.addAll(
+        BudgetEditPolicy.carryPreservedToGroup(
+          preserved: plan.preserved,
+          identity: groupIdentity,
+          updatedAt: now,
+        ),
+      );
+
       // EDIT MODE: τα παλιά που δεν καλύπτονται διαγράφονται στο ίδιο batch
       // (all-or-nothing — καμία μερική αποθήκευση).
-      await budgetsP.saveBudgetBatch(
+      final result = await budgetsP.saveBudgetBatch(
         toSave,
         createUuids: createUuids,
         deleteUuids: plan.deleteUuids,
       );
 
       if (!mounted) return;
-      Navigator.pop(context, true);
+      final nonPartialFailure =
+          (result.outcome == WriteOutcome.denied ||
+              result.outcome == WriteOutcome.failed) &&
+          !result.partial;
+      if (nonPartialFailure) {
+        AppMessenger.showWriteOutcome(
+          context,
+          result,
+          failureAction: 'αποθήκευσης προϋπολογισμού',
+        );
+        return;
+      }
+      Navigator.pop(context, result);
     } catch (e) {
       DebugConfig.print('❌ InputBudget save error: $e');
       if (!mounted) return;
@@ -767,24 +773,31 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
 
     return showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Αφαίρεση ποσών'),
-        content: Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Άκυρο'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text(
-              'Συνέχεια',
-              style: TextStyle(color: Colors.white),
+      builder: (dialogContext) {
+        final errorColor = ColorsUI.getError(
+          Theme.of(dialogContext).brightness,
+        );
+        return AlertDialog(
+          title: const Text('Αφαίρεση ποσών'),
+          content: Text(message),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Άκυρο'),
             ),
-          ),
-        ],
-      ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              style: ElevatedButton.styleFrom(backgroundColor: errorColor),
+              child: Text(
+                'Συνέχεια',
+                style: TextStyle(
+                  color: ColorsUI.getAccessibleTextColor(errorColor),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -946,6 +959,9 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
             final w = constraints.maxWidth;
             final isWide = w >= 900;
             final horizontal = isWide ? 24.0 : 16.0;
+            final brightness = context.brightness;
+            final saveColor = ColorsUI.getSuccess(brightness);
+            final onSaveColor = ColorsUI.getAccessibleTextColor(saveColor);
 
             final title = widget.existingBudgets != null
                 ? 'Επεξεργασία Προϋπολογισμού'
@@ -1016,11 +1032,10 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                                 _startDate = DateTime(now.year, now.month, 1);
                                 _endDate = DateTime(now.year, now.month + 1, 0);
                               } else if (val == 'Εβδομάδα') {
-                                final monday = now.subtract(
-                                  Duration(days: now.weekday - 1),
-                                );
-                                _startDate = monday;
-                                _endDate = monday.add(const Duration(days: 6));
+                                // E141: ημερολογιακή Δευτέρα–Κυριακή, όχι ώρα.
+                                _startDate =
+                                    CalendarDatePolicy.startOfWeek(now);
+                                _endDate = CalendarDatePolicy.endOfWeek(now);
                               } else if (val == 'Έτος') {
                                 _startDate = DateTime(now.year, 1, 1);
                                 _endDate = DateTime(now.year, 12, 31);
@@ -1117,7 +1132,7 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                               child: Text(
                                 'Έσοδα περιόδου: ${CurrencyFormatter.format(income)}',
                                 style: TextStyle(
-                                  color: Colors.green[700],
+                                  color: ColorsUI.getSuccess(brightness),
                                   fontWeight: FontWeight.bold,
                                   fontSize: 16,
                                 ),
@@ -1142,10 +1157,7 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                     ),
 
                     if (income > 0 &&
-                        _buildPieChartSections(
-                          income,
-                          categoriesP: categoriesP,
-                        ).isNotEmpty)
+                        _buildPieChartSections(income, brightness).isNotEmpty)
                       Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
@@ -1153,7 +1165,11 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                           borderRadius: BorderRadius.circular(12),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withValues(alpha: 0.05),
+                              color: ColorsUI.byBrightness(
+                                brightness: brightness,
+                                light: ColorsUI.shadowLight,
+                                dark: ColorsUI.shadowDark,
+                              ),
                               blurRadius: 5,
                               offset: const Offset(0, 2),
                             ),
@@ -1175,7 +1191,7 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                                     PieChartData(
                                       sections: _buildPieChartSections(
                                         income,
-                                        categoriesP: categoriesP,
+                                        brightness,
                                       ),
                                       centerSpaceRadius: 10,
                                       sectionsSpace: 2,
@@ -1188,7 +1204,7 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                             Expanded(
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
-                                children: _buildLegend(categoriesP),
+                                children: _buildLegend(categoriesP, context),
                               ),
                             ),
                           ],
@@ -1240,13 +1256,15 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                           child: Container(
                             padding: const EdgeInsets.all(12),
                             decoration: BoxDecoration(
-                              color: Colors.red,
+                              color: ColorsUI.getError(brightness),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
                               _errorMessage!,
-                              style: const TextStyle(
-                                color: Colors.white,
+                              style: TextStyle(
+                                color: ColorsUI.getAccessibleTextColor(
+                                  ColorsUI.getError(brightness),
+                                ),
                                 fontWeight: FontWeight.bold,
                               ),
                             ),
@@ -1284,7 +1302,11 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                                 borderRadius: BorderRadius.circular(12),
                                 boxShadow: [
                                   BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.08),
+                                    color: ColorsUI.byBrightness(
+                                      brightness: brightness,
+                                      light: ColorsUI.shadowLight,
+                                      dark: ColorsUI.shadowDark,
+                                    ),
                                     blurRadius: 8,
                                     offset: const Offset(0, 2),
                                   ),
@@ -1335,7 +1357,7 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                                                   isExpanded
                                                       ? Icons.expand_less
                                                       : Icons.expand_more,
-                                                  color: Colors.grey[700],
+                                                  color: context.cText2,
                                                 ),
                                               ),
                                               onPressed: () {
@@ -1426,7 +1448,9 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                                         decoration: BoxDecoration(
                                           border: Border(
                                             left: BorderSide(
-                                              color: Colors.grey[300]!,
+                                              color: ColorsUI.getBorder(
+                                                brightness,
+                                              ),
                                               width: 2,
                                             ),
                                           ),
@@ -1537,7 +1561,7 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                                         style: TextStyle(
                                           fontWeight: FontWeight.bold,
                                           fontSize: 15,
-                                          color: Colors.blue[800],
+                                          color: ColorsUI.getInfo(brightness),
                                         ),
                                       ),
                                     ),
@@ -1559,8 +1583,12 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                             child: ElevatedButton(
                               onPressed: () => Navigator.pop(context),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                foregroundColor: Colors.black,
+                                backgroundColor: Theme.of(
+                                  context,
+                                ).colorScheme.secondaryContainer,
+                                foregroundColor: Theme.of(
+                                  context,
+                                ).colorScheme.onSecondaryContainer,
                               ),
                               child: const Text('Άκυρο'),
                             ),
@@ -1581,8 +1609,8 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                                       categoriesP: categoriesP,
                                     ),
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF51D275),
-                                foregroundColor: Colors.black,
+                                backgroundColor: saveColor,
+                                foregroundColor: onSaveColor,
                               ),
                               child: _isSubmitting
                                   ? Semantics(
@@ -1590,12 +1618,12 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                                       label:
                                           'Αποθήκευση σε εξέλιξη. Παρακαλώ περιμένετε.',
                                       excludeSemantics: true,
-                                      child: const SizedBox(
+                                      child: SizedBox(
                                         height: 20,
                                         width: 20,
                                         child: ExcludeSemantics(
                                           child: CircularProgressIndicator(
-                                            color: Colors.white,
+                                            color: onSaveColor,
                                             strokeWidth: 2,
                                           ),
                                         ),

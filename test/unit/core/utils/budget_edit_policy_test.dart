@@ -5,8 +5,12 @@ import 'package:family_economy/models/budget_model.dart';
 BudgetModel _budget({
   required String uuid,
   required String budgetType,
+  String? name = 'Δοκιμή',
   String? categoryId,
   String? subcategoryId,
+  String? accountId,
+  DateTime? startDate,
+  DateTime? endDate,
   double amount = 0,
   bool isActive = true,
   bool deleted = false,
@@ -14,12 +18,14 @@ BudgetModel _budget({
   return BudgetModel(
     uuid: uuid,
     userId: 'u1',
+    name: name,
     budgetType: budgetType,
     categoryId: categoryId,
     subcategoryId: subcategoryId,
+    accountId: accountId,
     periodType: 'monthly',
-    startDate: DateTime(2026, 11, 1),
-    endDate: DateTime(2026, 11, 30),
+    startDate: startDate ?? DateTime(2026, 11, 1),
+    endDate: endDate ?? DateTime(2026, 11, 30),
     amount: amount,
     isActive: isActive,
     createdAt: DateTime(2026, 10, 1),
@@ -304,6 +310,286 @@ void main() {
       expect(plan.rows.map((r) => r.existingUuid), ['b-s1', 'b-cat1']);
       expect(plan.deleteUuids, ['b-cat2']);
       expect(plan.removedCount, 1);
+    });
+  });
+
+  group('groupActionMembers', () {
+    test('επιστρέφει μόνο μέλη ίδιας ομάδας και αποκλείει legacy total', () {
+      final anchor = _budget(
+        uuid: 'b-cat',
+        budgetType: 'category',
+        categoryId: 'c1',
+        name: 'Ομάδα',
+        accountId: 'a1',
+      );
+      final members = BudgetEditPolicy.groupActionMembers(
+        budgets: [
+          anchor,
+          _budget(
+            uuid: 'b-sub',
+            budgetType: 'subcategory',
+            categoryId: 'c1',
+            subcategoryId: 's1',
+            name: 'Ομάδα',
+            accountId: 'a1',
+          ),
+          _budget(
+            uuid: 'b-total',
+            budgetType: 'total',
+            name: 'Ομάδα',
+            accountId: 'a1',
+          ),
+          _budget(
+            uuid: 'b-other-name',
+            budgetType: 'category',
+            categoryId: 'c2',
+            name: 'Άλλη ομάδα',
+            accountId: 'a1',
+          ),
+          _budget(
+            uuid: 'b-other-account',
+            budgetType: 'category',
+            categoryId: 'c3',
+            name: 'Ομάδα',
+            accountId: null,
+          ),
+          _budget(
+            uuid: 'b-other-dates',
+            budgetType: 'category',
+            categoryId: 'c4',
+            name: 'Ομάδα',
+            accountId: 'a1',
+            endDate: DateTime(2026, 12, 31),
+          ),
+          _budget(
+            uuid: 'b-inactive',
+            budgetType: 'category',
+            categoryId: 'c5',
+            name: 'Ομάδα',
+            accountId: 'a1',
+            isActive: false,
+          ),
+          _budget(
+            uuid: 'b-deleted',
+            budgetType: 'category',
+            categoryId: 'c6',
+            name: 'Ομάδα',
+            accountId: 'a1',
+            deleted: true,
+          ),
+        ],
+        anchor: anchor,
+      );
+
+      expect(members.map((b) => b.uuid), ['b-cat', 'b-sub']);
+    });
+  });
+
+  group('E136 preserved → νέα ταυτότητα ομάδας', () {
+    test('buildPlan εκθέτει τα preserved που δεν αναπαριστά η φόρμα', () {
+      final plan = _plan(
+        subcategoryAmounts: const {'s1': 20},
+        existingBudgets: [
+          _budget(
+            uuid: 'b-s1',
+            budgetType: 'subcategory',
+            categoryId: 'c1',
+            subcategoryId: 's1',
+            amount: 20,
+          ),
+          _budget(
+            uuid: 'b-s9',
+            budgetType: 'subcategory',
+            categoryId: 'c1',
+            subcategoryId: 's9',
+            amount: 30,
+          ),
+          _budget(uuid: 'b-total', budgetType: 'total', amount: 500),
+        ],
+      );
+
+      expect(plan.rows.map((r) => r.existingUuid), ['b-s1', null]);
+      expect(plan.preserved.map((b) => b.uuid), ['b-s9', 'b-total']);
+      expect(plan.deleteUuids, isEmpty);
+    });
+
+    test('αλλαγή ονόματος/λογαριασμού/ημερομηνιών μεταφέρει preserved με ίδιο uuid', () {
+      final plan = _plan(
+        subcategoryAmounts: const {'s1': 20},
+        existingBudgets: [
+          _budget(
+            uuid: 'b-s1',
+            budgetType: 'subcategory',
+            categoryId: 'c1',
+            subcategoryId: 's1',
+            amount: 20,
+          ),
+          _budget(
+            uuid: 'b-s9',
+            budgetType: 'subcategory',
+            categoryId: 'c1',
+            subcategoryId: 's9',
+            amount: 30,
+            name: 'Παλιό',
+            accountId: 'a1',
+          ),
+          _budget(
+            uuid: 'b-total',
+            budgetType: 'total',
+            amount: 500,
+            name: 'Παλιό',
+            accountId: 'a1',
+          ),
+        ],
+      );
+      final newIdentity = BudgetEditGroupIdentity(
+        name: 'Νέο Όνομα',
+        accountId: 'a2',
+        periodType: 'yearly',
+        startDate: DateTime(2027, 1, 1, 15, 30),
+        endDate: DateTime(2027, 12, 31, 9),
+      );
+      final updatedAt = DateTime(2026, 12, 16, 10);
+
+      final carried = BudgetEditPolicy.carryPreservedToGroup(
+        preserved: plan.preserved,
+        identity: newIdentity,
+        updatedAt: updatedAt,
+      );
+
+      expect(carried.map((b) => b.uuid), ['b-s9', 'b-total']);
+      expect(plan.deleteUuids, isNot(contains('b-s9')));
+      expect(plan.deleteUuids, isNot(contains('b-total')));
+      for (final b in carried) {
+        expect(b.name, 'Νέο Όνομα');
+        expect(b.accountId, 'a2');
+        expect(b.periodType, 'yearly');
+        expect(b.startDate, DateTime(2027, 1, 1));
+        expect(b.endDate, DateTime(2027, 12, 31));
+        expect(b.startDate.hour, 0);
+        expect(b.endDate.hour, 0);
+        expect(b.updatedAt, updatedAt);
+        expect(b.createdAt, DateTime(2026, 10, 1));
+      }
+      expect(carried[0].budgetType, 'subcategory');
+      expect(carried[0].categoryId, 'c1');
+      expect(carried[0].subcategoryId, 's9');
+      expect(carried[0].amount, 30);
+      expect(carried[1].budgetType, 'total');
+      expect(carried[1].amount, 500);
+    });
+
+    test('χωρίς αλλαγή identity → καμία μεταφορά (αμετάβλητα)', () {
+      final preserved = [
+        _budget(
+          uuid: 'b-s9',
+          budgetType: 'subcategory',
+          categoryId: 'c1',
+          subcategoryId: 's9',
+          amount: 30,
+          name: 'Ομάδα',
+          accountId: 'a1',
+        ),
+      ];
+      final sameIdentity = BudgetEditGroupIdentity(
+        name: 'Ομάδα',
+        accountId: 'a1',
+        periodType: 'monthly',
+        startDate: DateTime(2026, 11, 1, 18, 45),
+        endDate: DateTime(2026, 11, 30, 7),
+      );
+
+      expect(sameIdentity.matches(preserved.single), isTrue);
+      expect(
+        BudgetEditPolicy.carryPreservedToGroup(
+          preserved: preserved,
+          identity: sameIdentity,
+          updatedAt: DateTime(2026, 12, 16),
+        ),
+        isEmpty,
+      );
+    });
+
+    test('καθαρίζει name/accountId σε null όταν η νέα ομάδα δεν έχει', () {
+      final old = _budget(
+        uuid: 'b-old',
+        budgetType: 'category',
+        categoryId: 'c1',
+        name: 'Παλιό',
+        accountId: 'a1',
+      );
+      final identity = BudgetEditGroupIdentity(
+        name: null,
+        accountId: null,
+        periodType: 'monthly',
+        startDate: DateTime(2026, 11, 1),
+        endDate: DateTime(2026, 11, 30),
+      );
+
+      final carried = BudgetEditPolicy.carryPreservedToGroup(
+        preserved: [old],
+        identity: identity,
+        updatedAt: DateTime(2026, 12, 16),
+      );
+
+      expect(carried, hasLength(1));
+      expect(carried.single.uuid, 'b-old');
+      expect(carried.single.name, isNull);
+      expect(carried.single.accountId, isNull);
+    });
+  });
+
+  group('E138 totalUsed / totalUsedCents', () {
+    test('300+300 υποκατηγορίες → 600 (όχι 1200)', () {
+      final categories = {'c1': 600.0};
+      expect(
+        BudgetEditPolicy.totalUsed(categoryAmounts: categories),
+        600,
+      );
+      expect(
+        BudgetEditPolicy.totalUsedCents(categoryAmounts: categories),
+        60000,
+      );
+    });
+
+    test('manual κατηγορία χωρίς υποκατηγορίες → μόνο το ποσό της', () {
+      expect(
+        BudgetEditPolicy.totalUsed(categoryAmounts: const {'c1': 500.0}),
+        500,
+      );
+    });
+
+    test('πολλές κατηγορίες αθροίζονται και σε cents χωρίς σφάλμα', () {
+      const categories = {'c1': 199.99, 'c2': 0.01, 'c3': 300.0};
+      expect(
+        BudgetEditPolicy.totalUsedCents(categoryAmounts: categories),
+        50000,
+      );
+      expect(BudgetEditPolicy.totalUsed(categoryAmounts: categories), 500);
+    });
+
+    test('φίλτρο κατηγορίας περιορίζει το σύνολο σε αυτήν', () {
+      const categories = {'c1': 600.0, 'c2': 250.0};
+      expect(
+        BudgetEditPolicy.totalUsed(
+          categoryAmounts: categories,
+          categoryFilter: 'c2',
+        ),
+        250,
+      );
+    });
+
+    test('αγνοεί μη θετικά/μη πεπερασμένα ποσά', () {
+      const categories = {
+        'c1': 100.0,
+        'c2': -50.0,
+        'c3': double.nan,
+        'c4': 0.0,
+      };
+      expect(
+        BudgetEditPolicy.totalUsedCents(categoryAmounts: categories),
+        10000,
+      );
     });
   });
 }

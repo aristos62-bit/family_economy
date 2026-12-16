@@ -8,6 +8,7 @@
 // - Καμία εξάρτηση από Firebase, Flutter ή I/O.
 // ============================================================
 
+import 'package:family_economy/core/utils/calendar_date_policy.dart';
 import 'package:family_economy/models/budget_model.dart';
 
 /// Ποσά που προκύπτουν από τις ήδη αποθηκευμένες εγγραφές μιας ομάδας.
@@ -50,14 +51,49 @@ class BudgetEditPlan {
     required this.rows,
     required this.deleteUuids,
     required this.removedCount,
+    this.preserved = const <BudgetModel>[],
   });
 
   final List<BudgetEditRow> rows;
   final List<String> deleteUuids;
   final int removedCount;
 
+  /// E136: ενεργές εγγραφές που η φόρμα δεν αναπαριστά (`total`, off-list
+  /// κατηγορίες/υποκατηγορίες, ανενεργές). Δεν διαγράφονται· μεταφέρονται
+  /// στη νέα ταυτότητα ομάδας με [BudgetEditPolicy.carryPreservedToGroup].
+  final List<BudgetModel> preserved;
+
   /// Κενή φόρμα = καμία αποθήκευση (η φόρμα δεν σβήνει προϋπολογισμό).
   bool get isBlocked => rows.isEmpty;
+}
+
+/// E136: η ταυτότητα ομάδας που θα γραφτεί στα preserved μέλη.
+class BudgetEditGroupIdentity {
+  const BudgetEditGroupIdentity({
+    required this.name,
+    required this.accountId,
+    required this.periodType,
+    required this.startDate,
+    required this.endDate,
+  });
+
+  final String? name;
+  final String? accountId;
+  final String periodType;
+  final DateTime startDate;
+  final DateTime endDate;
+
+  /// Ίδια ταυτότητα; Οι ημερομηνίες συγκρίνονται ημερολογιακά (E140), ώστε
+  /// διαφορά ώρας στην ίδια ημέρα να μην προκαλεί περιττή εγγραφή.
+  bool matches(BudgetModel budget) {
+    return (budget.name ?? '') == (name ?? '') &&
+        budget.accountId == accountId &&
+        budget.periodType == periodType &&
+        CalendarDatePolicy.dateOnly(budget.startDate) ==
+            CalendarDatePolicy.dateOnly(startDate) &&
+        CalendarDatePolicy.dateOnly(budget.endDate) ==
+            CalendarDatePolicy.dateOnly(endDate);
+  }
 }
 
 /// Είσοδος κατηγορίας για το πλάνο (χωρίς εξάρτηση από `CategoryModel`).
@@ -126,6 +162,51 @@ class BudgetEditPolicy {
     );
   }
 
+  /// Μέλη ίδιας ομάδας για ενέργειες της σελίδας Προϋπολογισμών
+  /// (επεξεργασία/διαγραφή/μετακίνηση): ίδιο όνομα, λογαριασμός και εύρος.
+  ///
+  /// E135: τα legacy `total` budgets δεν ανήκουν σε ενέργειες ομάδας και
+  /// αντιμετωπίζονται μόνο με ρητό καθαρισμό.
+  static List<BudgetModel> groupActionMembers({
+    required Iterable<BudgetModel> budgets,
+    required BudgetModel anchor,
+  }) {
+    return <BudgetModel>[
+      for (final budget in budgets)
+        if (!budget.deleted &&
+            budget.isActive &&
+            !budget.isTotalBudget &&
+            budget.name == anchor.name &&
+            budget.accountId == anchor.accountId &&
+            budget.startDate.isAtSameMomentAs(anchor.startDate) &&
+            budget.endDate.isAtSameMomentAs(anchor.endDate))
+          budget,
+    ];
+  }
+
+  static List<BudgetModel> carryPreservedToGroup({
+    required List<BudgetModel> preserved,
+    required BudgetEditGroupIdentity identity,
+    required DateTime updatedAt,
+  }) {
+    final carried = <BudgetModel>[];
+    for (final budget in preserved) {
+      if (budget.deleted || budget.uuid.isEmpty) continue;
+      if (identity.matches(budget)) continue;
+      carried.add(
+        budget.withGroupIdentity(
+          name: identity.name,
+          accountId: identity.accountId,
+          periodType: identity.periodType,
+          startDate: identity.startDate,
+          endDate: identity.endDate,
+          updatedAt: updatedAt,
+        ),
+      );
+    }
+    return List.unmodifiable(carried);
+  }
+
   /// Πλάνο αποθήκευσης:
   /// - γραμμές με τα ποσά της φόρμας (και το υπάρχον uuid όπου ταιριάζει),
   /// - soft-delete μόνο για εγγραφές που η φόρμα μπορεί να αναπαραστήσει,
@@ -147,6 +228,7 @@ class BudgetEditPolicy {
 
     final existingByKey = <String, BudgetModel>{};
     final preservedUuids = <String>{};
+    final preserved = <BudgetModel>[];
 
     for (final budget in existingBudgets) {
       if (budget.deleted) continue;
@@ -154,6 +236,7 @@ class BudgetEditPolicy {
           !_editableTypes.contains(budget.budgetType) ||
           budget.categoryId == null) {
         preservedUuids.add(budget.uuid);
+        preserved.add(budget);
         continue;
       }
 
@@ -161,6 +244,7 @@ class BudgetEditPolicy {
       final visibleSubs = visibleSubcategories[categoryId];
       if (visibleSubs == null) {
         preservedUuids.add(budget.uuid);
+        preserved.add(budget);
         continue;
       }
 
@@ -168,6 +252,7 @@ class BudgetEditPolicy {
         final subcategoryId = budget.subcategoryId;
         if (subcategoryId == null || !visibleSubs.contains(subcategoryId)) {
           preservedUuids.add(budget.uuid);
+          preserved.add(budget);
           continue;
         }
       }
@@ -245,7 +330,39 @@ class BudgetEditPolicy {
       rows: List.unmodifiable(rows),
       deleteUuids: List.unmodifiable(deleteUuids),
       removedCount: deleteUuids.length,
+      preserved: List.unmodifiable(preserved),
     );
+  }
+
+  /// E138: «χρησιμοποιημένο» ποσό φόρμας σε cents.
+  ///
+  /// Πηγή αλήθειας είναι μόνο τα ποσά κατηγοριών: το άθροισμα υποκατηγοριών
+  /// γράφεται ήδη στο αντίστοιχο ποσό κατηγορίας, οπότε πρόσθεση και των δύο
+  /// διπλομετρά κάθε κατηγορία με υποκατηγορίες.
+  static int totalUsedCents({
+    required Map<String, double> categoryAmounts,
+    String? categoryFilter,
+  }) {
+    var cents = 0;
+    for (final entry in categoryAmounts.entries) {
+      if (categoryFilter != null && entry.key != categoryFilter) continue;
+      final amount = entry.value;
+      if (!amount.isFinite || amount <= 0) continue;
+      cents += (amount * 100).round();
+    }
+    return cents;
+  }
+
+  /// E138: «χρησιμοποιημένο» ποσό φόρμας σε ευρώ.
+  static double totalUsed({
+    required Map<String, double> categoryAmounts,
+    String? categoryFilter,
+  }) {
+    return totalUsedCents(
+          categoryAmounts: categoryAmounts,
+          categoryFilter: categoryFilter,
+        ) /
+        100.0;
   }
 
   static String _key(String categoryId, String? subcategoryId) =>

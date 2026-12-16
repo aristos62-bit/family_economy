@@ -13,6 +13,7 @@ import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
+import 'package:family_economy/core/utils/calendar_date_policy.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/utils/offline_transaction_journal.dart';
@@ -165,17 +166,11 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
 
       // ✅ Apply date range filter in Firestore query (NOT client-side)
       if (_selectedDateRange != null) {
-        final start = DateTime(
-          _selectedDateRange!.start.year,
-          _selectedDateRange!.start.month,
-          _selectedDateRange!.start.day,
+        // E140: ημερολογιακά όρια, χωρίς +24 ώρες.
+        final start = CalendarDatePolicy.dateOnly(_selectedDateRange!.start);
+        final endExclusive = CalendarDatePolicy.dayAfter(
+          _selectedDateRange!.end,
         );
-
-        final endExclusive = DateTime(
-          _selectedDateRange!.end.year,
-          _selectedDateRange!.end.month,
-          _selectedDateRange!.end.day,
-        ).add(const Duration(days: 1));
 
         query = query
             .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(start))

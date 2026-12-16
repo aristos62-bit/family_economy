@@ -14,6 +14,8 @@ import 'package:family_economy/providers/transactions_provider.dart';
 BudgetModel _budget({
   String uuid = 'b1',
   String? name = Stats4Policy.budgetName,
+  String budgetType = 'category',
+  String? categoryId = 'c1',
   String? accountId,
   DateTime? start,
   DateTime? end,
@@ -23,8 +25,8 @@ BudgetModel _budget({
     uuid: uuid,
     userId: 'u1',
     name: name,
-    budgetType: 'category',
-    categoryId: 'c1',
+    budgetType: budgetType,
+    categoryId: categoryId,
     accountId: accountId,
     periodType: 'monthly',
     startDate: start ?? DateTime(2026, 12, 1),
@@ -233,6 +235,15 @@ void main() {
           _budget(uuid: 'dates', start: DateTime(2026, 11, 1)),
         ]),
         isEmpty,
+      );
+    });
+
+    test('περιλαμβάνει legacy total budget ίδιας ομάδας για αντικατάσταση', () {
+      expect(
+        run([
+          _budget(uuid: 'total', budgetType: 'total', categoryId: null),
+        ]),
+        ['total'],
       );
     });
   });

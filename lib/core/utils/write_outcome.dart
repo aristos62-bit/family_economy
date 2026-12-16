@@ -31,6 +31,70 @@ enum WriteOutcome {
   failed,
 }
 
+/// Έκβαση μιας ομαδικής εγγραφής που μπορεί να χωριστεί σε πολλά chunks.
+///
+/// Τα [confirmedChunks] μετράνε **commits/chunks** που επιβεβαιώθηκαν — όχι
+/// έγγραφα. Το [totalChunks] είναι το σύνολο των commits που ξεκίνησαν.
+class WriteOutcomeResult {
+  const WriteOutcomeResult({
+    required this.outcome,
+    required this.confirmedChunks,
+    required this.totalChunks,
+  });
+
+  /// Αποτέλεσμα ενός μόνο commit.
+  const WriteOutcomeResult.single(WriteOutcome outcome)
+    : outcome = outcome,
+      confirmedChunks = outcome == WriteOutcome.confirmed ? 1 : 0,
+      totalChunks = 1;
+
+  /// Καμία εγγραφή — επιτυχία χωρίς commits.
+  const WriteOutcomeResult.empty()
+    : outcome = WriteOutcome.confirmed,
+      confirmedChunks = 0,
+      totalChunks = 0;
+
+  final WriteOutcome outcome;
+
+  /// Πόσα chunks/commits επιβεβαιώθηκαν από τον server.
+  final int confirmedChunks;
+
+  /// Πόσα chunks/commits ξεκίνησαν συνολικά.
+  final int totalChunks;
+
+  /// Ένα μέρος επιβεβαιώθηκε και κάποιο άλλο δεν επιβεβαιώθηκε.
+  bool get partial => confirmedChunks > 0 && outcome != WriteOutcome.confirmed;
+
+  /// Συνδυασμός αποτελεσμάτων: αθροίζει chunks και κρατά τη χειρότερη
+  /// έκβαση με σειρά `denied > failed > queued > confirmed`.
+  static WriteOutcomeResult combine(Iterable<WriteOutcomeResult> results) {
+    var outcome = WriteOutcome.confirmed;
+    var confirmedChunks = 0;
+    var totalChunks = 0;
+
+    for (final result in results) {
+      confirmedChunks += result.confirmedChunks;
+      totalChunks += result.totalChunks;
+      if (_priority(result.outcome) > _priority(outcome)) {
+        outcome = result.outcome;
+      }
+    }
+
+    return WriteOutcomeResult(
+      outcome: outcome,
+      confirmedChunks: confirmedChunks,
+      totalChunks: totalChunks,
+    );
+  }
+
+  static int _priority(WriteOutcome outcome) => switch (outcome) {
+    WriteOutcome.confirmed => 0,
+    WriteOutcome.queued => 1,
+    WriteOutcome.failed => 2,
+    WriteOutcome.denied => 3,
+  };
+}
+
 /// Περιμένει την [write] έως [timeout] και ταξινομεί την έκβαση.
 ///
 /// Η [write] πρέπει να έχει ήδη ξεκινήσει. Αν λήξει το όριο, το future

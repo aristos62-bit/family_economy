@@ -145,14 +145,15 @@
 | 110 | 2026-12-16 | — | [E129/E130/E131: επεξεργασία προϋπολογισμού — focus, σύμπτυξη, αρχική κατάσταση](oldsessions/110-budget-edit-focus-collapse.md) | `_hadFocus` guard στο `_onFocusChange` (το `FocusNode` ειδοποιεί και για `canRequestFocus`, όχι μόνο για blur)· `_seedPrefillAmounts` σπέρνει μόνο ό,τι λείπει (η σύμπτυξη δεν ακυρώνεται πια)· καμία αυτόματη ανάπτυξη: η σελίδα ανοίγει όλη συμπτυγμένη· αφαίρεση προσωρινών debug logs· **2.4.13+53** (χωρίς bump)· analyze 0/0/0, **934/934**, apk debug ✅· device test POCO X3 ✅· E129/E130/E131 ✅ FIXED |
 | 111 | 2026-12-16 | — | [AUD-047: καθυστερημένη απόρριψη queued εγγραφής & Web προειδοποίηση](oldsessions/111-aud047-late-reject-web.md) | Journal kind `delete` + `_trim` προτεραιότητας pending· reconciler κλάδος delete (`deleted:true`/απών → clear), `_publishRejected` dedupe, `_notifyRejected` timeout 3s· νέο `OfflineRejectedBanner` (Αρχική + Κινήσεις, «Κατάλαβα» = όλα)· Web queued warning 8″ χωρίς persist· `onLateError` → reconcile· auth reset· **2.4.14+54**· analyze 0/0/0, **953/953** |
 | 112 | 2026-12-16 | — | [E132/E133: Web σύνδεση/AppStart — kIsWeb guard & Firestore init](oldsessions/112-e132-e133-web-login.md) | E132: `kIsWeb` guard στο `AccessibilityService` πριν το `Platform.isWindows`· E133: `setLoggingEnabled` μόνο εκτός Web (αποφυγή default `getFirestore()` + `initializeFirestore` conflict)· **2.4.14+54**· analyze 0/0/0, **953/953**· Chrome smoke ✅· E132/E133 ✅ FIXED |
+| 113 | 2026-12-16 | — | [E135–E143: Προϋπολογισμοί — total, preserved μέλη, αθροίσματα, ημερομηνίες & χρώματα](oldsessions/113-budgets-total-preserved-totals.md) | E137: κανένα αυτόματο cleanup ορφανών· E139: `WriteOutcomeResult`, chunked batch, ειλικρινή μηνύματα, Web queued warning· E135: stop `total` + απόκρυψη legacy + ρητός καθαρισμός· E140/E141: `CalendarDatePolicy` (DST/εβδομάδα)· E136: μεταφορά preserved μέλους σε νέα ομάδα· E138: ένας ορισμός used· E142: theme-aware χρώματα· E143: αφαίρεση debug prints· **2.4.15+55**· analyze 0/0/0, **1023/1023**· E135–E143 ✅ FIXED |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **112** (01–112) |
+| Κεφάλαια στον φάκελο | **113** (01–113) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **6864** |
+| Σύνολο γραμμών κεφαλαίων | **6900** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 
