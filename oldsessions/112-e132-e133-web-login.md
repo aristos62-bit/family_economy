@@ -8,7 +8,7 @@
 
 ## Αιτία
 
-- **E132:** `AccessibilityService` (`accessibility_service.dart:35`) ελέγχει `Platform.isWindows` χωρίς guard `kIsWeb` → `UnsupportedError: Platform._operatingSystem` στο Web. Το `login_page._submit` καλεί `announceSuccess` μέσα στο try → «Αποτυχία σύνδεσης. Δοκιμάστε ξανά.» και ξανά unhandled από το `announceError`.
+- **E132:** `AccessibilityService` (`accessibility_service.dart:36`) ελέγχει `Platform.isWindows` χωρίς guard `kIsWeb` → `UnsupportedError: Platform._operatingSystem` στο Web. Το `login_page._submit` καλεί `announceSuccess` μέσα στο try → «Αποτυχία σύνδεσης. Δοκιμάστε ξανά.» και ξανά unhandled από το `announceError`.
 - **E133:** `FirebaseFirestore.setLoggingEnabled(DebugConfig.isDebug)` στο `main.dart` αγγίζει στο Web το singleton platform χωρίς settings → default `getFirestore()`. Μετά το πρώτο `collection()` του `ensureUserDocument` καλεί `initializeFirestore` με τα settings του AUD-014 → `FirebaseError: failed-precondition: initializeFirestore() has already been called with different options` → «Αποτυχία φόρτωσης στοιχείων» / «Αποτυχία σύνδεσης».
 
 ## Αλλαγές

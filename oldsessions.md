@@ -25,9 +25,9 @@
 | | |
 |---|---|
 | Έκδοση | **2.4.14+54** |
-| Τελευταίο κεφάλαιο | **111** — AUD-047: καθυστερημένη απόρριψη queued εγγραφής & Web προειδοποίηση |
-| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **953/953** · rules emulator ✅ **141/141** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.11+51) · apk release ✅ (2.4.13+53) · apk debug ✅ (2.4.14+54) · web ✅ (2.4.14+54) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.13+53) |
-| Επόμενη εκκρεμότητα | **AUD-045…AUD-048** (P3/P4) · σύνολο **17 ανοιχτά** (8 από τα 33 του audit + **AUD-006-R4** + **AUD-045…AUD-048** + **E111** + **E125/E126** + **E128**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Τελευταίο κεφάλαιο | **112** — E132/E133: Web σύνδεση/AppStart — kIsWeb guard & Firestore init |
+| Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **953/953** · rules emulator ✅ **141/141** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.11+51) · apk release ✅ (2.4.13+53) · apk debug ✅ (2.4.14+54) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.14+54) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.14+54) |
+| Επόμενη εκκρεμότητα | **AUD-045/AUD-046/AUD-048** (P3/P4) · σύνολο **16 ανοιχτά** (8 από τα 33 του audit + **AUD-006-R4** + **AUD-045/AUD-046/AUD-048** + **E111** + **E125/E126** + **E128**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
