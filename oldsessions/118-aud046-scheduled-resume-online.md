@@ -39,3 +39,7 @@
 
 - Residual: `DESIGN.md` §11 L50 (offline διάλογοι, mid-swipe tab, χωρίς widget tests HomePage).
 - Ανεξάρτητα ανοιχτά: AUD-045 (reschedule offline), AUD-048 (startup ~2s offline).
+
+## Device test
+
+Device test: POCO X3 ✅ (build 2.4.16+56)
