@@ -313,6 +313,7 @@ lib/
       transaction_write_policy.dart            # AUD-039: κανόνας delete/edit online (καθαρό Dart)
       write_outcome.dart                       # AUD-021/E139: WriteOutcome/WriteOutcomeResult + awaitWriteOutcome (καθαρό Dart)
       scheduled_execution_policy.dart          # AUD-022: due/skip/cancel για προγραμματισμένες κινήσεις (καθαρό Dart)
+      scheduled_check_policy.dart              # AUD-046: ασφαλής στιγμή διαλόγων, online rising edge, φίλτρο «Κλείσιμο» (καθαρό Dart)
       account_deletion_policy.dart             # Κανόνας πλήρους διαγραφής: σειρά 12 συλλογών, chunks, μηνύματα (SEC-005, καθαρό Dart)
       app_info.dart                            # έκδοση από package_info_plus (footer Επιλογών)
       app_lock_policy.dart                     # E109: κανόνας κλειδώματος σε resume, grace 5s (καθαρό Dart)
@@ -626,6 +627,9 @@ lib/
 | Πεδία | `is_scheduled`, `is_executed`, `scheduled_for_date`, `transfer_peer_uuid` |
 | Έλεγχος στην εκκίνηση | `AppStart → checkAndExecutePendingTransactions` (μόνο online) |
 | Περιοδικός έλεγχος | `home_page.dart` — `Timer.periodic(Duration(hours: 1))` (μόνο online, ένας τη φορά) |
+| Έλεγχος σε resume/online (AUD-046) | `home_page.dart`: `WidgetsBindingObserver` (`resumed`) + listener στο `ConnectivityService` (rising edge offline→online, χωρίς αντικατάσταση του `onConfirmedOnline`) → `checkAndExecutePendingTransactions` (μόνο online, `_scheduledCheckRunning`) |
+| Διάλογοι αποτυχημένων (AUD-046) | Μετά από κάθε online έλεγχο (timer/resume/online) + startup: `getFailedScheduledTransactions` → ροή μόνο σε ασφαλή στιγμή (`ScheduledCheckPolicy.canShowDialogs`: resumed, ξεκλείδωτο, όχι `obscured`, Home route current, tab «Αρχική»)· μετά από δικό μας διάλογο `canContinueDialogs` (χωρίς `routeIsCurrent` λόγω pop animation)· εκκρεμότητα `_pendingFailedDialogs` με post-frame re-entry (build/tab/route), listeners `locked`/`obscured`, `Future<bool>` αναβολής, καμία διπλή είσοδος (`shouldStartFlow`) |
+| Reference failure «Κλείσιμο» (AUD-046) | `_dismissedReferenceFailures` ανά session: δεν ξαναεμφανίζεται· μόνο νέα αποτυχία ή επόμενη εκκίνηση |
 | Ατομικότητα (AUD-022) | Μία `runTransaction` ανά κίνηση (ή ζεύγος μεταφοράς): reads πριν τα writes, guard `is_executed`· επιστρέφει typed `ScheduledExecutionResult` |
 | Ακύρωση (AUD-022) | `cancelScheduledTransaction` σε transaction με έλεγχο `is_executed`/ζεύγους· typed `ScheduledCancelOutcome` |
 | Offline | Καμία εκτέλεση/ακύρωση· αναβολή στον επόμενο έλεγχο (χωρίς offline ουρά) |
@@ -1060,7 +1064,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 ### 8.8 Ειδοποιήσεις & scheduled
 
 - Notifications: offline-first (local schedule → Firestore write)· recurring με `series_id`, `occurrence_index`, `recurring_end_at` / `max_occurrences`.
-- Scheduled: `is_scheduled` + `is_executed` + `scheduled_for_date`· έλεγχος σε κάθε εκκίνηση + timer 1h στο Home.
+- Scheduled: `is_scheduled` + `is_executed` + `scheduled_for_date`· έλεγχος σε κάθε εκκίνηση, timer 1h, resume και επανασύνδεση (AUD-046)· διάλογοι αποτυχημένων μόνο σε ασφαλή στιγμή (`ScheduledCheckPolicy`: resumed/ξεκλείδωτο/ορατό/Home current/tab «Αρχική») και μετά από κάθε online έλεγχο.
 
 ### 8.9 Budgets
 
@@ -1220,6 +1224,7 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 | L47 | **AUD-047 reconcile race:** reconcile που ξεκίνησε πριν προστεθεί νέα γραμμή journal επιστρέφει το τρέχον future· η νέα γραμμή ελέγχεται στην επόμενη επαναφορά δικτύου ή εκκίνηση (όχι σιωπηλή απώλεια) | §5.17 |
 | L48 | **AUD-047 «Κατάλαβα» = όλα:** καθαρίζει όλα τα rejected, όχι μόνο τα 3 που φαίνονται· η υπόδειξη το δηλώνει ρητά | §5.17 |
 | L49 | **Budget offline (E139):** δεν υπάρχει persistent budget journal· στο Web (memory-only cache) queued budget writes χάνονται με reload — μόνο μη-persistent warning 8″· σε Android/Windows μένουν στην τοπική ουρά Firestore | §8.3, §8.9 |
+| L50 | **Διάλογοι αποτυχημένων (AUD-046):** η ροή δεν ξεκινά όταν η εφαρμογή είναι background/locked/obscured/άλλη διαδρομή/άλλο tab — μένει εκκρεμής και ξαναδοκιμάζει σε resume/unlock/obscure-off/online/tab «Αρχική»/rebuild· offline το startup/resume ανοίγει τους διαλόγους (η διαγραφή παραμένει online-only, AUD-045 ανοιχτό)· σε mid-swipe ο timer μπορεί να δει `_selectedIndex == 0` πριν ολοκληρωθεί η αλλαγή· χωρίς widget tests HomePage (L46) | §5.11, §8.8 |
 
 ---
 
