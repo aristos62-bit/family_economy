@@ -1064,6 +1064,8 @@ class _Stats2AveragesPageState extends State<Stats2AveragesPage> {
   PreferredSizeWidget _buildAppBar(Brightness brightness) {
     return AppBar(
       backgroundColor: ColorsUI.getPrimary(brightness),
+      foregroundColor: ColorsUI.getOnPrimary(brightness),
+      iconTheme: IconThemeData(color: ColorsUI.getOnPrimary(brightness)),
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
