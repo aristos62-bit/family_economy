@@ -35,9 +35,13 @@
 
 ## Backups
 
-`backups/home_page_20261217_aud046_followup.bak`, `backups/scheduled_check_policy_20261217_aud046_followup.bak`, `backups/scheduled_check_policy_test_20261217_aud046_followup.bak`, `backups/DESIGN.md_20261217_aud046_followup.bak`, `backups/error_list.md_20261217_aud046_followup.bak`, `backups/oldsessions.md_20261217_aud046_followup.bak`.
+`backups/home_page_20261217_aud046_followup.bak`, `backups/scheduled_check_policy_20261217_aud046_followup.bak`, `backups/scheduled_check_policy_test_20261217_aud046_followup.bak`, `backups/DESIGN.md_20261217_aud046_followup.bak`, `backups/error_list.md_20261217_aud046_followup.bak`, `backups/oldsessions.md_20261217_aud046_followup.bak`, `backups/119-aud046-followup-dialog-safety_20261217_device.bak`, `backups/oldsessions.md_20261217_device.bak`.
 
 ## Εκκρεμότητες
 
-- Προαιρετικό σύντομο device test του follow-up (pending re-entry, throttle) — δεν ζητήθηκε.
+- Κανένα ανοιχτό σημείο από το follow-up.
 - Ανεξάρτητα ανοιχτά: AUD-045 (P3), AUD-048 (P4) και τα υπόλοιπα του `error_list.md`.
+
+## Device test
+
+Device test: POCO X3 ✅ (build 2.4.16+56)
