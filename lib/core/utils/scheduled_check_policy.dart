@@ -60,6 +60,19 @@ class ScheduledCheckPolicy {
     return !wasOnline && isOnline;
   }
 
+  /// AUD-046-R4: ελάχιστο διάστημα μεταξύ ελέγχων που ξεκινούν από resume.
+  static const Duration resumeCheckMinInterval = Duration(seconds: 30);
+
+  /// AUD-046-R4: throttle στο resume — τα συχνά inactive→resumed
+  /// (βιομετρικό, system dialogs, focus) δεν ξεκινούν νέο Firestore query.
+  static bool shouldRunResumeCheck({
+    required DateTime? lastCheckAt,
+    required DateTime now,
+  }) {
+    if (lastCheckAt == null) return true;
+    return now.difference(lastCheckAt) >= resumeCheckMinInterval;
+  }
+
   /// Φίλτρο «Κλείσιμο» αποτυχίας αναφοράς (3Α): μία φορά ανά session.
   static bool shouldShowFailure({
     required String uuid,

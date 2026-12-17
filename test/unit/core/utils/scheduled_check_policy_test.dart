@@ -176,6 +176,50 @@ void main() {
     });
   });
 
+  group('ScheduledCheckPolicy.shouldRunResumeCheck', () {
+    final now = DateTime(2026, 12, 17, 12, 0, 0);
+
+    test('χωρίς προηγούμενο έλεγχο → true', () {
+      expect(
+        ScheduledCheckPolicy.shouldRunResumeCheck(
+          lastCheckAt: null,
+          now: now,
+        ),
+        isTrue,
+      );
+    });
+
+    test('πριν περάσουν 30″ → false', () {
+      expect(
+        ScheduledCheckPolicy.shouldRunResumeCheck(
+          lastCheckAt: now.subtract(const Duration(seconds: 29)),
+          now: now,
+        ),
+        isFalse,
+      );
+    });
+
+    test('ακριβώς στα 30″ → true', () {
+      expect(
+        ScheduledCheckPolicy.shouldRunResumeCheck(
+          lastCheckAt: now.subtract(const Duration(seconds: 30)),
+          now: now,
+        ),
+        isTrue,
+      );
+    });
+
+    test('πάνω από 30″ → true', () {
+      expect(
+        ScheduledCheckPolicy.shouldRunResumeCheck(
+          lastCheckAt: now.subtract(const Duration(seconds: 31)),
+          now: now,
+        ),
+        isTrue,
+      );
+    });
+  });
+
   group('ScheduledCheckPolicy.shouldShowFailure', () {
     test('αποτυχία αναφοράς που δεν κλείστηκε → true', () {
       expect(

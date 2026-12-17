@@ -50,6 +50,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   ConnectivityService? _connectivity;
   bool _wasOnline = false;
 
+  // AUD-046-R4: throttle στο resume check (30″).
+  DateTime? _lastResumeCheckAt;
+
   // 7 tabs
   final List<IconData> _icons = const [
     Icons.home_rounded,
@@ -126,6 +129,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     if (state != AppLifecycleState.resumed) return;
     if (!mounted) return;
     _requestFailedDialogs();
+
+    // AUD-046-R4: throttle στα συχνά inactive→resumed (βιομετρικό/system
+    // dialogs/focus) — όχι νέο Firestore query μέσα σε 30″.
+    final now = DateTime.now();
+    if (!ScheduledCheckPolicy.shouldRunResumeCheck(
+      lastCheckAt: _lastResumeCheckAt,
+      now: now,
+    )) {
+      return;
+    }
+    _lastResumeCheckAt = now;
     unawaited(_checkScheduledTransactions());
   }
 
@@ -145,11 +159,17 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
   }
 
   void _onLockStateChanged() {
-    if (!SessionLockService.instance.locked.value) _requestFailedDialogs();
+    if (SessionLockService.instance.locked.value || !_pendingFailedDialogs) {
+      return;
+    }
+    _requestFailedDialogs();
   }
 
   void _onObscuredChanged() {
-    if (!SessionLockService.instance.obscured.value) _requestFailedDialogs();
+    if (SessionLockService.instance.obscured.value || !_pendingFailedDialogs) {
+      return;
+    }
+    _requestFailedDialogs();
   }
 
   // ✅ ΝΕΟΣ ΜΕΘΟΔΟΣ 1: Check αν εκτελέστηκαν κινήσεις στο startup
@@ -316,6 +336,10 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
 
     _failedDialogRunning = true;
+    // AUD-046-R1: η ροή καταναλώνει την εκκρεμότητα· νέο request όσο τρέχει
+    // ξαναγράφει `_pendingFailedDialogs = true` και οδηγεί σε νέα είσοδο.
+    _pendingFailedDialogs = false;
+    var completedFlow = false;
     try {
       final userId = context.session.userId;
       final service = ScheduledTransactionsService();
@@ -330,12 +354,18 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           return;
         }
       }
-
-      _pendingFailedDialogs = false;
+      completedFlow = true;
     } catch (e) {
       DebugConfig.print('❌ Failed scheduled dialogs error: $e');
+      // AUD-046-R1: η εκκρεμότητα μένει για τον επόμενο trigger (χωρίς loop).
+      _pendingFailedDialogs = true;
     } finally {
       _failedDialogRunning = false;
+    }
+
+    // AUD-046-R1: νέο request κατά τη διάρκεια της ροής → νέα είσοδος.
+    if (completedFlow && _pendingFailedDialogs && mounted) {
+      unawaited(_runFailedScheduledDialogs());
     }
   }
 
@@ -363,14 +393,16 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       return true;
     }
 
-    if (!_canContinueDialogs()) return false;
+    // AUD-046-R2: πριν το πρώτο showDialog απαιτείται πλήρης ασφάλεια
+    // (και routeIsCurrent) μετά τα awaits query/accountName.
+    if (!_isSafeDialogMoment()) return false;
 
     final accountName = await service.getAccountName(
       userId,
       tx['account_id'] as String,
     );
     if (!mounted) return false;
-    if (!_canContinueDialogs()) return false;
+    if (!_isSafeDialogMoment()) return false;
 
     final typeLabel = type == 'transfer' ? 'Η μεταφορά' : 'Το έξοδο';
     final dateStr = '${date.day}/${date.month}/${date.year}';
