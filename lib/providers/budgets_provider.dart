@@ -347,10 +347,11 @@ class BudgetsProvider extends ChangeNotifier {
     if (!_disposed) notifyListeners();
   }
 
-  WriteBatch _newSaveBatch(
-    List<BudgetModel> budgets,
-    Set<String> createUuids,
-  ) {
+  WriteBatch _newBudgetBatch({
+    List<BudgetModel> budgets = const <BudgetModel>[],
+    List<String> deleteUuids = const <String>[],
+    Set<String> createUuids = const <String>{},
+  }) {
     final batch = _db.batch();
     for (final budget in budgets) {
       batch.set(
@@ -366,12 +367,7 @@ class BudgetsProvider extends ChangeNotifier {
         '  ➕ Added to batch: ${budget.uuid} (${budget.budgetType})',
       );
     }
-    return batch;
-  }
-
-  WriteBatch _newDeleteBatch(List<String> uuids) {
-    final batch = _db.batch();
-    for (final uuid in uuids) {
+    for (final uuid in deleteUuids) {
       batch.update(
         _db
             .collection('users')
@@ -394,9 +390,10 @@ class BudgetsProvider extends ChangeNotifier {
 
   /// ✅ Batch save multiple budgets (OFFLINE SAFE)
   ///
-  /// E139: χωρίζει saves/deletes σε chunks ≤499, ξεκινά όλα τα commits με
-  /// σειρά (save chunks πρώτα, μετά delete) και επιστρέφει typed έκβαση.
-  /// Το optimistic state μένει σε queued/partial· rollback μόνο σε
+  /// E139: ενιαία σειρά saves → deletes, χωρισμένη σε chunks ≤499 (ένα
+  /// [WriteBatch] ανά chunk) και έναρξη όλων των commits πριν το πρώτο await,
+  /// με typed έκβαση· όταν το σύνολο ops ≤499 γράφονται όλα σε ένα atomic
+  /// batch. Το optimistic state μένει σε queued/partial· rollback μόνο σε
   /// denied/failed χωρίς επιβεβαιωμένο chunk και χωρίς νεότερα δεδομένα.
   Future<WriteOutcomeResult> saveBudgetBatch(
     List<BudgetModel> budgets, {
@@ -434,18 +431,34 @@ class BudgetsProvider extends ChangeNotifier {
     }
     if (!_disposed) notifyListeners(); // άμεση ενημέρωση UI
 
+    // Ενιαία σειρά ops (saves πρώτα, deletes μετά)· ένα WriteBatch ανά chunk
+    // ώστε όταν το σύνολο ≤499 όλα να γράφονται σε ένα atomic commit. Οι
+    // τρέχοντες callers δίνουν disjoint save/delete σύνολα (BudgetEditPolicy
+    // εξαιρεί reused/preserved από deletes· stats4 δημιουργεί νέα uuid).
+    final ops = <({BudgetModel? save, String? deleteUuid})>[
+      for (final budget in budgets) (save: budget, deleteUuid: null),
+      for (final uuid in deleteUuids) (save: null, deleteUuid: uuid),
+    ];
     final plans = <({WriteBatch batch, String label, int opCount})>[];
-    for (final chunk in BudgetBatchPolicy.chunks(budgets)) {
+    for (final chunk in BudgetBatchPolicy.chunks(ops)) {
+      final saves = <BudgetModel>[
+        for (final op in chunk)
+          if (op.save != null) op.save!,
+      ];
+      final deletes = <String>[
+        for (final op in chunk)
+          if (op.deleteUuid != null) op.deleteUuid!,
+      ];
+      final label = saves.isNotEmpty && deletes.isNotEmpty
+          ? 'BATCH SAVE+DELETE'
+          : (saves.isNotEmpty ? 'BATCH SAVE' : 'BATCH DELETE');
       plans.add((
-        batch: _newSaveBatch(chunk, createUuids),
-        label: 'BATCH SAVE',
-        opCount: chunk.length,
-      ));
-    }
-    for (final chunk in BudgetBatchPolicy.chunks(deleteUuids)) {
-      plans.add((
-        batch: _newDeleteBatch(chunk),
-        label: 'BATCH DELETE',
+        batch: _newBudgetBatch(
+          budgets: saves,
+          deleteUuids: deletes,
+          createUuids: createUuids,
+        ),
+        label: label,
         opCount: chunk.length,
       ));
     }
@@ -510,7 +523,7 @@ class BudgetsProvider extends ChangeNotifier {
     for (final chunk in BudgetBatchPolicy.chunks(budgetUuids)) {
       futures.add(
         _commitBudgetBatch(
-          _newDeleteBatch(chunk),
+          _newBudgetBatch(deleteUuids: chunk),
           label: 'BATCH DELETE',
           opCount: chunk.length,
         ),

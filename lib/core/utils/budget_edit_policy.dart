@@ -58,9 +58,10 @@ class BudgetEditPlan {
   final List<String> deleteUuids;
   final int removedCount;
 
-  /// E136: ενεργές εγγραφές που η φόρμα δεν αναπαριστά (`total`, off-list
-  /// κατηγορίες/υποκατηγορίες, ανενεργές). Δεν διαγράφονται· μεταφέρονται
-  /// στη νέα ταυτότητα ομάδας με [BudgetEditPolicy.carryPreservedToGroup].
+  /// E136: ενεργές εγγραφές που η φόρμα δεν αναπαριστά (off-list
+  /// κατηγορίες/υποκατηγορίες, ανενεργές), εκτός από legacy `total` (E135:
+  /// δεν αγγίζεται). Δεν διαγράφονται· μεταφέρονται στη νέα ταυτότητα ομάδας
+  /// με [BudgetEditPolicy.carryPreservedToGroup].
   final List<BudgetModel> preserved;
 
   /// Κενή φόρμα = καμία αποθήκευση (η φόρμα δεν σβήνει προϋπολογισμό).
@@ -192,6 +193,7 @@ class BudgetEditPolicy {
     final carried = <BudgetModel>[];
     for (final budget in preserved) {
       if (budget.deleted || budget.uuid.isEmpty) continue;
+      if (budget.isTotalBudget) continue; // E135: legacy total μένει άθικτο
       if (identity.matches(budget)) continue;
       carried.add(
         budget.withGroupIdentity(
@@ -212,8 +214,9 @@ class BudgetEditPolicy {
   /// - soft-delete μόνο για εγγραφές που η φόρμα μπορεί να αναπαραστήσει,
   /// - `isBlocked` όταν δεν μένει κανένα ποσό.
   ///
-  /// Εγγραφές που η φόρμα δεν δείχνει (`total`, ανενεργές, κατηγορίες ή
-  /// υποκατηγορίες εκτός λίστας) δεν διαγράφονται ποτέ από εδώ.
+  /// Εγγραφές που η φόρμα δεν δείχνει (off-list κατηγορίες/υποκατηγορίες,
+  /// ανενεργές) δεν διαγράφονται ποτέ από εδώ· τα legacy `total` δεν μπαίνουν
+  /// ούτε σε preserved/delete (E135: μένουν άθικτα μέχρι ρητό καθαρισμό).
   static BudgetEditPlan buildPlan({
     required List<BudgetEditCategoryInput> categories,
     required Map<String, double> categoryAmounts,
@@ -232,6 +235,8 @@ class BudgetEditPolicy {
 
     for (final budget in existingBudgets) {
       if (budget.deleted) continue;
+      // E135: legacy total δεν αγγίζεται — ούτε preserved/carry ούτε delete.
+      if (budget.isTotalBudget) continue;
       if (!budget.isActive ||
           !_editableTypes.contains(budget.budgetType) ||
           budget.categoryId == null) {

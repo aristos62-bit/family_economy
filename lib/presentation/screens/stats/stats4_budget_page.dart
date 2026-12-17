@@ -25,6 +25,7 @@ import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/session/session_scope.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/amount_parser.dart';
+import 'package:family_economy/core/utils/calendar_date_policy.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/utils/movement_sum_policy.dart';
@@ -242,23 +243,26 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
   }
 
   // Υπολογισμός ημερομηνιών για τον νέο προϋπολογισμό
-  // Ξεκινά από σήμερα και καλύπτει την επιλεγμένη περίοδο
+  // Ξεκινά από σήμερα και καλύπτει την επιλεγμένη περίοδο.
+  // Ημερολογιακή αριθμητική (E140): χωρίς add(Duration(days:...)) σε DST.
   (DateTime start, DateTime end) _getBudgetDateRange() {
-    final today = DateTime.now();
-    final startOfToday = DateTime(today.year, today.month, today.day);
+    final today = CalendarDatePolicy.dateOnly(DateTime.now());
 
     switch (_selectedPeriodType) {
       case _PeriodType.week:
-        return (startOfToday, startOfToday.add(const Duration(days: 6)));
+        return (today, CalendarDatePolicy.addDays(today, 6));
       case _PeriodType.month:
-        return (startOfToday, startOfToday.add(const Duration(days: 29)));
+        return (today, CalendarDatePolicy.addDays(today, 29));
       case _PeriodType.year:
-        return (startOfToday, startOfToday.add(const Duration(days: 364)));
+        return (today, CalendarDatePolicy.addDays(today, 364));
       case _PeriodType.custom:
         if (_customStart != null && _customEnd != null) {
-          return (_customStart!, _customEnd!);
+          return (
+            CalendarDatePolicy.dateOnly(_customStart!),
+            CalendarDatePolicy.dateOnly(_customEnd!),
+          );
         }
-        return (startOfToday, startOfToday.add(const Duration(days: 29)));
+        return (today, CalendarDatePolicy.addDays(today, 29));
     }
   }
 
@@ -893,8 +897,9 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
       final now = DateTime.now();
       final periodType = _getPeriodTypeString();
 
-      // Η ίδια ομάδα (όνομα + ίδιο εύρος) αντικαθίσταται στο ίδιο batch
-      // (all-or-nothing, SEC-007) — καμία διπλή αποθήκευση.
+      // Η ίδια ομάδα (όνομα + ίδιο εύρος) αντικαθίσταται μαζί με τα νέα
+      // budgets σε ένα batch όταν το σύνολο ops ≤499 (ενιαίο atomic commit)·
+      // αλλιώς chunks ≤499 με typed/partial έκβαση — καμία διπλή αποθήκευση.
       final replaceUuids = Stats4Policy.replaceableUuids(
         existing: budgetsP.budgets,
         start: startDate,

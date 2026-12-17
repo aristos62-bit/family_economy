@@ -207,6 +207,43 @@ void main() {
       expect(data['user_id'], userId);
     });
 
+    test('μικτό save+delete ≤499 → ένα atomic commit (1 chunk)', () async {
+      await seedBudget(
+        'b-del',
+        budgetType: 'category',
+        categoryId: 'c2',
+        subcategoryId: null,
+      );
+      var commits = 0;
+      final p = createProvider(commitBatch: (batch) async {
+        commits++;
+        await batch.commit();
+      });
+      await waitForLoaded(p);
+
+      final result = await p.saveBudgetBatch(
+        [
+          model(uuid: 'b-save-1', amount: 10),
+          model(uuid: 'b-save-2', categoryId: 'c2', amount: 20),
+        ],
+        createUuids: const {'b-save-1', 'b-save-2'},
+        deleteUuids: const ['b-del'],
+      );
+      await settle();
+
+      expect(commits, 1);
+      expect(result.outcome, WriteOutcome.confirmed);
+      expect(result.confirmedChunks, 1);
+      expect(result.totalChunks, 1);
+      expect(result.partial, isFalse);
+      final saved = (await budgetRef('b-save-2').get()).data();
+      expect(saved, isNotNull);
+      expect(saved!['amount'], 20);
+      final deleted = (await budgetRef('b-del').get()).data();
+      expect(deleted, isNotNull);
+      expect(deleted!['deleted'], isTrue);
+    });
+
     test('άμεση άρνηση → denied, banner writeDenied και rollback snapshot',
         () async {
       await seedBudget(

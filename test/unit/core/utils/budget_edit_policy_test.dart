@@ -409,8 +409,58 @@ void main() {
       );
 
       expect(plan.rows.map((r) => r.existingUuid), ['b-s1', null]);
-      expect(plan.preserved.map((b) => b.uuid), ['b-s9', 'b-total']);
+      expect(plan.preserved.map((b) => b.uuid), ['b-s9']);
       expect(plan.deleteUuids, isEmpty);
+    });
+
+    test('legacy total: όχι στα preserved, όχι στα carried, όχι στα deletes',
+        () {
+      final plan = _plan(
+        subcategoryAmounts: const {'s1': 20},
+        existingBudgets: [
+          _budget(
+            uuid: 'b-s1',
+            budgetType: 'subcategory',
+            categoryId: 'c1',
+            subcategoryId: 's1',
+            amount: 20,
+          ),
+          _budget(
+            uuid: 'b-total',
+            budgetType: 'total',
+            amount: 500,
+            name: 'Παλιό',
+            accountId: 'a1',
+          ),
+        ],
+      );
+      final identity = BudgetEditGroupIdentity(
+        name: 'Νέο Όνομα',
+        accountId: 'a2',
+        periodType: 'yearly',
+        startDate: DateTime(2027, 1, 1),
+        endDate: DateTime(2027, 12, 31),
+      );
+
+      final carried = BudgetEditPolicy.carryPreservedToGroup(
+        preserved: [
+          ...plan.preserved,
+          // Αμυντικός έλεγχος: ακόμη κι αν δοθεί total, δεν μεταφέρεται.
+          _budget(
+            uuid: 'b-total-extra',
+            budgetType: 'total',
+            amount: 100,
+          ),
+        ],
+        identity: identity,
+        updatedAt: DateTime(2026, 12, 17),
+      );
+
+      expect(plan.preserved.map((b) => b.uuid), isNot(contains('b-total')));
+      expect(carried.map((b) => b.uuid), isNot(contains('b-total')));
+      expect(carried.map((b) => b.uuid), isNot(contains('b-total-extra')));
+      expect(plan.deleteUuids, isNot(contains('b-total')));
+      expect(plan.deleteUuids, isNot(contains('b-total-extra')));
     });
 
     test('αλλαγή ονόματος/λογαριασμού/ημερομηνιών μεταφέρει preserved με ίδιο uuid', () {
@@ -457,7 +507,7 @@ void main() {
         updatedAt: updatedAt,
       );
 
-      expect(carried.map((b) => b.uuid), ['b-s9', 'b-total']);
+      expect(carried.map((b) => b.uuid), ['b-s9']);
       expect(plan.deleteUuids, isNot(contains('b-s9')));
       expect(plan.deleteUuids, isNot(contains('b-total')));
       for (final b in carried) {
@@ -475,8 +525,6 @@ void main() {
       expect(carried[0].categoryId, 'c1');
       expect(carried[0].subcategoryId, 's9');
       expect(carried[0].amount, 30);
-      expect(carried[1].budgetType, 'total');
-      expect(carried[1].amount, 500);
     });
 
     test('χωρίς αλλαγή identity → καμία μεταφορά (αμετάβλητα)', () {

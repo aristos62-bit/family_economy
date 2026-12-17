@@ -21,6 +21,11 @@ class CalendarDatePolicy {
   static DateTime dayAfter(DateTime d) =>
       DateTime(d.year, d.month, d.day + 1);
 
+  /// Προσθέτει [days] ημερολογιακές ημέρες (όχι 24ωρα) και επιστρέφει τα
+  /// τοπικά μεσάνυχτα· ασφαλές σε αλλαγή ώρας (DST).
+  static DateTime addDays(DateTime d, int days) =>
+      DateTime(d.year, d.month, d.day + days);
+
   /// E141: η Δευτέρα της εβδομάδας του [d], τοπικά μεσάνυχτα.
   ///
   /// Χρησιμοποιεί ημερολογιακή αριθμητική (όχι `subtract(Duration(days: ...))`)

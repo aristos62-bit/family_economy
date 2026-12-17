@@ -54,6 +54,48 @@ void main() {
     });
   });
 
+  group('CalendarDatePolicy.addDays — E140 follow-up', () {
+    test('προσθέτει ημερολογιακές ημέρες και επιστρέφει μεσάνυχτα', () {
+      final result =
+          CalendarDatePolicy.addDays(DateTime(2026, 12, 30, 23, 30), 6);
+      expect(result, DateTime(2027, 1, 5));
+      expect(result.hour, 0);
+      expect(result.minute, 0);
+    });
+
+    test('αλλαγή ώρας φθινοπώρου: 10/10 + 29 = 8/11 (ημερολογιακά πεδία)', () {
+      final result = CalendarDatePolicy.addDays(DateTime(2026, 10, 10), 29);
+      expect(result.year, 2026);
+      expect(result.month, 11);
+      expect(result.day, 8);
+      expect(result.hour, 0);
+      expect(result.minute, 0);
+    });
+
+    test('αλλαγή ώρας άνοιξης: 28/3 + 2 = 30/3 (ημερολογιακά πεδία)', () {
+      final result =
+          CalendarDatePolicy.addDays(DateTime(2026, 3, 28, 14, 15), 2);
+      expect(result.year, 2026);
+      expect(result.month, 3);
+      expect(result.day, 30);
+      expect(result.hour, 0);
+      expect(result.minute, 0);
+    });
+
+    test('αλλαγή μήνα/έτους: 31/12 + 1 = 1/1', () {
+      expect(
+        CalendarDatePolicy.addDays(DateTime(2026, 12, 31), 1),
+        DateTime(2027, 1, 1),
+      );
+    });
+
+    test('η ημερομηνία εισόδου δεν αλλάζει (immutable)', () {
+      final date = DateTime(2026, 10, 10, 23, 59);
+      CalendarDatePolicy.addDays(date, 29);
+      expect(date, DateTime(2026, 10, 10, 23, 59));
+    });
+  });
+
   group('CalendarDatePolicy.startOfWeek / endOfWeek — E141', () {
     test('Δευτέρα πρωί και βράδυ → ίδιο εύρος Δευτέρας–Κυριακής', () {
       final morning = DateTime(2026, 12, 14, 8, 15);

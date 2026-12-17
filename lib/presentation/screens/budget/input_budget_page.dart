@@ -732,8 +732,8 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
         ),
       );
 
-      // EDIT MODE: τα παλιά που δεν καλύπτονται διαγράφονται στο ίδιο batch
-      // (all-or-nothing — καμία μερική αποθήκευση).
+      // EDIT MODE: saves + deletes σε ένα batch όταν το σύνολο είναι ≤499
+      // (ενιαίο atomic commit)· αλλιώς chunks ≤499 με typed/partial έκβαση.
       final result = await budgetsP.saveBudgetBatch(
         toSave,
         createUuids: createUuids,
