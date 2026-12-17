@@ -550,7 +550,7 @@ lib/
 | Στοιχείο | Ρόλος |
 |---|---|
 | `core/utils/message_policy.dart` | Καθαρή πολιτική: `MessageKind` (success/info/warning/error), χρόνοι **3/3/5/6s**, semantic χρώματα + max-contrast foreground, πλάτος **560** σε οθόνες >600px, `fromError(e, action:)`, `fromProvider(message, action:)` (allowlist μόνο για τα γνωστά μηνύματα `TagsProvider`), `genericError`, `queuedMessage(isWeb, verification)` — Web queued warning **8s** χωρίς persist (AUD-047) |
-| `core/messaging/app_messenger.dart` | Presenter: `success` / `info` / `warning` / `error`, προαιρετικό `actionLabel`+`onAction`, `persist`, `messenger:` για στοχευμένο `ScaffoldMessengerState`. Ουρά ανά messenger (`Expando`)· μη-persist αντικαθίσταται, persistent προστατεύεται. `liveRegion: true` για screen readers. **E139:** `showWriteOutcome(result)` — κοινή εμφάνιση confirmed/queued/denied/failed/partial για budget writes (Web queued warning 8″ χωρίς persist) |
+| `core/messaging/app_messenger.dart` | Presenter: `success` / `info` / `warning` / `error`, προαιρετικό `actionLabel`+`onAction`, `persist`, `messenger:` για στοχευμένο `ScaffoldMessengerState`. Ουρά ανά messenger (`Expando`)· μη-persist αντικαθίσταται, persistent προστατεύεται. **Χωρίς `Semantics`/`liveRegion`/`announce` ακόμη** (0 `liveRegion` στο αρχείο· ανοιχτό **E111** — §5.9). **E139:** `showWriteOutcome(result)` — κοινή εμφάνιση confirmed/queued/denied/failed/partial για budget writes (Web queued warning 8″ χωρίς persist) |
 | `core/errors/user_message_exception.dart` | `UserMessageException`: μήνυμα ασφαλές για χρήστη· οτιδήποτε άλλο → `MessagePolicy` generic |
 | Guard test | `test/unit/core/messaging/l11_guard_test.dart`: (1) κανένα `SnackBar(` έξω από το `app_messenger.dart`, (2) κανένα raw `$e`/`$error` σε UI sinks (taint tracking ανά αρχείο: πιάνει και `_error = e.toString(); Text(_error)`), εξαιρούνται σχόλια/logging/allowlist `MessagePolicy` και fixtures αυτοελέγχου (E82) |
 
@@ -603,6 +603,7 @@ lib/
 ### 5.9 Connectivity & accessibility
 
 - `ConnectivityService`: μία φορά ανά διεργασία από `prepareStartup` (`main.dart:103-104`)· 2s debounce πριν επιβεβαιώσει επανασύνδεση· ενημερώνει τις οθόνες με `notifyListeners()` (`isOnline`/`isOffline`/`isConfirmedOffline`). Το `dispose()` δεν καλείται (`.value` provider — L36). Το `onConfirmedOnline` (E120) καλεί τον reconciler του journal μόνο στην επιβεβαιωμένη μετάβαση offline→online.
+- **E146:** κάθε διαδρομή που χρειάζεται το `ConnectivityService` παίρνει το global instance μέσω `ChangeNotifierProvider<ConnectivityService>.value(value: context.read<ConnectivityService>())` — όχι νέο `ConnectivityService()` (ξεκινά `_isOnline=false` και χρειάζεται async check + 2s debounce → ψευδές offline banner), π.χ. στο `options_page.dart` για «Στατιστικά από Tags»/«Στόχο Εξοικονόμησης».
 - `AccessibilityService`: χρησιμοποιείται σε **57** αρχεία (semantics/ανακοινώσεις).
 - `AnnouncementOverlay` στο `MaterialApp.builder` (μαζί με `TextScaler` clamp 0.85–1.45).
 
@@ -1042,6 +1043,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 - **Χρώματα (E144):** το `lib/presentation` παίρνει χρώματα μόνο από tokens/helpers του `core/theme/ui_tokens.dart` (`context.c*`, `ColorsUI.get*` ανά `Brightness`) — όχι hardcoded `Colors.*`/`Color(0x…)`· νέες named palettes `graf2/3/5` (`graf2ColorsLight/Dark`, `graf3ColorsLight/Dark`, `graf5ColorsLight/Dark`) για τις πίτες με ίδιες τιμές.
 - **Foreground (E144):** `getOnPrimary`/`getOnError`/`getOnSecondary` σε σταθερές token surfaces· `getAccessibleTextColor` μόνο για δυναμικά χρώματα με τελικό αδιαφανές background (pie slices, tag/chip colors).
 - **Εξαιρέσεις E144:** branding login/splash, `tank_visual`, `PdfColors`/PDF export, grid/skeleton/disabled neutral greys, shadows `black54`/`black45`, tooltip λευκά (`graf_1/4/7`), Excel brand `#217346`, `view_option` map/fallback, selected-tag border, `Colors.transparent`.
+- **AppBar foreground (E145):** στα primary AppBar ορίζονται `foregroundColor`/`iconTheme` με `ColorsUI.getOnPrimary(brightness)` (π.χ. `stats2_averages_page.dart` `_buildAppBar`) — χωρίς κληρονόμηση `textPrimary` του `appBarTheme` πάνω σε primary surface.
 
 ### 8.7 Βιομετρικά
 
@@ -1114,6 +1116,8 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 ---
 
 ## 10. Tooling & repo hygiene
+
+> **Σημείωση αρίθμησης:** η `10.2` δεν υπάρχει (καταργημένο snapshot «Κατάσταση repository»)· τα 10.3–10.5 διατηρούν τους αριθμούς τους για συμβατότητα με αναφορές παλιών κεφαλαίων.
 
 ### 10.1 Αρχεία στη ρίζα
 
