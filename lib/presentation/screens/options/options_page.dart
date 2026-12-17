@@ -420,8 +420,8 @@ class _OptionsPageState extends State<OptionsPage> {
                                       ChangeNotifierProvider<BudgetsProvider>.value(
                                         value: budgetsP,
                                       ),
-                                      ChangeNotifierProvider(
-                                        create: (_) => ConnectivityService(),
+                                      ChangeNotifierProvider<ConnectivityService>.value(
+                                        value: context.read<ConnectivityService>(),
                                       ),
                                     ],
                                     child: const Stats4BudgetPage(),
@@ -463,8 +463,8 @@ class _OptionsPageState extends State<OptionsPage> {
                                         create: (_) =>
                                             TagsProvider(userId: userId),
                                       ),
-                                      ChangeNotifierProvider(
-                                        create: (_) => ConnectivityService(),
+                                      ChangeNotifierProvider<ConnectivityService>.value(
+                                        value: context.read<ConnectivityService>(),
                                       ),
                                     ],
                                     child: const TagStatsPage(),
