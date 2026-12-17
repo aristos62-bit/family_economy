@@ -439,20 +439,24 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
                                     backgroundColor: ColorsUI.getError(
                                       context.brightness,
                                     ),
-                                    foregroundColor: Colors.white,
+                                    foregroundColor: ColorsUI.getOnError(
+                                      context.brightness,
+                                    ),
                                     padding: const EdgeInsets.symmetric(
                                       vertical: 14,
                                     ),
                                   ),
                                   child: _isDeleting
-                                      ? const SizedBox(
+                                      ? SizedBox(
                                           height: 20,
                                           width: 20,
                                           child: ExcludeSemantics(
                                             child: CircularProgressIndicator(
                                               strokeWidth: 2,
                                               valueColor: AlwaysStoppedAnimation(
-                                                Colors.white,
+                                                ColorsUI.getOnError(
+                                                  context.brightness,
+                                                ),
                                               ),
                                             ),
                                           ),

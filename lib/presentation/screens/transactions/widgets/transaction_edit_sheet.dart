@@ -498,7 +498,7 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
                 style: ElevatedButton.styleFrom(
                   minimumSize: const Size(double.infinity, 48),
                   backgroundColor: ColorsUI.getSuccess(brightness),
-                  foregroundColor: Colors.white,
+                  foregroundColor: ColorsUI.getOnPrimary(brightness),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(14),
                   ),

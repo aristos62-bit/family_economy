@@ -419,13 +419,13 @@ class PurchaseHistorySheet extends StatelessWidget {
                           }
                         },
                   child: isSaving
-                      ? const SizedBox(
+                      ? SizedBox(
                           width: 18,
                           height: 18,
                           child: ExcludeSemantics(
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
-                              color: Colors.white,
+                              color: ColorsUI.getOnPrimary(brightness),
                             ),
                           ),
                         )
@@ -499,7 +499,7 @@ class PurchaseHistorySheet extends StatelessWidget {
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: ColorsUI.getError(brightness),
-              foregroundColor: Colors.white,
+              foregroundColor: ColorsUI.getOnError(brightness),
             ),
             child: const Text('Διαγραφή'),
           ),

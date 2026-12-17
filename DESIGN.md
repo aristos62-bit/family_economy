@@ -1039,6 +1039,9 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 - `supportedLocales`: `el-GR` (προεπιλογή) + `en-US` (fallback).
 - Font: **Roboto** (πραγματικό) · NotoSans δηλωμένο αλλά ανενεργό.
 - `TextScaler` clamp 0.85–1.45.
+- **Χρώματα (E144):** το `lib/presentation` παίρνει χρώματα μόνο από tokens/helpers του `core/theme/ui_tokens.dart` (`context.c*`, `ColorsUI.get*` ανά `Brightness`) — όχι hardcoded `Colors.*`/`Color(0x…)`· νέες named palettes `graf2/3/5` (`graf2ColorsLight/Dark`, `graf3ColorsLight/Dark`, `graf5ColorsLight/Dark`) για τις πίτες με ίδιες τιμές.
+- **Foreground (E144):** `getOnPrimary`/`getOnError`/`getOnSecondary` σε σταθερές token surfaces· `getAccessibleTextColor` μόνο για δυναμικά χρώματα με τελικό αδιαφανές background (pie slices, tag/chip colors).
+- **Εξαιρέσεις E144:** branding login/splash, `tank_visual`, `PdfColors`/PDF export, grid/skeleton/disabled neutral greys, shadows `black54`/`black45`, tooltip λευκά (`graf_1/4/7`), Excel brand `#217346`, `view_option` map/fallback, selected-tag border, `Colors.transparent`.
 
 ### 8.7 Βιομετρικά
 
@@ -1081,7 +1084,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 
 - `AccessibilityService` σε 57 αρχεία (semantics, ανακοινώσεις).
 - `AnnouncementOverlay` τυλίγει όλο το app.
-- `ColorsUI.getAccessibleTextColor` (`ui_tokens.dart:295`) εγγυάται αντίθεση **≥ 4.5:1** (WCAG AA) για αδιαφανές background — tokens του theme, με fallback black/white σε μεσαία φωτεινότητα (E67, `2.3.15+22`).
+- `ColorsUI.getAccessibleTextColor` (`ui_tokens.dart:424`) εγγυάται αντίθεση **≥ 4.5:1** (WCAG AA) για δυναμικά χρώματα με τελικό αδιαφανές background — tokens του theme, με fallback black/white σε μεσαία φωτεινότητα (E67, `2.3.15+22`)· όχι για σταθερές token surfaces (εκεί `getOnPrimary`/`getOnError`/`getOnSecondary`, E144).
 
 ### 8.11 Password policy (E93)
 

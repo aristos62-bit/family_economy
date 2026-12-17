@@ -602,7 +602,7 @@ class _OilPageState extends State<OilPage> {
               child: Icon(
                 Icons.error_outline,
                 size: 48,
-                color: Colors.red.shade700,
+                color: ColorsUI.getError(context.brightness),
               ),
             ),
             const SizedBox(height: 16),

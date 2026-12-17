@@ -118,14 +118,14 @@ class _CategoryTypeSelectorDialogState extends State<CategoryTypeSelectorDialog>
                         child: Icon(
                           Icons.trending_up_rounded,
                           size: 48,
-                          color: Colors.white,
+                          color: context.cOnPrimary,
                         ),
                       ),
                       const SizedBox(height: 12),
                       Text(
                         'Εσόδων',
                         style: context.titleLg.copyWith(
-                          color: Colors.white,
+                          color: context.cOnPrimary,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -176,14 +176,14 @@ class _CategoryTypeSelectorDialogState extends State<CategoryTypeSelectorDialog>
                         child: Icon(
                           Icons.trending_down_rounded,
                           size: 48,
-                          color: Colors.white,
+                          color: context.cOnPrimary,
                         ),
                       ),
                       const SizedBox(height: 12),
                       Text(
                         'Εξόδων',
                         style: context.titleLg.copyWith(
-                          color: Colors.white,
+                          color: context.cOnPrimary,
                           fontWeight: FontWeight.bold,
                         ),
                       ),

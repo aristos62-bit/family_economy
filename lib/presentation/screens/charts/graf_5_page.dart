@@ -629,8 +629,8 @@ class _Graf5PageState extends State<Graf5Page> {
                         title: NumberDisplay.percent(percent.toDouble()),
                         color: color,
                         radius: 45, // ✅ ίδια “γεμάτη” πίτα
-                        titleStyle: const TextStyle(
-                          color: Colors.white,
+                        titleStyle: TextStyle(
+                          color: ColorsUI.getAccessibleTextColor(color),
                           fontSize: 11,
                           fontWeight: FontWeight.w600,
                         ),
@@ -794,63 +794,9 @@ class _Graf5PageState extends State<Graf5Page> {
   // ============================================================
 
   Color _pieColor(int idx, Brightness brightness) {
-    final lightPalette = [
-      const Color(0xFFE57373),
-      const Color(0xFFF06292),
-      const Color(0xFFBA68C8),
-      const Color(0xFF9575CD),
-      const Color(0xFF7986CB),
-      const Color(0xFF64B5F6),
-      const Color(0xFF4FC3F7),
-      const Color(0xFF4DD0E1),
-      const Color(0xFF4DB6AC),
-      const Color(0xFF81C784),
-      const Color(0xFFAED581),
-      const Color(0xFFFFF176),
-      const Color(0xFFFFD54F),
-      const Color(0xFFFFB74D),
-      const Color(0xFFFF8A65),
-      const Color(0xFFA1887F),
-      const Color(0xFFE0E0E0),
-      const Color(0xFF90A4AE),
-      const Color(0xFFCE93D8),
-      const Color(0xFFFFAB91),
-      const Color(0xFF80CBC4),
-      const Color(0xFFB0BEC5),
-      const Color(0xFFE1BEE7),
-      const Color(0xFFFFCDD2),
-      const Color(0xFFFFF9C4),
-    ];
-
-    final darkPalette = [
-      const Color(0xFFDE4C4C),
-      const Color(0xFFEC7BA1),
-      const Color(0xFFCE93D8),
-      const Color(0xFF8859DC),
-      const Color(0xFF9FA8DA),
-      const Color(0xFF90CAF9),
-      const Color(0xFF36AEE5),
-      const Color(0xFF48828A),
-      const Color(0xFF80CBC4),
-      const Color(0xFFA5D6A7),
-      const Color(0xFFC5E1A5),
-      const Color(0xFFFFF59D),
-      const Color(0xFFFFE082),
-      const Color(0xFFFFCC80),
-      const Color(0xFFFFAB91),
-      const Color(0xFFBCAAA4),
-      const Color(0xFFEEEEEE),
-      const Color(0xFFB0BEC5),
-      const Color(0xFFE1BEE7),
-      const Color(0xFFFFCCBC),
-      const Color(0xFFB2DFDB),
-      const Color(0xFFCFD8DC),
-      const Color(0xFFF3E5F5),
-      const Color(0xFFFFEBEE),
-      const Color(0xFFFFFDE7),
-    ];
-
-    final palette = brightness == Brightness.light ? lightPalette : darkPalette;
+    final palette = brightness == Brightness.light
+        ? ColorsUI.graf5ColorsLight
+        : ColorsUI.graf5ColorsDark;
     return palette[idx % palette.length];
   }
 }

@@ -362,7 +362,7 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
               onPressed: () => Navigator.pop(context, true),
               style: ElevatedButton.styleFrom(
                 backgroundColor: ColorsUI.getError(brightness),
-                foregroundColor: Colors.white,
+                foregroundColor: ColorsUI.getOnError(brightness),
               ),
               child: const Text('Διαγραφή'),
             ),

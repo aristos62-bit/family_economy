@@ -1177,30 +1177,22 @@ Future<ScheduleChoice?> _showScheduleTransactionDialog(
   switch (transactionType) {
     case 'income':
       typeLabel = 'Έσοδο';
-      typeColor = brightness == Brightness.light
-          ? const Color(0xFF2E7D32)
-          : const Color(0xFF81C784);
+      typeColor = ColorsUI.getIncomeColor(brightness);
       typeIcon = Icons.add_circle;
       break;
     case 'expense':
       typeLabel = 'Έξοδο';
-      typeColor = brightness == Brightness.light
-          ? const Color(0xFFC62828)
-          : const Color(0xFFE57373);
+      typeColor = ColorsUI.getExpenseColor(brightness);
       typeIcon = Icons.remove_circle;
       break;
     case 'transfer':
       typeLabel = 'Μεταφορά';
-      typeColor = brightness == Brightness.light
-          ? const Color(0xFF0277BD)
-          : const Color(0xFF64B5F6);
+      typeColor = ColorsUI.getTransferColor(brightness);
       typeIcon = Icons.swap_horiz;
       break;
     default:
       typeLabel = 'Κίνηση';
-      typeColor = brightness == Brightness.light
-          ? const Color(0xFF6750A4)
-          : const Color(0xFFD0BCFF);
+      typeColor = ColorsUI.getPrimary(brightness);
       typeIcon = Icons.receipt;
   }
 
@@ -1231,9 +1223,7 @@ Future<ScheduleChoice?> _showScheduleTransactionDialog(
               'Επιλέξατε μελλοντική ημερομηνία:',
               style: TextStyle(
                 fontSize: 15,
-                color: brightness == Brightness.light
-                    ? const Color(0xFF1C1B1F)
-                    : const Color(0xFFE6E1E5),
+                color: ColorsUI.getTextPrimary(brightness),
               ),
             ),
             const SizedBox(height: 16),
@@ -1319,18 +1309,14 @@ Future<ScheduleChoice?> _showScheduleTransactionDialog(
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color:
-                    (brightness == Brightness.light
-                            ? const Color(0xFF0277BD)
-                            : const Color(0xFF64B5F6))
-                        .withValues(alpha: 0.1),
+                color: ColorsUI.getTransferColor(
+                  brightness,
+                ).withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(
-                  color:
-                      (brightness == Brightness.light
-                              ? const Color(0xFF0277BD)
-                              : const Color(0xFF64B5F6))
-                          .withValues(alpha: 0.3),
+                  color: ColorsUI.getTransferColor(
+                    brightness,
+                  ).withValues(alpha: 0.3),
                 ),
               ),
               child: Column(
@@ -1341,9 +1327,7 @@ Future<ScheduleChoice?> _showScheduleTransactionDialog(
                       ExcludeSemantics(
                         child: Icon(
                           Icons.info_outline,
-                          color: brightness == Brightness.light
-                              ? const Color(0xFF0277BD)
-                              : const Color(0xFF64B5F6),
+                          color: ColorsUI.getTransferColor(brightness),
                           size: 20,
                         ),
                       ),
@@ -1353,9 +1337,7 @@ Future<ScheduleChoice?> _showScheduleTransactionDialog(
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
-                          color: brightness == Brightness.light
-                              ? const Color(0xFF0277BD)
-                              : const Color(0xFF64B5F6),
+                          color: ColorsUI.getTransferColor(brightness),
                         ),
                       ),
                     ],
@@ -1411,7 +1393,7 @@ Future<ScheduleChoice?> _showScheduleTransactionDialog(
           label: const Text('Προγραμματισμός'),
           style: ElevatedButton.styleFrom(
             backgroundColor: typeColor,
-            foregroundColor: Colors.white,
+            foregroundColor: ColorsUI.getOnPrimary(brightness),
           ),
         ),
       ],
@@ -1427,9 +1409,7 @@ Widget _buildOption(
   required String title,
   required String description,
 }) {
-  final textColor = brightness == Brightness.light
-      ? const Color(0xFF49454F)
-      : const Color(0xFFCAC4D0);
+  final textColor = ColorsUI.getTextSecondary(brightness);
 
   return Semantics(
     label: '$title. $description',

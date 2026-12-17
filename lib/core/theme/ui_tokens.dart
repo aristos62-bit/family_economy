@@ -149,6 +149,135 @@ class ColorsUI {
     Color(0xFFFFF176),
   ];
 
+  // Per-screen pie chart palettes (same values as before, kept centralized)
+  static const List<Color> graf2ColorsLight = [
+    Color(0xFF2E7D32), // Green
+    Color(0xFF1976D2), // Blue
+    Color(0xFFED6C02), // Orange
+    Color(0xFF9C27B0), // Purple
+    Color(0xFFC62828), // Red
+    Color(0xFF00838F), // Cyan
+    Color(0xFF689F38), // Light green
+    Color(0xFFF57F17), // Amber
+    Color(0xFF5D4037), // Brown
+    Color(0xFF455A64), // Blue grey
+  ];
+
+  static const List<Color> graf2ColorsDark = [
+    Color(0xFF81C784), // Light green
+    Color(0xFF64B5F6), // Light blue
+    Color(0xFFFFB74D), // Light orange
+    Color(0xFFBA68C8), // Light purple
+    Color(0xFFE57373), // Light red
+    Color(0xFF4DD0E1), // Light cyan
+    Color(0xFFAED581), // Lighter green
+    Color(0xFFF6D605), // Light yellow
+    Color(0xFFA1887F), // Light brown
+    Color(0xFF90A4AE), // Light blue grey
+  ];
+
+  static const List<Color> graf3ColorsLight = [
+    Color(0xFFE57373), // Red soft
+    Color(0xFFF06292), // Pink
+    Color(0xFFBA68C8), // Purple
+    Color(0xFF9575CD), // Deep purple
+    Color(0xFF7986CB), // Indigo
+    Color(0xFF64B5F6), // Light blue
+    Color(0xFF4FC3F7), // Sky blue
+    Color(0xFF4DD0E1), // Cyan
+    Color(0xFF4DB6AC), // Teal
+    Color(0xFF81C784), // Green
+    Color(0xFFAED581), // Light green
+    Color(0xFFFFF176), // Yellow
+    Color(0xFFFFD54F), // Amber
+    Color(0xFFFFB74D), // Orange
+    Color(0xFFFF8A65), // Deep orange
+    Color(0xFFA1887F), // Brown
+    Color(0xFFE0E0E0), // Grey
+    Color(0xFF90A4AE), // Blue grey
+    Color(0xFFCE93D8), // Lavender
+    Color(0xFFFFAB91), // Salmon
+  ];
+
+  static const List<Color> graf3ColorsDark = [
+    Color(0xFFEF9A9A), // Lighter red
+    Color(0xFFF48FB1), // Lighter pink
+    Color(0xFFCE93D8), // Lighter purple
+    Color(0xFFB39DDB), // Lighter deep purple
+    Color(0xFF9FA8DA), // Lighter indigo
+    Color(0xFF90CAF9), // Lighter blue
+    Color(0xFF81D4FA), // Lighter sky blue
+    Color(0xFF80DEEA), // Lighter cyan
+    Color(0xFF80CBC4), // Lighter teal
+    Color(0xFFA5D6A7), // Lighter green
+    Color(0xFFC5E1A5), // Lighter light green
+    Color(0xFFFFF59D), // Lighter yellow
+    Color(0xFFFFE082), // Lighter amber
+    Color(0xFFFFCC80), // Lighter orange
+    Color(0xFFFFAB91), // Lighter deep orange
+    Color(0xFFBCAAA4), // Lighter brown
+    Color(0xFFEEEEEE), // Lighter grey
+    Color(0xFFB0BEC5), // Lighter blue grey
+    Color(0xFFE1BEE7), // Lighter lavender
+    Color(0xFFFFCCBC), // Lighter salmon
+  ];
+
+  static const List<Color> graf5ColorsLight = [
+    Color(0xFFE57373),
+    Color(0xFFF06292),
+    Color(0xFFBA68C8),
+    Color(0xFF9575CD),
+    Color(0xFF7986CB),
+    Color(0xFF64B5F6),
+    Color(0xFF4FC3F7),
+    Color(0xFF4DD0E1),
+    Color(0xFF4DB6AC),
+    Color(0xFF81C784),
+    Color(0xFFAED581),
+    Color(0xFFFFF176),
+    Color(0xFFFFD54F),
+    Color(0xFFFFB74D),
+    Color(0xFFFF8A65),
+    Color(0xFFA1887F),
+    Color(0xFFE0E0E0),
+    Color(0xFF90A4AE),
+    Color(0xFFCE93D8),
+    Color(0xFFFFAB91),
+    Color(0xFF80CBC4),
+    Color(0xFFB0BEC5),
+    Color(0xFFE1BEE7),
+    Color(0xFFFFCDD2),
+    Color(0xFFFFF9C4),
+  ];
+
+  static const List<Color> graf5ColorsDark = [
+    Color(0xFFDE4C4C),
+    Color(0xFFEC7BA1),
+    Color(0xFFCE93D8),
+    Color(0xFF8859DC),
+    Color(0xFF9FA8DA),
+    Color(0xFF90CAF9),
+    Color(0xFF36AEE5),
+    Color(0xFF48828A),
+    Color(0xFF80CBC4),
+    Color(0xFFA5D6A7),
+    Color(0xFFC5E1A5),
+    Color(0xFFFFF59D),
+    Color(0xFFFFE082),
+    Color(0xFFFFCC80),
+    Color(0xFFFFAB91),
+    Color(0xFFBCAAA4),
+    Color(0xFFEEEEEE),
+    Color(0xFFB0BEC5),
+    Color(0xFFE1BEE7),
+    Color(0xFFFFCCBC),
+    Color(0xFFB2DFDB),
+    Color(0xFFCFD8DC),
+    Color(0xFFF3E5F5),
+    Color(0xFFFFEBEE),
+    Color(0xFFFFFDE7),
+  ];
+
   // ============================================================
   // HELPERS
   // ============================================================

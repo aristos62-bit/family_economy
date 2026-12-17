@@ -290,13 +290,13 @@ class _PurchaseCardState extends State<PurchaseCard> {
                 ),
               ),
               icon: _isSaving
-                  ? const SizedBox(
+                  ? SizedBox(
                       width: 18,
                       height: 18,
                       child: ExcludeSemantics(
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Colors.white,
+                          color: ColorsUI.getOnPrimary(brightness),
                         ),
                       ),
                     )

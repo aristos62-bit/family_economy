@@ -1875,13 +1875,13 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
                         ),
                       ),
                       icon: _isSavingBudget
-                          ? const ExcludeSemantics(
+                          ? ExcludeSemantics(
                         child: SizedBox(
                           width: 16,
                           height: 16,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.white,
+                            color: ColorsUI.getOnPrimary(brightness),
                           ),
                         ),
                       )
@@ -2506,7 +2506,7 @@ class _PeriodChip extends StatelessWidget {
             label,
             style: TextStyle(
               color: selected
-                  ? (isDark ? Colors.black : Colors.white)
+                  ? ColorsUI.getOnPrimary(context.brightness)
                   : textPrimary,
               fontWeight:
               selected ? FontWeight.bold : FontWeight.normal,

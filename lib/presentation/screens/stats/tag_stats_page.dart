@@ -251,22 +251,22 @@ class _TagStatsPageState extends State<TagStatsPage> {
     required TagsProvider tagsP,
   }) async {
     if (_fromDate == null || _toDate == null) {
-      _showSnack('Παρακαλώ επιλέξτε χρονικό διάστημα.', Colors.red);
+      _showSnack('Παρακαλώ επιλέξτε χρονικό διάστημα.', _SnackKind.error);
       return;
     }
     if (_movementType == null) {
-      _showSnack('Παρακαλώ επιλέξτε Έσοδα ή Έξοδα.', Colors.red);
+      _showSnack('Παρακαλώ επιλέξτε Έσοδα ή Έξοδα.', _SnackKind.error);
       return;
     }
     if (!_hasSelectedAccounts()) {
       _showSnack(
         'Παρακαλώ επιλέξτε τουλάχιστον έναν λογαριασμό.',
-        Colors.orange,
+        _SnackKind.warning,
       );
       return;
     }
     if (!_hasSelectedTags()) {
-      _showSnack('Παρακαλώ επιλέξτε τουλάχιστον ένα tag.', Colors.orange);
+      _showSnack('Παρακαλώ επιλέξτε τουλάχιστον ένα tag.', _SnackKind.warning);
       return;
     }
 
@@ -275,7 +275,7 @@ class _TagStatsPageState extends State<TagStatsPage> {
     if (connectivity.isOffline) {
       _showSnack(
         'Εκτός σύνδεσης. Τα αποτελέσματα βασίζονται στα τοπικά δεδομένα.',
-        Colors.orange,
+        _SnackKind.warning,
         duration: const Duration(seconds: 3),
       );
     }
@@ -342,7 +342,7 @@ class _TagStatsPageState extends State<TagStatsPage> {
           if (!mounted) return;
           _showSnack(
             'Δεν βρέθηκαν κινήσεις για τα επιλεγμένα tags και λογαριασμούς.',
-            Colors.orange,
+            _SnackKind.warning,
             duration: const Duration(seconds: 3),
           );
         });
@@ -411,7 +411,7 @@ class _TagStatsPageState extends State<TagStatsPage> {
       setState(() => _isGenerating = false);
       _showSnack(
         MessagePolicy.fromError(e, action: 'δημιουργίας report'),
-        Colors.red,
+        _SnackKind.error,
       );
     }
   }
@@ -508,13 +508,13 @@ class _TagStatsPageState extends State<TagStatsPage> {
   // SNACK HELPER
   // ──────────────────────────────────────────────────────────
 
-  void _showSnack(String message, Color color, {Duration? duration}) {
+  void _showSnack(String message, _SnackKind kind, {Duration? duration}) {
     if (!mounted) return;
-    if (color == Colors.red) {
+    if (kind == _SnackKind.error) {
       AppMessenger.error(context, message, duration: duration);
-    } else if (color == Colors.orange) {
+    } else if (kind == _SnackKind.warning) {
       AppMessenger.warning(context, message, duration: duration);
-    } else {
+    } else if (kind == _SnackKind.info) {
       AppMessenger.info(context, message, duration: duration);
     }
   }
@@ -830,15 +830,15 @@ class _TagStatsPageState extends State<TagStatsPage> {
         } catch (_) {
           chipColor = context.cPrimary;
         }
-        final onChip =
-            ThemeData.estimateBrightnessForColor(chipColor) == Brightness.dark
-            ? Colors.white
-            : Colors.black87;
+        final chipBg = chipColor.withValues(alpha: 0.85);
+        final onChip = ColorsUI.getAccessibleTextColor(
+          Color.alphaBlend(chipBg, context.cSurface),
+        );
 
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
           decoration: BoxDecoration(
-            color: chipColor.withValues(alpha: 0.85),
+            color: chipBg,
             borderRadius: BorderRadius.circular(10),
           ),
           child: Text(
@@ -860,7 +860,7 @@ class _TagStatsPageState extends State<TagStatsPage> {
 
   Future<void> _exportToExcel() async {
     if (_lastReportRows.isEmpty) {
-      _showSnack('Δεν υπάρχει διαθέσιμο report προς εξαγωγή.', Colors.orange);
+      _showSnack('Δεν υπάρχει διαθέσιμο report προς εξαγωγή.', _SnackKind.warning);
       return;
     }
 
@@ -965,7 +965,7 @@ class _TagStatsPageState extends State<TagStatsPage> {
 
       final bytes = excel.encode();
       if (bytes == null) {
-        _showSnack('Σφάλμα κατά τη δημιουργία Excel.', Colors.red);
+        _showSnack('Σφάλμα κατά τη δημιουργία Excel.', _SnackKind.error);
         return;
       }
 
@@ -988,7 +988,7 @@ class _TagStatsPageState extends State<TagStatsPage> {
       if (!mounted) return;
       _showSnack(
         MessagePolicy.fromError(e, action: 'εξαγωγής Excel'),
-        Colors.red,
+        _SnackKind.error,
       );
     }
   }
@@ -999,7 +999,7 @@ class _TagStatsPageState extends State<TagStatsPage> {
 
   Future<void> _exportToPdf() async {
     if (_lastReportRows.isEmpty) {
-      _showSnack('Δεν υπάρχει διαθέσιμο report προς εξαγωγή.', Colors.orange);
+      _showSnack('Δεν υπάρχει διαθέσιμο report προς εξαγωγή.', _SnackKind.warning);
       return;
     }
 
@@ -1209,7 +1209,7 @@ class _TagStatsPageState extends State<TagStatsPage> {
       if (!mounted) return;
       _showSnack(
         MessagePolicy.fromError(e, action: 'εξαγωγής PDF'),
-        Colors.red,
+        _SnackKind.error,
       );
     }
   }
@@ -2293,6 +2293,8 @@ class _TagReportRow {
 // ============================================================
 // ENUMS
 // ============================================================
+
+enum _SnackKind { error, warning, info }
 
 enum _TagSortOption {
   dateDesc('Ημερομηνία (Νεότερη → Παλαιότερη)'),

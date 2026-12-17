@@ -107,11 +107,12 @@ class _DatabaseCleanupPageState extends State<DatabaseCleanupPage> {
   }
 
   Widget _buildWarningCard() {
+    final warning = ColorsUI.getWarning(context.brightness);
     return Card(
-      color: Colors.orange.withValues(alpha: 0.15),
+      color: warning.withValues(alpha: 0.15),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.orange.withValues(alpha: 0.5)),
+        side: BorderSide(color: warning.withValues(alpha: 0.5)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -120,7 +121,7 @@ class _DatabaseCleanupPageState extends State<DatabaseCleanupPage> {
             ExcludeSemantics(
               child: Icon(
                 Icons.warning_amber_rounded,
-                color: Colors.orange,
+                color: warning,
                 size: 32,
               ),
             ),
@@ -261,7 +262,9 @@ class _DatabaseCleanupPageState extends State<DatabaseCleanupPage> {
             title: Text(
               title,
               style: TextStyle(
-                color: dangerous ? Colors.red : context.cText,
+                color: dangerous
+                    ? ColorsUI.getError(context.brightness)
+                    : context.cText,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -270,13 +273,19 @@ class _DatabaseCleanupPageState extends State<DatabaseCleanupPage> {
               style: TextStyle(color: context.cText2, fontSize: 12),
             ),
             secondary: dangerous
-                ? const ExcludeSemantics(
-                    child: Icon(Icons.warning, color: Colors.red, size: 16),
+                ? ExcludeSemantics(
+                    child: Icon(
+                      Icons.warning,
+                      color: ColorsUI.getError(context.brightness),
+                      size: 16,
+                    ),
                   )
                 : null,
             value: value,
             onChanged: enabled ? onChanged : null,
-            activeColor: dangerous ? Colors.red : context.cPrimary,
+            activeColor: dangerous
+                ? ColorsUI.getError(context.brightness)
+                : context.cPrimary,
             contentPadding: EdgeInsets.zero,
           ),
         ),
@@ -304,7 +313,9 @@ class _DatabaseCleanupPageState extends State<DatabaseCleanupPage> {
                       CleanupPolicy.dayStep,
                   label: '$days ημέρες',
                   onChanged: enabled ? onDaysChanged : null,
-                  activeColor: dangerous ? Colors.red : context.cPrimary,
+                  activeColor: dangerous
+                      ? ColorsUI.getError(context.brightness)
+                      : context.cPrimary,
                 ),
               ],
             ),
@@ -348,8 +359,8 @@ class _DatabaseCleanupPageState extends State<DatabaseCleanupPage> {
         icon: const ExcludeSemantics(child: Icon(Icons.delete_sweep)),
         label: const Text('Καθαρισμός'),
         style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.red,
-          foregroundColor: Colors.white,
+          backgroundColor: ColorsUI.getError(context.brightness),
+          foregroundColor: ColorsUI.getOnError(context.brightness),
           disabledBackgroundColor: Colors.grey.withValues(alpha: 0.3),
           padding: const EdgeInsets.symmetric(vertical: 16),
           shape: RoundedRectangleBorder(
@@ -488,7 +499,9 @@ class _DatabaseCleanupPageState extends State<DatabaseCleanupPage> {
           ExcludeSemantics(
             child: Icon(
               icon,
-              color: dangerous ? Colors.red : context.cText2,
+              color: dangerous
+                  ? ColorsUI.getError(context.brightness)
+                  : context.cText2,
               size: 20,
             ),
           ),
@@ -497,7 +510,9 @@ class _DatabaseCleanupPageState extends State<DatabaseCleanupPage> {
             child: Text(
               label,
               style: TextStyle(
-                color: dangerous ? Colors.red : context.cText,
+                color: dangerous
+                    ? ColorsUI.getError(context.brightness)
+                    : context.cText,
                 fontSize: 14,
               ),
             ),
@@ -506,14 +521,18 @@ class _DatabaseCleanupPageState extends State<DatabaseCleanupPage> {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
             decoration: BoxDecoration(
               color: dangerous
-                  ? Colors.red.withValues(alpha: 0.15)
+                  ? ColorsUI.getError(
+                      context.brightness,
+                    ).withValues(alpha: 0.15)
                   : context.cPrimary.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Text(
               '$count',
               style: TextStyle(
-                color: dangerous ? Colors.red : context.cPrimary,
+                color: dangerous
+                    ? ColorsUI.getError(context.brightness)
+                    : context.cPrimary,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -710,9 +729,12 @@ class _DatabaseCleanupPageState extends State<DatabaseCleanupPage> {
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
-            const Text(
+            Text(
               'Αυτή η ενέργεια δεν μπορεί να αναιρεθεί!',
-              style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
+              style: TextStyle(
+                color: ColorsUI.getError(dialogContext.brightness),
+                fontWeight: FontWeight.bold,
+              ),
             ),
           ],
         ),
@@ -724,8 +746,12 @@ class _DatabaseCleanupPageState extends State<DatabaseCleanupPage> {
           ElevatedButton(
             onPressed: () => Navigator.pop(dialogContext, true),
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
+              backgroundColor: ColorsUI.getError(
+                dialogContext.brightness,
+              ),
+              foregroundColor: ColorsUI.getOnError(
+                dialogContext.brightness,
+              ),
             ),
             child: const Text('Διαγραφή'),
           ),
@@ -738,7 +764,9 @@ class _DatabaseCleanupPageState extends State<DatabaseCleanupPage> {
 
   void _showResultDialog(CleanupReport report) {
     final isPartial = report.isPartial;
-    final color = isPartial ? Colors.orange : Colors.green;
+    final color = isPartial
+        ? ColorsUI.getWarning(context.brightness)
+        : ColorsUI.getSuccess(context.brightness);
     final icon = isPartial ? Icons.warning_amber_rounded : Icons.check_circle;
 
     final lines = <Widget>[

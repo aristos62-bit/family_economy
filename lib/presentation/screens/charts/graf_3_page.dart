@@ -463,8 +463,8 @@ class _Graf3PageState extends State<Graf3Page> {
                               title: NumberDisplay.percent(percent.toDouble()),
                               color: color,
                               radius: 45,
-                              titleStyle: const TextStyle(
-                                color: Colors.white,
+                              titleStyle: TextStyle(
+                                color: ColorsUI.getAccessibleTextColor(color),
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -603,53 +603,9 @@ class _Graf3PageState extends State<Graf3Page> {
 
   /// Color palette for pie chart (dark mode aware)
   Color _pieColor(int idx, Brightness brightness) {
-    final lightPalette = [
-      const Color(0xFFE57373), // Red soft
-      const Color(0xFFF06292), // Pink
-      const Color(0xFFBA68C8), // Purple
-      const Color(0xFF9575CD), // Deep purple
-      const Color(0xFF7986CB), // Indigo
-      const Color(0xFF64B5F6), // Light blue
-      const Color(0xFF4FC3F7), // Sky blue
-      const Color(0xFF4DD0E1), // Cyan
-      const Color(0xFF4DB6AC), // Teal
-      const Color(0xFF81C784), // Green
-      const Color(0xFFAED581), // Light green
-      const Color(0xFFFFF176), // Yellow
-      const Color(0xFFFFD54F), // Amber
-      const Color(0xFFFFB74D), // Orange
-      const Color(0xFFFF8A65), // Deep orange
-      const Color(0xFFA1887F), // Brown
-      const Color(0xFFE0E0E0), // Grey
-      const Color(0xFF90A4AE), // Blue grey
-      const Color(0xFFCE93D8), // Lavender
-      const Color(0xFFFFAB91), // Salmon
-    ];
-
-    final darkPalette = [
-      const Color(0xFFEF9A9A), // Lighter red
-      const Color(0xFFF48FB1), // Lighter pink
-      const Color(0xFFCE93D8), // Lighter purple
-      const Color(0xFFB39DDB), // Lighter deep purple
-      const Color(0xFF9FA8DA), // Lighter indigo
-      const Color(0xFF90CAF9), // Lighter blue
-      const Color(0xFF81D4FA), // Lighter sky blue
-      const Color(0xFF80DEEA), // Lighter cyan
-      const Color(0xFF80CBC4), // Lighter teal
-      const Color(0xFFA5D6A7), // Lighter green
-      const Color(0xFFC5E1A5), // Lighter light green
-      const Color(0xFFFFF59D), // Lighter yellow
-      const Color(0xFFFFE082), // Lighter amber
-      const Color(0xFFFFCC80), // Lighter orange
-      const Color(0xFFFFAB91), // Lighter deep orange
-      const Color(0xFFBCAAA4), // Lighter brown
-      const Color(0xFFEEEEEE), // Lighter grey
-      const Color(0xFFB0BEC5), // Lighter blue grey
-      const Color(0xFFE1BEE7), // Lighter lavender
-      const Color(0xFFFFCCBC), // Lighter salmon
-    ];
-
-    final palette = brightness == Brightness.light ? lightPalette : darkPalette;
+    final palette = brightness == Brightness.light
+        ? ColorsUI.graf3ColorsLight
+        : ColorsUI.graf3ColorsDark;
     return palette[idx % palette.length];
   }
 }

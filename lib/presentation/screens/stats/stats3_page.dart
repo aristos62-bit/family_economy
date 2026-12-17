@@ -462,14 +462,22 @@ class _Stats3PageState extends State<Stats3Page> {
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: Colors.orange.withValues(alpha: 0.15),
+          color: ColorsUI.getWarning(context.brightness).withValues(alpha: 0.15),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: Colors.orange.withValues(alpha: 0.5)),
+          border: Border.all(
+            color: ColorsUI.getWarning(
+              context.brightness,
+            ).withValues(alpha: 0.5),
+          ),
         ),
         child: Row(
           children: [
-            const ExcludeSemantics(
-              child: Icon(Icons.wifi_off, color: Colors.orange, size: 18),
+            ExcludeSemantics(
+              child: Icon(
+                Icons.wifi_off,
+                color: ColorsUI.getWarning(context.brightness),
+                size: 18,
+              ),
             ),
             const SizedBox(width: 8),
             Expanded(
@@ -526,21 +534,14 @@ class _Stats3PageState extends State<Stats3Page> {
     final isDark = context.brightness == Brightness.dark;
 
     // Χρώματα γραμμών
-    Color rowOverBudgetBg = isDark
-        ? const Color(0xFF1B5E20).withValues(alpha: 0.35)
-        : const Color(0xFFE8F5E9);
-    Color rowNormalBg = isDark ? context.cSurface : Colors.white;
-    Color rowAltBg = isDark
-        ? context.cSurface.withValues(alpha: 0.7)
-        : const Color(0xFFF8F8FB);
+    final rowOverBudgetBg = ColorsUI.getSuccess(context.brightness)
+        .withValues(alpha: isDark ? 0.35 : 0.15);
+    final rowNormalBg = context.cSurface;
+    final rowAltBg = context.cSurface.withValues(alpha: 0.7);
 
     // Χρώματα για διαφορά / ποσοστό
-    Color colorPositiveDiff = ColorsUI.incomeLight; // income > expenses (καλό)
-    Color colorNegativeDiff = ColorsUI.expenseLight; // expenses > income (κακό)
-    if (isDark) {
-      colorPositiveDiff = ColorsUI.incomeDark;
-      colorNegativeDiff = ColorsUI.expenseDark;
-    }
+    final colorPositiveDiff = ColorsUI.getIncomeColor(context.brightness);
+    final colorNegativeDiff = ColorsUI.getExpenseColor(context.brightness);
 
     // Totals row χρώμα
     final totalRowBg = isDark
@@ -699,7 +700,9 @@ class _Stats3PageState extends State<Stats3Page> {
                                 decoration: BoxDecoration(
                                   color: rowOverBudgetBg,
                                   border: Border.all(
-                                    color: Colors.green.withValues(alpha: 0.5),
+                                    color: ColorsUI.getSuccess(
+                                      context.brightness,
+                                    ).withValues(alpha: 0.5),
                                   ),
                                   borderRadius: BorderRadius.circular(3),
                                 ),
@@ -787,9 +790,11 @@ class _Stats3PageState extends State<Stats3Page> {
                           label: 'Εξαγωγή σε PDF',
                           child: OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: const Color(0xFFC62828),
-                              side: const BorderSide(
-                                color: Color(0xFFC62828),
+                              foregroundColor: ColorsUI.getError(
+                                context.brightness,
+                              ),
+                              side: BorderSide(
+                                color: ColorsUI.getError(context.brightness),
                                 width: 1.5,
                               ),
                               padding: const EdgeInsets.symmetric(vertical: 12),

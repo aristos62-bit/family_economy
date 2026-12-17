@@ -322,8 +322,8 @@ class _Graf2PageState extends State<Graf2Page> {
                               title: NumberDisplay.percent(percent.toDouble()),
                               color: color,
                               radius: 45,
-                              titleStyle: const TextStyle(
-                                color: Colors.white,
+                              titleStyle: TextStyle(
+                                color: ColorsUI.getAccessibleTextColor(color),
                                 fontSize: 11,
                                 fontWeight: FontWeight.w600,
                               ),
@@ -447,33 +447,9 @@ class _Graf2PageState extends State<Graf2Page> {
 
   /// Color palette for pie chart (dark mode aware)
   Color _pieColor(int idx, Brightness brightness) {
-    final lightPalette = [
-      const Color(0xFF2E7D32), // Green
-      const Color(0xFF1976D2), // Blue
-      const Color(0xFFED6C02), // Orange
-      const Color(0xFF9C27B0), // Purple
-      const Color(0xFFC62828), // Red
-      const Color(0xFF00838F), // Cyan
-      const Color(0xFF689F38), // Light green
-      const Color(0xFFF57F17), // Amber
-      const Color(0xFF5D4037), // Brown
-      const Color(0xFF455A64), // Blue grey
-    ];
-
-    final darkPalette = [
-      const Color(0xFF81C784), // Light green
-      const Color(0xFF64B5F6), // Light blue
-      const Color(0xFFFFB74D), // Light orange
-      const Color(0xFFBA68C8), // Light purple
-      const Color(0xFFE57373), // Light red
-      const Color(0xFF4DD0E1), // Light cyan
-      const Color(0xFFAED581), // Lighter green
-      const Color(0xFFF6D605), // Light yellow
-      const Color(0xFFA1887F), // Light brown
-      const Color(0xFF90A4AE), // Light blue grey
-    ];
-
-    final palette = brightness == Brightness.light ? lightPalette : darkPalette;
+    final palette = brightness == Brightness.light
+        ? ColorsUI.graf2ColorsLight
+        : ColorsUI.graf2ColorsDark;
     return palette[idx % palette.length];
   }
 }

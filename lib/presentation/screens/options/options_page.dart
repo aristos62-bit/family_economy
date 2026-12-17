@@ -1209,7 +1209,7 @@ class _UserDetailsDialogState extends State<_UserDetailsDialog> {
             child: Icon(
               Icons.error_outline,
               size: 48,
-              color: Colors.red.shade700,
+              color: ColorsUI.getError(context.brightness),
             ),
           ),
           const SizedBox(height: 16),
@@ -1258,15 +1258,18 @@ class _UserDetailsDialogState extends State<_UserDetailsDialog> {
                   width: 80,
                   height: 80,
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.2),
+                    color: context.cOnPrimary.withValues(alpha: 0.2),
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 3),
+                    border: Border.all(
+                      color: context.cOnPrimary,
+                      width: 3,
+                    ),
                   ),
-                  child: const ExcludeSemantics(
+                  child: ExcludeSemantics(
                     child: Icon(
                       Icons.person_rounded,
                       size: 48,
-                      color: Colors.white,
+                      color: context.cOnPrimary,
                     ),
                   ),
                 ),
@@ -1275,7 +1278,7 @@ class _UserDetailsDialogState extends State<_UserDetailsDialog> {
                   header: true,
                   child: Text(
                     'Στοιχεία Χρήστη',
-                    style: context.titleLg.copyWith(color: Colors.white),
+                    style: context.titleLg.copyWith(color: context.cOnPrimary),
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -1283,7 +1286,7 @@ class _UserDetailsDialogState extends State<_UserDetailsDialog> {
                   child: Text(
                     _userData?['email'] ?? '',
                     style: context.bodyMd.copyWith(
-                      color: Colors.white.withValues(alpha: 0.9),
+                      color: context.cOnPrimary.withValues(alpha: 0.9),
                     ),
                   ),
                 ),
@@ -1387,14 +1390,14 @@ class _UserDetailsDialogState extends State<_UserDetailsDialog> {
                       child: ElevatedButton(
                         onPressed: _isSaving ? null : _saveChanges,
                         child: _isSaving
-                            ? const SizedBox(
+                            ? SizedBox(
                                 height: 20,
                                 width: 20,
                                 child: ExcludeSemantics(
                                   child: CircularProgressIndicator(
                                     strokeWidth: 2,
                                     valueColor: AlwaysStoppedAnimation(
-                                      Colors.white,
+                                      context.cOnPrimary,
                                     ),
                                   ),
                                 ),
@@ -1770,8 +1773,8 @@ class _LogoutCard extends StatelessWidget {
               Navigator.of(dialogContext).pop(true);
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
+              backgroundColor: ColorsUI.getError(dialogContext.brightness),
+              foregroundColor: ColorsUI.getOnError(dialogContext.brightness),
             ),
             child: const Text('Αποσύνδεση'),
           ),
@@ -1816,14 +1819,16 @@ class _LogoutCard extends StatelessWidget {
                 child: Icon(
                   Icons.logout_rounded,
                   size: 24,
-                  color: Colors.red.shade700,
+                  color: ColorsUI.getError(context.brightness),
                 ),
               ),
               const SizedBox(width: 16),
               Expanded(
                 child: Text(
                   'Αποσύνδεση',
-                  style: context.titleMd.copyWith(color: Colors.red.shade700),
+                  style: context.titleMd.copyWith(
+                    color: ColorsUI.getError(context.brightness),
+                  ),
                 ),
               ),
               Icon(
@@ -2213,7 +2218,7 @@ class _BiometricSettingsDialogState extends State<_BiometricSettingsDialog> {
           child: Icon(
             Icons.error_outline,
             size: 44,
-            color: Colors.red.shade700,
+            color: ColorsUI.getError(context.brightness),
           ),
         ),
         const SizedBox(height: 10),

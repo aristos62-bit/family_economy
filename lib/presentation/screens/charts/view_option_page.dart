@@ -593,9 +593,7 @@ class _ViewOptionPageState extends State<ViewOptionPage> {
                 ),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: ColorsUI.getPrimary(brightness),
-                  foregroundColor: brightness == Brightness.light
-                      ? Colors.white
-                      : Colors.black,
+                  foregroundColor: ColorsUI.getOnPrimary(brightness),
                   padding: const EdgeInsets.symmetric(
                     vertical: 12,
                     horizontal: 24,

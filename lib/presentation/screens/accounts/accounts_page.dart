@@ -1345,7 +1345,7 @@ class _AccountsPageState extends State<AccountsPage>
             onPressed: () => Navigator.pop(dialogContext, true),
             style: ElevatedButton.styleFrom(
               backgroundColor: ColorsUI.getError(brightness),
-              foregroundColor: Colors.white,
+              foregroundColor: ColorsUI.getOnError(brightness),
             ),
             child: const Text('Διαγραφή'),
           ),

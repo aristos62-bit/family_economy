@@ -507,7 +507,11 @@ class _CalendarPageState extends State<CalendarPage> {
                 right: 0,
                 child: ExcludeSemantics(
                   child: Center(
-                    child: Icon(Icons.repeat, size: 16, color: Colors.yellow),
+                    child: Icon(
+                      Icons.repeat,
+                      size: 16,
+                      color: ColorsUI.getWarning(context.brightness),
+                    ),
                   ),
                 ),
               ),
@@ -553,7 +557,7 @@ class _CalendarPageState extends State<CalendarPage> {
                     width: 6,
                     height: 6,
                     decoration: BoxDecoration(
-                      color: Colors.blue,
+                      color: ColorsUI.getInfo(context.brightness),
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -1317,7 +1321,13 @@ class _DayDetailsDialogState extends State<_DayDetailsDialog>
                               '${_currentNotifications.length}',
                               style: TypographyUI.labelSmall(context.brightness)
                                   .copyWith(
-                                    color: Colors.white,
+                                    color: widget.isPastDay
+                                        ? ColorsUI.getOnSecondary(
+                                            context.brightness,
+                                          )
+                                        : ColorsUI.getOnPrimary(
+                                            context.brightness,
+                                          ),
                                     fontWeight: FontWeight.w600,
                                   ),
                             ),

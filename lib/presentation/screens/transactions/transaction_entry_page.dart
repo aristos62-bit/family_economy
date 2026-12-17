@@ -495,7 +495,11 @@ class _TypeButton extends StatelessWidget {
             customBorder: const CircleBorder(),
             onTap: onTap,
             child: ExcludeSemantics(
-              child: Icon(icon, size: iconSize, color: Colors.white),
+              child: Icon(
+                icon,
+                size: iconSize,
+                color: ColorsUI.getOnPrimary(context.brightness),
+              ),
             ),
           ),
         ),

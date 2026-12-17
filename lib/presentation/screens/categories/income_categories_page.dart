@@ -84,8 +84,12 @@ class _IncomeCategoriesPageState extends State<IncomeCategoriesPage> {
             onPressed: () => _handleCreate(ctx),
             backgroundColor: ColorsUI.getIncomeColor(ctx.brightness),
             tooltip: 'Δημιουργία νέας κατηγορίας ή υποκατηγορίας',
-            child: const ExcludeSemantics(
-              child: Icon(Icons.add, color: Colors.white, size: 28),
+            child: ExcludeSemantics(
+              child: Icon(
+                Icons.add,
+                color: ColorsUI.getOnPrimary(ctx.brightness),
+                size: 28,
+              ),
             ),
           ),
         ),
@@ -363,7 +367,10 @@ class _IncomeCategoriesPageState extends State<IncomeCategoriesPage> {
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: ColorsUI.getError(dialogContext.brightness),
+              foregroundColor: ColorsUI.getOnError(dialogContext.brightness),
+            ),
             child: const Text('Διαγραφή'),
           ),
         ],
@@ -415,7 +422,10 @@ class _IncomeCategoriesPageState extends State<IncomeCategoriesPage> {
           ),
           ElevatedButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: ColorsUI.getError(dialogContext.brightness),
+              foregroundColor: ColorsUI.getOnError(dialogContext.brightness),
+            ),
             child: const Text('Διαγραφή'),
           ),
         ],

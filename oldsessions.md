@@ -25,7 +25,7 @@
 | | |
 |---|---|
 | Έκδοση | **2.4.16+56** |
-| Τελευταίο κεφάλαιο | **114** — E135/E139/E140 follow-up: ενιαίο batch, preserved total & ημερομηνίες stats4 |
+| Τελευταίο κεφάλαιο | **115** — E144: hardcoded χρώματα `lib/presentation` → `ColorsUI` tokens |
 | Quality gates | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1030/1030** · rules emulator ✅ **141/141** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.11+51) · apk release ✅ (2.4.16+56) · apk debug ✅ (2.4.14+54) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.14+54) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.16+56) |
 | Επόμενη εκκρεμότητα | **AUD-045/AUD-046/AUD-048** (P3/P4) · σύνολο **16 ανοιχτά** (8 από τα 33 του audit + **AUD-006-R4** + **AUD-045/AUD-046/AUD-048** + **E111** + **E125/E126** + **E128**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
@@ -147,14 +147,15 @@
 | 112 | 2026-12-16 | — | [E132/E133: Web σύνδεση/AppStart — kIsWeb guard & Firestore init](oldsessions/112-e132-e133-web-login.md) | E132: `kIsWeb` guard στο `AccessibilityService` πριν το `Platform.isWindows`· E133: `setLoggingEnabled` μόνο εκτός Web (αποφυγή default `getFirestore()` + `initializeFirestore` conflict)· **2.4.14+54**· analyze 0/0/0, **953/953**· Chrome smoke ✅· E132/E133 ✅ FIXED |
 | 113 | 2026-12-16 | — | [E135–E143: Προϋπολογισμοί — total, preserved μέλη, αθροίσματα, ημερομηνίες & χρώματα](oldsessions/113-budgets-total-preserved-totals.md) | E137: κανένα αυτόματο cleanup ορφανών· E139: `WriteOutcomeResult`, chunked batch, ειλικρινή μηνύματα, Web queued warning· E135: stop `total` + απόκρυψη legacy + ρητός καθαρισμός· E140/E141: `CalendarDatePolicy` (DST/εβδομάδα)· E136: μεταφορά preserved μέλους σε νέα ομάδα· E138: ένας ορισμός used· E142: theme-aware χρώματα· E143: αφαίρεση debug prints· **2.4.15+55**· analyze 0/0/0, **1023/1023**· device test POCO X3 ✅ (build 2.4.15+55)· E135–E143 ✅ FIXED |
 | 114 | 2026-12-17 | — | [E135/E139/E140 follow-up: ενιαίο batch, preserved total & ημερομηνίες stats4](oldsessions/114-budgets-followup-batch-calendar.md) | E139 follow-up: ενιαία σειρά saves→deletes σε chunks ≤499 (ένα atomic batch ≤499) + mixed save+delete test· E140 follow-up: `CalendarDatePolicy.addDays` στο `_getBudgetDateRange` stats4 (6/29/364 + custom `dateOnly`) + 5 tests· E135 follow-up: legacy `total` εκτός preserved/carry/deletes + test· docs sync· **2.4.16+56**· analyze 0/0/0, **1030/1030**· device test POCO X3 ✅ (build 2.4.16+56) |
+| 115 | 2026-12-17 | — | [E144: hardcoded χρώματα `lib/presentation` → `ColorsUI` tokens](oldsessions/115-presentation-color-tokens.md) | `ui_tokens.dart`: νέες palettes `graf2/3/5` (ίδιες τιμές)· 26 αρχεία presentation: semantic accents, contrast-corrected labels (pie/chip/calendar badge), foreground `getOnPrimary`/`getOnError`/`getOnSecondary` σε token surfaces, `getAccessibleTextColor` μόνο σε δυναμικά τελικά αδιαφανή backgrounds· διατηρήθηκαν οι εξαιρέσεις branding/PDF/grid/skeleton/shadows/disabled/Excel/transparent· analyze 0/0/0, **1030/1030**· E144 ✅ FIXED (χωρίς bump, `2.4.16+56`) |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **114** (01–114) |
+| Κεφάλαια στον φάκελο | **115** (01–115) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **6937** |
+| Σύνολο γραμμών κεφαλαίων | **6989** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

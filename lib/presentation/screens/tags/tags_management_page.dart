@@ -816,7 +816,7 @@ class _TagsManagementPageState extends State<TagsManagementPage> {
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
                   backgroundColor: ColorsUI.getError(brightness),
-                  foregroundColor: Colors.white,
+                  foregroundColor: ColorsUI.getOnError(brightness),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
                   ),
@@ -986,8 +986,12 @@ class _TagListTile extends StatelessWidget {
             color: ColorsUI.getError(brightness),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: const ExcludeSemantics(
-            child: Icon(Icons.delete_rounded, color: Colors.white, size: 24),
+          child: ExcludeSemantics(
+            child: Icon(
+              Icons.delete_rounded,
+              color: ColorsUI.getOnError(brightness),
+              size: 24,
+            ),
           ),
         ),
         confirmDismiss: (_) async {
@@ -1229,14 +1233,6 @@ class _TagFormContent extends StatelessWidget {
     this.onNameChanged,
   });
 
-  Color _contrastColor(Color bg) {
-    final r = bg.r / 255;
-    final g = bg.g / 255;
-    final b = bg.b / 255;
-    final luminance = 0.299 * r + 0.587 * g + 0.114 * b;
-    return luminance > 0.5 ? Colors.black87 : Colors.white;
-  }
-
   @override
   Widget build(BuildContext context) {
     return SingleChildScrollView(
@@ -1330,7 +1326,7 @@ class _TagFormContent extends StatelessWidget {
                         ? Icon(
                             Icons.check_rounded,
                             size: 16,
-                            color: _contrastColor(color),
+                            color: ColorsUI.getAccessibleTextColor(color),
                           )
                         : null,
                   ),

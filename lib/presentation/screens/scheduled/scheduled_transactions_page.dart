@@ -696,7 +696,7 @@ class _ScheduledTransactionCard extends StatelessWidget {
             },
             style: ElevatedButton.styleFrom(
               backgroundColor: ColorsUI.getError(brightness),
-              foregroundColor: Colors.white,
+              foregroundColor: ColorsUI.getOnError(brightness),
             ),
             child: const Text('Ναι, Ακύρωση'),
           ),

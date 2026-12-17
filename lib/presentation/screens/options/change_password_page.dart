@@ -267,14 +267,16 @@ class _ChangePasswordPageState extends State<ChangePasswordPage> {
                             child: ElevatedButton(
                               onPressed: _saving ? null : _changePassword,
                               child: _saving
-                                  ? const SizedBox(
+                                  ? SizedBox(
                                       height: 20,
                                       width: 20,
                                       child: ExcludeSemantics(
                                         child: CircularProgressIndicator(
                                           strokeWidth: 2,
                                           valueColor: AlwaysStoppedAnimation(
-                                            Colors.white,
+                                            ColorsUI.getOnPrimary(
+                                              context.brightness,
+                                            ),
                                           ),
                                         ),
                                       ),
