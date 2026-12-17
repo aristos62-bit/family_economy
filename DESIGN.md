@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.4.15+55`** (`pubspec.yaml`) |
+| App version | **`2.4.16+56`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,17 +131,17 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.4.15+55)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.4.16+56)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
    ├── Windows   Runner.rc         FLUTTER_VERSION* (flutter_tools/cmake)   (auto)
    ├── Web       build/web/version.json                                     (auto)
    │
-   └── build_and_setup_final.bat  APP_VER=2.4.15 · BUILD_NO=55   (από pubspec, STEP 0)
-         ├── APK      FamilyBudget_v2.4.15.apk
+   └── build_and_setup_final.bat  APP_VER=2.4.16 · BUILD_NO=56   (από pubspec, STEP 0)
+         ├── APK      FamilyBudget_v2.4.16.apk
          └── ISCC /DMyAppVersion /DMyBuildNo /DMyOutputBase
-               └── FamilyBudgetSetup_v2.4.15.exe   (FileVersion 2.4.15.55)
+               └── FamilyBudgetSetup_v2.4.16.exe   (FileVersion 2.4.16.56)
 ```
 
 **Κανόνες παραγωγής (R1–R5):**
@@ -154,7 +154,7 @@ pubspec.yaml  (version: 2.4.15+55)       ← ΜΟΝΟ εδώ αλλάζει η �
 | **R4** | Κάθε παραδοτέο φέρει την έκδοση **στο όνομα** | `FamilyBudget_v2.1.2.apk`, `FamilyBudgetSetup_v2.1.2.exe` |
 | **R5** | Κάθε release = **tag** | `v2.1.0` στο commit του release |
 
-Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.15 (build 55)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
+Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.16 (build 56)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
 
 #### 1.5.3 Πίνακας απόφασης
 
@@ -317,10 +317,10 @@ lib/
       app_info.dart                            # έκδοση από package_info_plus (footer Επιλογών)
       app_lock_policy.dart                     # E109: κανόνας κλειδώματος σε resume, grace 5s (καθαρό Dart)
       biometric_settings_policy.dart           # E65: αλλαγή βιομετρικών που αδυνατίζει την προστασία → επιβεβαίωση (καθαρό Dart)
-      budget_batch_policy.dart                 # E139: chunks ≤499 για batch writes (καθαρό Dart)
+      budget_batch_policy.dart                 # E139: chunks ≤499 για ενιαία σειρά ops batch writes (καθαρό Dart)
       budget_edit_policy.dart                  # E106/E135–E138: prefill/plan/groupActionMembers/carryPreservedToGroup/totalUsed (καθαρό Dart)
       budget_spent_sync_policy.dart            # E101: fingerprint/range για τον μοναδικό δρόμο spent (καθαρό Dart)
-      calendar_date_policy.dart                # E140/E141: dateOnly/dayAfter/startOfWeek/endOfWeek, χωρίς DST (καθαρό Dart)
+      calendar_date_policy.dart                # E140/E141: dateOnly/dayAfter/addDays/startOfWeek/endOfWeek, χωρίς DST (καθαρό Dart)
       chart_helpers.dart
       currency_formatter.dart
       debug_config.dart                        # _debug = false (logs OFF)
@@ -356,7 +356,7 @@ lib/
 
   providers/                       # ChangeNotifier (6/7 με StreamSubscription· όχι το ThemeProvider)
     accounts_provider.dart         # AccountModel + AccountsProvider (local balance deltas)
-    budgets_provider.dart          # Budgets + in-memory spent· E137/E139: κανένα auto cleanup, typed chunked batch writes
+    budgets_provider.dart          # Budgets + in-memory spent· E137/E139: κανένα auto cleanup, typed ενιαία ordered chunked batch writes
     categories_provider.dart       # CategoryModel, SubcategoryModel + firstLoad flag
     notifications_provider.dart    # Notifications + offline-first scheduling + recurring engine
     tags_provider.dart             # TagModel, TagColorUtil + optimistic CRUD
@@ -507,7 +507,7 @@ lib/
 | `AccountsProvider` | Λίστα λογαριασμών + **εξαιρέσεις από το σύνολο** (E27) | `updateAccountBalance` **ενεργή** (εγγραφή E20)· οι εξαιρέσεις ζουν εδώ (getter/setter, prefs) ώστε Λογαριασμοί & `graf_4` να δείχνουν το ίδιο σύνολο· η νεκρή `applyLocalBalanceDelta` **αφαιρέθηκε** (E22) |
 | `CategoriesProvider` | Categories + subcategories | `firstLoad` flag για UI readiness· `ensureDefaultSubcategory` (AUD-061) γράφει πραγματική default υποκατηγορία «Χωρίς Υποκατηγορία» (E122 — κοινό όνομα για έσοδα/έξοδα· σταθερό id ή auto id, μόνο επιτρεπτά πεδία) |
 | `TransactionsProvider` | Transactions ανά περίοδο | Cache + φίλτρα· E140: ημερολογιακά όρια ημερομηνιών (`CalendarDatePolicy`)· `getTransactionsForPeriod` επιστρέφει **μόνο εφαρμοσμένες** κινήσεις (E110, default· opt-in `includePendingScheduled`)· `isPeriodReady` (ενεργός listener + cache + εύρος) για spent· **E118:** listeners με lease ανά period key (`core/utils/period_lease_policy.dart`) — `retainPeriod`/`releasePeriod`· ο listener κλείνει μόνο όταν φύγει ο τελευταίος κάτοχος, το cache μένει· 9 σελίδες (Ημερολόγιο, stats3, Προϋπολογισμός, input budget, graf_1/2/3/5/7) |
-| `BudgetsProvider` | Budgets + spent | **Μία** διαδρομή: `syncSpentFromCache` + fingerprint (βλ. §5.6)· **E137:** κανένας αυτόματος καθαρισμός ορφανών· **E139:** typed `WriteOutcomeResult`, chunked batches ≤499, optimistic rollback/denied banners (βλ. §8.9) |
+| `BudgetsProvider` | Budgets + spent | **Μία** διαδρομή: `syncSpentFromCache` + fingerprint (βλ. §5.6)· **E137:** κανένας αυτόματος καθαρισμός ορφανών· **E139:** typed `WriteOutcomeResult`, ενιαία σειρά saves→deletes σε chunks ≤499, optimistic rollback/denied banners (βλ. §8.9) |
 | `NotificationsProvider` | Ειδοποιήσεις + scheduling | Timer **2 λεπτών** για catch-up recurring |
 | `TagsProvider` | Tags | Optimistic CRUD |
 | `ThemeProvider` | ThemeMode | Μόνο SharedPreferences — **χωρίς** Firestore |
@@ -1059,7 +1059,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 
 ### 8.9 Budgets
 
-- `budget_type`: `total` / `category` / `subcategory`. **E135:** νέοι `total` δεν δημιουργούνται (`stats4` γράφει μόνο category/subcategory)· τα legacy `total` κρύβονται από λίστα/ενέργειες/αθροίσματα και εμφανίζονται μόνο σε banner με πλήθος και ρητό καθαρισμό (επιβεβαίωση → `deleteBudgetBatch`). Το `groupActionMembers` εξαιρεί legacy `total`.
+- `budget_type`: `total` / `category` / `subcategory`. **E135:** νέοι `total` δεν δημιουργούνται (`stats4` γράφει μόνο category/subcategory)· τα legacy `total` κρύβονται από λίστα/ενέργειες/αθροίσματα και εμφανίζονται μόνο σε banner με πλήθος και ρητό καθαρισμό (επιβεβαίωση → `deleteBudgetBatch`). Το `groupActionMembers` εξαιρεί legacy `total`· **follow-up E135:** το legacy `total` εξαιρείται και από `BudgetEditPolicy.buildPlan`/`carryPreservedToGroup` (δεν μπαίνει σε preserved/carried/deletes, μένει άθικτο).
 - `matchesTransaction(...)` αποφασίζει αν μια συναλλαγή «πέφτει» στο budget· **E140:** τα όρια ημερομηνιών είναι ημερολογιακά (`CalendarDatePolicy.dayAfter`), χωρίς `+24h`/DST.
 - Spent: **μία** διαδρομή — `BudgetsProvider.syncSpentFromCache(...)` από το cache των κινήσεων (E101, βλ. §5.6).
 - **E106/E135–E136 — επεξεργασία χωρίς σιωπηλή διαγραφή.** Η φόρμα δεν αποφασίζει μόνη της: `core/utils/budget_edit_policy.dart` (καθαρό Dart) παράγει το prefill και το πλάνο αποθήκευσης.
@@ -1067,10 +1067,11 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
   - `buildPlan`: επαναχρήση uuid για ίδιο `(categoryId, subcategoryId)` — νέο id μόνο για νέες γραμμές· `created_at`/`last_modified_device_id` διατηρούνται.
   - Κενή φόρμα → `isBlocked` + `budgetNothingToSave` (καμία κλήση `saveBudgetBatch`).
   - Αφαίρεση ποσών → `AlertDialog` επιβεβαίωσης με πλήθος πριν από το batch (`deleteUuids`).
-  - Εγγραφές που η φόρμα δεν αναπαριστά (`total`, ανενεργές, κατηγορίες/υποκατηγορίες εκτός λίστας) **δεν** διαγράφονται· **E136:** `carryPreservedToGroup`/`BudgetModel.withGroupIdentity` τις μεταφέρει στη νέα ταυτότητα ομάδας (νέο όνομα/λογαριασμός/ημερομηνίες/`period_type`/`updated_at`, ίδιο uuid/ποσό/τύπος/κατηγορία) στο ίδιο batch.
+  - Εγγραφές που η φόρμα δεν αναπαριστά (ανενεργές, κατηγορίες/υποκατηγορίες εκτός λίστας — **όχι** legacy `total`, E135) **δεν** διαγράφονται· **E136:** `carryPreservedToGroup`/`BudgetModel.withGroupIdentity` τις μεταφέρει στη νέα ταυτότητα ομάδας (νέο όνομα/λογαριασμός/ημερομηνίες/`period_type`/`updated_at`, ίδιο uuid/ποσό/τύπος/κατηγορία) στο ίδιο batch.
   - **E137:** κανένας αυτόματος cleanup ορφανών budgets· `deleteBudgetBatch` μόνο από ρητές ενέργειες χρήστη.
 - **E138:** `BudgetEditPolicy.totalUsedCents`/`totalUsed` — «χρησιμοποιημένο» είναι μόνο το άθροισμα των ποσών κατηγοριών (όχι και των υποκατηγοριών)· ίδια πηγή για warning ορίου και pie.
-- **E139:** `saveBudgetBatch`/`deleteBudgetBatch`/`updateBudgetDates` επιστρέφουν `WriteOutcomeResult` (`confirmed`/`queued`/`denied`/`failed`, partial)· `BudgetBatchPolicy` chunks ≤499· optimistic updates με guarded rollback/denied banners· `AppMessenger.showWriteOutcome` για ειλικρινή μηνύματα (Web queued warning 8″ χωρίς persist)· κανένα νέο budget journal (L49).
+- **E139:** `saveBudgetBatch`/`deleteBudgetBatch`/`updateBudgetDates` επιστρέφουν `WriteOutcomeResult` (`confirmed`/`queued`/`denied`/`failed`, partial)· `BudgetBatchPolicy` chunks ≤499· **follow-up:** ενιαία σειρά ops (saves πρώτα, deletes μετά) σε chunks ≤499 με ένα `WriteBatch` ανά chunk — όταν το σύνολο ops ≤499 ένα atomic commit· optimistic updates με guarded rollback/denied banners· `AppMessenger.showWriteOutcome` για ειλικρινή μηνύματα (Web queued warning 8″ χωρίς persist)· κανένα νέο budget journal (L49).
+- **E140 follow-up:** `_getBudgetDateRange` στο stats4 χρησιμοποιεί `CalendarDatePolicy.addDays` (6/29/364 ημέρες) και `dateOnly` για custom εύρος.
 - **E141:** «Εβδομάδα» Δευτέρα–Κυριακή με τοπικά μεσάνυχτα μέσω `CalendarDatePolicy.startOfWeek`/`endOfWeek` (όχι ώρα/DST).
 - **E142:** theme-aware χρώματα στις σελίδες budget (chart/legend, διάλογοι, error banner, κουμπιά, progress, borders/shadows).
 - **E143:** αφαιρέθηκαν debug prints UUID/ποσών από `_moveGroupedBudget`.
