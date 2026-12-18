@@ -34,13 +34,13 @@
 ## Quality gates
 
 - `flutter analyze` ✅ **No issues found** (0/0/0).
-- `flutter test` ✅ **1065/1065** (+8 νέα).
+- `flutter test` ✅ **1057/1057 → 1065/1065** (+8 νέα).
 - `flutter build apk --debug` ✅ (και release build για εγκατάσταση στη συσκευή).
 - Καμία αλλαγή έκδοσης (`2.4.16+56`).
 
 ## Backups
 
-`backups/offline_appbar_chip.dart_20261218_e147.bak`, `backups/tag_selector_widget.dart_20261218_e147.bak`, `backups/message_policy.dart_20261218_e147.bak`, `backups/startup_error_view.dart_20261218_e147.bak`, `backups/main.dart_20261218_e147.bak`, `backups/ui_tokens_test.dart_20261218_e147.bak`, `backups/startup_error_view_test.dart_20261218_e147.bak`, `backups/widget_test.dart_20261218_e147.bak`, `backups/DESIGN.md_20261218_e147.bak`, `backups/error_list.md_20261218_e147.bak`, `backups/oldsessions.md_20261218_e147.bak`.
+`backups/offline_appbar_chip.dart_20261218_e147.bak`, `backups/tag_selector_widget.dart_20261218_e147.bak`, `backups/message_policy.dart_20261218_e147.bak`, `backups/startup_error_view.dart_20261218_e147.bak`, `backups/main.dart_20261218_e147.bak`, `backups/ui_tokens_test.dart_20261218_e147.bak`, `backups/startup_error_view_test.dart_20261218_e147.bak`, `backups/widget_test.dart_20261218_e147.bak`, `backups/DESIGN.md_20261218_e147.bak`, `backups/error_list.md_20261218_e147.bak`, `backups/oldsessions.md_20261218_e147.bak`, `backups/120-e147-contrast-spot-unification.md_20261218_counts.bak`, `backups/oldsessions.md_20261218_counts.bak`.
 
 ## Εκκρεμότητες
 
