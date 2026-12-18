@@ -144,6 +144,9 @@ class MessagePolicy {
       'δημιουργήστε νέα';
   static const String scheduledCancelNeedsConnection =
       'Η ακύρωση απαιτεί σύνδεση. Δοκιμάστε ξανά όταν συνδεθείτε.';
+  static const String scheduledRescheduleNeedsConnection =
+      'Ο επαναπρογραμματισμός απαιτεί σύνδεση. Δοκιμάστε ξανά όταν '
+      'συνδεθείτε.';
   static const String scheduledCancelled = 'Η κίνηση ακυρώθηκε επιτυχώς';
   static const String scheduledAlreadyExecuted =
       'Η κίνηση έχει ήδη εκτελεστεί και δεν μπορεί να ακυρωθεί.';
@@ -152,6 +155,17 @@ class MessagePolicy {
   static const String scheduledInconsistentPair =
       'Η μεταφορά δεν είναι συνεπής· δεν έγινε καμία αλλαγή.';
   static const String scheduledCancelError = 'Σφάλμα κατά την ακύρωση';
+
+  /// AUD-045: επαναπρογραμματισμός αποτυχημένης προγραμματισμένης κίνησης.
+  static const String scheduledRescheduleAlreadyExecuted =
+      'Η κίνηση έχει ήδη εκτελεστεί και δεν μπορεί να επαναπρογραμματιστεί.';
+  static const String scheduledNotFailed =
+      'Η κίνηση δεν είναι πλέον αποτυχημένη και δεν χρειάζεται '
+      'επαναπρογραμματισμό.';
+  static const String scheduledNotFuture =
+      'Επιλέξτε μελλοντική ημερομηνία.';
+  static String scheduledRescheduledFor(String date) =>
+      'Η κίνηση προγραμματίστηκε για $date';
 
   /// E106: η κενή φόρμα δεν σβήνει προϋπολογισμό.
   static const String budgetNothingToSave =

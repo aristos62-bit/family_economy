@@ -14,6 +14,7 @@ import 'package:family_economy/services/scheduled_transactions_service.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 
 class ScheduledTransactionsPage extends StatefulWidget {
@@ -646,7 +647,7 @@ class _ScheduledTransactionCard extends StatelessWidget {
               if (context.read<ConnectivityService>().isConfirmedOffline) {
                 AppMessenger.info(
                   context,
-                  'Η ακύρωση απαιτεί σύνδεση. Δοκιμάστε ξανά όταν συνδεθείτε.',
+                  MessagePolicy.scheduledCancelNeedsConnection,
                 );
                 return;
               }

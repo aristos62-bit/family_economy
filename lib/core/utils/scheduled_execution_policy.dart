@@ -1,14 +1,20 @@
 // ============================================================
 // FILE: scheduled_execution_policy.dart
 // Path: lib/core/utils/scheduled_execution_policy.dart
-// Ρόλος: Καθαρή πολιτική για εκτέλεση/ακύρωση προγραμματισμένων
-//        κινήσεων (AUD-022). Χωρίς Firebase, UI ή providers.
+// Ρόλος: Καθαρή πολιτική για εκτέλεση/ακύρωση/επαναπρογραμματισμό
+//        προγραμματισμένων κινήσεων (AUD-022, AUD-045). Χωρίς Firebase, UI ή
+//        providers.
 //
 // Αρχές:
 // - due = τοπική ημέρα εκτέλεσης <= σημερινή τοπική ημέρα.
 // - Μια μεταφορά είναι ζεύγος: 2 ενεργά legs ή καμία εκτέλεση.
 // - Η ακύρωση δεν επιτρέπεται σε εκτελεσμένη ή μη ακέραιη μεταφορά.
+// - Ο επαναπρογραμματισμός αφορά μόνο αποτυχημένη, ενεργή κίνηση και
+//   μελλοντική ημερομηνία.
 // ============================================================
+
+import 'package:family_economy/core/utils/transaction_reference_policy.dart';
+
 
 /// Γιατί μια προγραμματισμένη κίνηση δεν εκτελείται.
 enum ScheduledSkipReason {
@@ -49,6 +55,34 @@ enum ScheduledCancelDecision {
   inconsistentPair,
 }
 
+/// Απόφαση επαναπρογραμματισμού αποτυχημένης προγραμματισμένης κίνησης
+/// (AUD-045).
+enum ScheduledRescheduleDecision {
+  /// Επιτρέπεται ο επαναπρογραμματισμός.
+  rescheduled,
+
+  /// Το doc δεν βρέθηκε.
+  notFound,
+
+  /// Έχει ήδη εκτελεστεί — δεν επαναπρογραμματίζεται.
+  alreadyExecuted,
+
+  /// Έχει ήδη ακυρωθεί (soft delete ή όχι πλέον προγραμματισμένη).
+  alreadyCancelled,
+
+  /// Δεν είναι πλέον αποτυχημένη κίνηση.
+  notFailed,
+
+  /// Το ζεύγος μεταφοράς δεν είναι ακέραιο ή δεν έχει αποτύχει ομοιόμορφα.
+  inconsistentPair,
+
+  /// Η νέα ημερομηνία δεν είναι μελλοντική ημέρα.
+  notFuture,
+
+  /// Αποτυχία αναφοράς (E120): το reschedule δεν τη διορθώνει.
+  referenceFailure,
+}
+
 /// Ένα leg μεταφοράς, ανεξάρτητο από το Firestore schema.
 class ScheduledTransferLeg {
   const ScheduledTransferLeg({
@@ -59,6 +93,7 @@ class ScheduledTransferLeg {
     required this.isScheduled,
     required this.isExecuted,
     required this.isDeleted,
+    this.executionFailed = false,
     this.annulledByAccountDeleted,
     this.peerUuid,
   });
@@ -70,6 +105,7 @@ class ScheduledTransferLeg {
   final bool isScheduled;
   final bool isExecuted;
   final bool isDeleted;
+  final bool executionFailed;
   final String? annulledByAccountDeleted;
   final String? peerUuid;
 }
@@ -188,6 +224,50 @@ class ScheduledExecutionPolicy {
     }
 
     return ScheduledCancelDecision.cancelled;
+  }
+
+  /// Απόφαση επαναπρογραμματισμού με βάση το κύριο doc και (για μεταφορές)
+  /// το peer.
+  ///
+  /// Σειρά: notFound → referenceFailure → alreadyExecuted → alreadyCancelled
+  /// → notFailed → inconsistentPair → notFuture → rescheduled. Η σειρά
+  /// διατηρεί την προτεραιότητα του E120 και εμποδίζει μερική εγγραφή.
+  static ScheduledRescheduleDecision rescheduleDecision({
+    required bool exists,
+    required bool isScheduled,
+    required bool isExecuted,
+    required bool isDeleted,
+    required bool executionFailed,
+    required String? failureReason,
+    required bool isTransfer,
+    required ScheduledTransferLeg? currentLeg,
+    required ScheduledTransferLeg? peerLeg,
+    required DateTime newDate,
+    required DateTime now,
+  }) {
+    if (!exists) return ScheduledRescheduleDecision.notFound;
+    if (TransactionReferencePolicy.isReferenceFailureReason(failureReason)) {
+      return ScheduledRescheduleDecision.referenceFailure;
+    }
+    if (isExecuted) return ScheduledRescheduleDecision.alreadyExecuted;
+    if (isDeleted) return ScheduledRescheduleDecision.alreadyCancelled;
+    if (!isScheduled) return ScheduledRescheduleDecision.alreadyCancelled;
+    if (!executionFailed) return ScheduledRescheduleDecision.notFailed;
+
+    if (isTransfer) {
+      if (!isTransferPairIntact(currentLeg, peerLeg)) {
+        return ScheduledRescheduleDecision.inconsistentPair;
+      }
+      if (!currentLeg!.executionFailed || !peerLeg!.executionFailed) {
+        return ScheduledRescheduleDecision.inconsistentPair;
+      }
+    }
+
+    if (!localDay(newDate).isAfter(localDay(now))) {
+      return ScheduledRescheduleDecision.notFuture;
+    }
+
+    return ScheduledRescheduleDecision.rescheduled;
   }
 
   static bool _hasAnnulledMarker(ScheduledTransferLeg leg) {

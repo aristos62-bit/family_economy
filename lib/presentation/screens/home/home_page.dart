@@ -16,7 +16,12 @@ import 'package:family_economy/services/scheduled_transactions_service.dart';
 import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/utils/transaction_reference_policy.dart';
+import 'package:family_economy/core/utils/transaction_write_policy.dart';
+import 'package:family_economy/core/utils/write_outcome.dart';
+import 'package:family_economy/core/data/user_doc_policy.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:family_economy/core/utils/scheduled_check_policy.dart';
 import 'package:family_economy/presentation/screens/charts/chart_layout_prefs.dart';
 import 'package:family_economy/presentation/screens/charts/general_view_page.dart';
@@ -494,7 +499,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           if (context.read<ConnectivityService>().isConfirmedOffline) {
             AppMessenger.info(
               context,
-              'Η διαγραφή απαιτεί σύνδεση. Μπορείτε να επαναπρογραμματίσετε.',
+              MessagePolicy.scheduledCancelNeedsConnection,
             );
             continue;
           }
@@ -539,6 +544,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
         if (choice == 'reschedule') {
           if (!_canContinueDialogs()) return false;
 
+          // AUD-045: online-only — guard πριν το date picker.
+          if (context.read<ConnectivityService>().isConfirmedOffline) {
+            AppMessenger.info(
+              context,
+              MessagePolicy.scheduledRescheduleNeedsConnection,
+            );
+            continue;
+          }
+
           final now = DateTime.now();
           final tomorrow = DateTime(now.year, now.month, now.day + 1);
 
@@ -555,15 +569,73 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           if (!mounted) return false;
           if (picked == null) continue; // «Πίσω»: ξαναδείχνουμε το διάλογο
 
-          await service.rescheduleFailedTransaction(userId, uuid, picked);
+          ScheduledRescheduleOutcome? result;
+          try {
+            result = await awaitOnlineOutcome<ScheduledRescheduleOutcome>(
+              service.rescheduleFailedTransaction(userId, uuid, picked),
+              timeout: TransactionWritePolicy.onlineTimeout,
+            );
+          } on FirebaseException catch (error) {
+            DebugConfig.print('❌ Failed scheduled reschedule: ${error.code}');
+            if (!mounted) return false;
+            switch (UserDocPolicy.writeErrorKind(error.code)) {
+              case WriteErrorKind.offline:
+                AppMessenger.error(
+                  context,
+                  MessagePolicy.scheduledRescheduleNeedsConnection,
+                );
+              case WriteErrorKind.denied:
+                AppMessenger.error(context, MessagePolicy.writeDenied);
+              case WriteErrorKind.other:
+                AppMessenger.error(context, MessagePolicy.writeUnconfirmed);
+            }
+            continue;
+          }
+
           if (!mounted) return false;
 
-          final newDateStr = '${picked.day}/${picked.month}/${picked.year}';
-          AppMessenger.success(
-            context,
-            'Η κίνηση προγραμματίστηκε για $newDateStr',
-          );
-          return true;
+          if (result == null) {
+            AppMessenger.error(context, MessagePolicy.writeUnconfirmed);
+            continue;
+          }
+
+          switch (result) {
+            case ScheduledRescheduleOutcome.rescheduled:
+              final newDateStr =
+                  '${picked.day}/${picked.month}/${picked.year}';
+              AppMessenger.success(
+                context,
+                MessagePolicy.scheduledRescheduledFor(newDateStr),
+              );
+              return true;
+            case ScheduledRescheduleOutcome.notFound:
+              AppMessenger.info(context, MessagePolicy.scheduledNotFound);
+              return true;
+            case ScheduledRescheduleOutcome.alreadyExecuted:
+              AppMessenger.info(
+                context,
+                MessagePolicy.scheduledRescheduleAlreadyExecuted,
+              );
+              return true;
+            case ScheduledRescheduleOutcome.alreadyCancelled:
+              AppMessenger.info(
+                context,
+                MessagePolicy.scheduledAlreadyCancelled,
+              );
+              return true;
+            case ScheduledRescheduleOutcome.notFailed:
+              AppMessenger.info(context, MessagePolicy.scheduledNotFailed);
+              return true;
+            case ScheduledRescheduleOutcome.inconsistentPair:
+              AppMessenger.error(
+                context,
+                MessagePolicy.scheduledInconsistentPair,
+              );
+              return true;
+            case ScheduledRescheduleOutcome.notFuture:
+              AppMessenger.info(context, MessagePolicy.scheduledNotFuture);
+              continue;
+          }
         }
       } on ScheduledReferenceFailureException catch (e) {
         if (!mounted) return false;
@@ -576,7 +648,7 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       } catch (e) {
         DebugConfig.print('❌ Failed scheduled action error: $e');
         if (!mounted) return false;
-        AppMessenger.error(context, 'Η ενέργεια απέτυχε. Δοκιμάστε ξανά.');
+        AppMessenger.error(context, MessagePolicy.actionError('ενέργειας'));
         // Χωρίς return: ο διάλογος εμφανίζεται ξανά μέχρι να γίνει επιτυχής επιλογή
       }
     }

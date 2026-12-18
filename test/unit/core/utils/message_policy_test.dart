@@ -357,4 +357,33 @@ void main() {
       );
     });
   });
+
+  group('MessagePolicy — AUD-045 reschedule', () {
+    test('μηνύματα σύνδεσης/επιτυχίας/καταστάσεων', () {
+      expect(
+        MessagePolicy.scheduledRescheduleNeedsConnection,
+        contains('επαναπρογραμματισμός απαιτεί σύνδεση'),
+      );
+      expect(
+        MessagePolicy.scheduledRescheduledFor('19/12/2026'),
+        'Η κίνηση προγραμματίστηκε για 19/12/2026',
+      );
+      expect(
+        MessagePolicy.scheduledRescheduleAlreadyExecuted,
+        contains('επαναπρογραμματιστεί'),
+      );
+      expect(
+        MessagePolicy.scheduledNotFailed,
+        contains('δεν είναι πλέον αποτυχημένη'),
+      );
+      expect(
+        MessagePolicy.scheduledNotFuture,
+        'Επιλέξτε μελλοντική ημερομηνία.',
+      );
+      expect(
+        MessagePolicy.scheduledCancelNeedsConnection,
+        contains('ακύρωση απαιτεί σύνδεση'),
+      );
+    });
+  });
 }

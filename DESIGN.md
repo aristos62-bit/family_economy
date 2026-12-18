@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.4.17+57`** (`pubspec.yaml`) |
+| App version | **`2.4.18+58`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,17 +131,17 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.4.17+57)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.4.18+58)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
    ├── Windows   Runner.rc         FLUTTER_VERSION* (flutter_tools/cmake)   (auto)
    ├── Web       build/web/version.json                                     (auto)
    │
-   └── build_and_setup_final.bat  APP_VER=2.4.17 · BUILD_NO=57   (από pubspec, STEP 0)
-         ├── APK      FamilyBudget_v2.4.17.apk
+   └── build_and_setup_final.bat  APP_VER=2.4.18 · BUILD_NO=58   (από pubspec, STEP 0)
+         ├── APK      FamilyBudget_v2.4.18.apk
          └── ISCC /DMyAppVersion /DMyBuildNo /DMyOutputBase
-               └── FamilyBudgetSetup_v2.4.17.exe   (FileVersion 2.4.17.57)
+               └── FamilyBudgetSetup_v2.4.18.exe   (FileVersion 2.4.18.58)
 ```
 
 **Κανόνες παραγωγής (R1–R5):**
@@ -154,7 +154,7 @@ pubspec.yaml  (version: 2.4.17+57)       ← ΜΟΝΟ εδώ αλλάζει η �
 | **R4** | Κάθε παραδοτέο φέρει την έκδοση **στο όνομα** | `FamilyBudget_v2.1.2.apk`, `FamilyBudgetSetup_v2.1.2.exe` |
 | **R5** | Κάθε release = **tag** | `v2.1.0` στο commit του release |
 
-Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.17 (build 57)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
+Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.18 (build 58)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
 
 #### 1.5.3 Πίνακας απόφασης
 
@@ -313,7 +313,7 @@ lib/
       report_selection.dart                    # E148: ενιαία επιλογή λογαριασμών/κατηγοριών/υποκατηγοριών, sync/defaults, φίλτρα SPoT, validation, signature/snapshot, σημειώσεις εξαιρέσεων (καθαρό Dart)
       transaction_write_policy.dart            # AUD-039: κανόνας delete/edit online (καθαρό Dart)
       write_outcome.dart                       # AUD-021/E139: WriteOutcome/WriteOutcomeResult + awaitWriteOutcome (καθαρό Dart)
-      scheduled_execution_policy.dart          # AUD-022: due/skip/cancel για προγραμματισμένες κινήσεις (καθαρό Dart)
+      scheduled_execution_policy.dart          # AUD-022/AUD-045: due/skip/cancel/reschedule για προγραμματισμένες κινήσεις (καθαρό Dart)
       scheduled_check_policy.dart              # AUD-046: ασφαλής στιγμή διαλόγων, online rising edge, throttle resume 30″, φίλτρο «Κλείσιμο» (καθαρό Dart)
       account_deletion_policy.dart             # Κανόνας πλήρους διαγραφής: σειρά 12 συλλογών, chunks, μηνύματα (SEC-005, καθαρό Dart)
       app_info.dart                            # έκδοση από package_info_plus (footer Επιλογών)
@@ -395,7 +395,7 @@ lib/
     account_duplicate_service.dart          # Έλεγχος διπλών ονομάτων + επαναφορά διαγραμμένων
     notifications_service.dart              # Singleton flutter_local_notifications (Europe/Athens)
     onboarding_service.dart                 # Default account/categories/subcategories
-    scheduled_transactions_service.dart     # is_scheduled / is_executed / scheduled_for_date
+    scheduled_transactions_service.dart     # is_scheduled / is_executed / scheduled_for_date / execution_failed
 ```
 
 ### 3.3 Νεκρός ή ανενεργός κώδικας
@@ -625,7 +625,7 @@ lib/
 
 | Στοιχείο | Τιμή |
 |---|---|
-| Πεδία | `is_scheduled`, `is_executed`, `scheduled_for_date`, `transfer_peer_uuid` |
+| Πεδία | `is_scheduled`, `is_executed`, `scheduled_for_date`, `transfer_peer_uuid`, `execution_failed`, `execution_failed_reason`, `execution_failed_at` |
 | Έλεγχος στην εκκίνηση | `AppStart → checkAndExecutePendingTransactions` (μόνο online) |
 | Περιοδικός έλεγχος | `home_page.dart` — `Timer.periodic(Duration(hours: 1))` (μόνο online, ένας τη φορά) |
 | Έλεγχος σε resume/online (AUD-046) | `home_page.dart`: `WidgetsBindingObserver` (`resumed`) + listener στο `ConnectivityService` (rising edge offline→online, χωρίς αντικατάσταση του `onConfirmedOnline`) → `checkAndExecutePendingTransactions` (μόνο online, `_scheduledCheckRunning`)· throttle 30″ στο resume check (`ScheduledCheckPolicy.shouldRunResumeCheck`) |
@@ -633,12 +633,13 @@ lib/
 | Reference failure «Κλείσιμο» (AUD-046) | `_dismissedReferenceFailures` ανά session: δεν ξαναεμφανίζεται· μόνο νέα αποτυχία ή επόμενη εκκίνηση |
 | Ατομικότητα (AUD-022) | Μία `runTransaction` ανά κίνηση (ή ζεύγος μεταφοράς): reads πριν τα writes, guard `is_executed`· επιστρέφει typed `ScheduledExecutionResult` |
 | Ακύρωση (AUD-022) | `cancelScheduledTransaction` σε transaction με έλεγχο `is_executed`/ζεύγους· typed `ScheduledCancelOutcome` |
-| Offline | Καμία εκτέλεση/ακύρωση· αναβολή στον επόμενο έλεγχο (χωρίς offline ουρά) |
-| Policy | `lib/core/utils/scheduled_execution_policy.dart` — due ημερομηνία, skip reasons, ακεραιότητα ζεύγους, cancel decision |
+| Επαναπρογραμματισμός (AUD-045) | Online-only `rescheduleFailedTransaction` σε `runTransaction` (server truth): φρέσκια ανάγνωση self + peer (pre-read hint για legacy ζεύγη χωρίς pointers), απόφαση `ScheduledExecutionPolicy.rescheduleDecision`, typed `ScheduledRescheduleOutcome`· καθαρίζει `execution_failed`/`execution_failed_reason`/`execution_failed_at`, γράφει και τα 2 legs μόνο αν το ζεύγος είναι ακέραιο και ομοιότυπα αποτυχημένο· αποτυχία αναφοράς → `ScheduledReferenceFailureException`. UI: offline guard πριν το date picker (`MessagePolicy.scheduledRescheduleNeedsConnection`), `awaitOnlineOutcome` με `TransactionWritePolicy.onlineTimeout`, timeout/αμφίσημη αποτυχία → `MessagePolicy.writeUnconfirmed` χωρίς ψευδή επιτυχία |
+| Offline | Καμία εκτέλεση/ακύρωση/επαναπρογραμματισμός· αναβολή εκτέλεσης στον επόμενο έλεγχο (χωρίς offline ουρά)· offline guard πριν το date picker |
+| Policy | `lib/core/utils/scheduled_execution_policy.dart` — due ημερομηνία, skip reasons, ακεραιότητα ζεύγους, cancel/reschedule decision |
 | Αναφορές (E120) | Πριν από κάθε εκτέλεση, reads κατηγορίας/υποκατηγορίας μέσα στο transaction· αν λείπουν/είναι `deleted` → `referenceMissing` + `execution_failed_reason` (όχι εκτέλεση, χωρίς αλλαγή υπολοίπων)· οι μεταφορές εξαιρούνται |
 | Αποτυχία αναφοράς | Ο διάλογος του `home_page` δείχνει τον λόγο και προσφέρει «Διαγραφή»/«Κλείσιμο» (χωρίς «Επαναπρογραμματισμός»)· το `rescheduleFailedTransaction` πετά `ScheduledReferenceFailureException` |
 | Journal (E120) | Η δημιουργία προγραμματισμένης κίνησης γράφει `scheduledCreate` πριν το `set` με προαιρετικό doc id· αν η εγγραφή δεν μπει σε ουρά, η γραμμή αφαιρείται |
-| Server guard | `firestore.rules`: εκτέλεση μόνο `is_executed` false→true, με `scheduled_for_date.toMillis() <= request.time` |
+| Server guard | `firestore.rules`: εκτέλεση μόνο `is_executed` false→true, με `scheduled_for_date.toMillis() <= request.time`· AUD-045: `execution_failed` true→false μόνο με `isRescheduleFailureClear()` (`scheduled_for_date` μελλοντική και αυξημένη, όχι executed/deleted, `execution_failed_reason`/`execution_failed_at` null) |
 | Μεταφορές | Cache-only εύρεση κατηγορίας «Μεταφορά»· αν λείπει, δημιουργείται στο ίδιο batch με τα 2 σκέλη (AUD-042) |
 
 ### 5.12 Oil module & exports
@@ -976,6 +977,8 @@ exists(/databases/$(database)/documents/users/$(userId))
 
 **AUD-039 — φραγή update σε διαγραμμένη κίνηση:** το `allow update` των `transactions` απαιτεί επιπλέον `deletedUpdateOk()`: αν `resource.deleted != true` ισχύουν οι υπάρχοντες έλεγχοι· αν είναι `true`, επιτρέπεται **μόνο** (α) un-delete (`deleted:false`, χωρίς marker, `affectedKeys` ⊆ `deleted`/`annulled_by_account_deleted`/`updated_at`) ή (β) καθαρισμός marker σε doc που παραμένει διαγραμμένο (`affectedKeys` ⊆ `annulled_by_account_deleted`/`updated_at`). Δεύτερο soft delete, επεξεργασία ποσού/ημερομηνίας/σημειώσεων ή un-delete που αφήνει marker → `permission-denied`.
 
+**AUD-045 — επαναπρογραμματισμός αποτυχημένης προγραμματισμένης:** στο `update` των `transactions`, το `execution_failed` μπορεί να γίνει `true` μόνο από `false`/απών· η μετάβαση `true→false` επιτρέπεται μόνο μέσω `isRescheduleFailureClear()`: όχι `executed`/`deleted`, `is_scheduled == true`, αύξηση `scheduled_for_date` και μελλοντική τιμή (`> request.time`), `execution_failed_reason == null` και `execution_failed_at == null`. Επιπλέον `execution_failed_reason` (null ή ≤128) και `execution_failed_at` (null ή timestamp) επικυρώνονται όταν αγγίζονται.
+
 **E120 — αναφορές κατηγορίας/υποκατηγορίας:** το `create` (πλήρες, όχι tombstone) και κάθε `update` που αλλάζει `category_id`/`subcategory_id` απαιτούν `categoryRefOk()`: αν υπάρχει `category_id`, πρέπει να υπάρχει το doc `categories/{category_id}` και `deleted != true`· αν υπάρχει `subcategory_id`, αντίστοιχα το nested `subcategories/{subcategory_id}` (ίδιοι έλεγχοι). Ελέγχεται **μόνο** το `deleted` — μια `hidden` αναφορά επιτρέπεται για παλιές κινήσεις· οι μεταφορές (`transaction_type == 'transfer'`) εξαιρούνται· αν το `category_id` λείπει/null, ο έλεγχος περνά (legacy). Το `categoryReferenceChanged()` περιορίζει τον έλεγχο στα updates που όντως αλλάζουν αναφορά, ώστε τα υπόλοιπα (π.χ. εκτέλεση scheduled) να μένουν φθηνά. Κόστος: 2 access calls ανά doc (έως 4 για κατηγορία+υποκατηγορία).
 
 Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rules` (αποτελέσματα και αναλυτικές περιπτώσεις: `oldsessions/`).
@@ -1238,7 +1241,7 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 | L47 | **AUD-047 reconcile race:** reconcile που ξεκίνησε πριν προστεθεί νέα γραμμή journal επιστρέφει το τρέχον future· η νέα γραμμή ελέγχεται στην επόμενη επαναφορά δικτύου ή εκκίνηση (όχι σιωπηλή απώλεια) | §5.17 |
 | L48 | **AUD-047 «Κατάλαβα» = όλα:** καθαρίζει όλα τα rejected, όχι μόνο τα 3 που φαίνονται· η υπόδειξη το δηλώνει ρητά | §5.17 |
 | L49 | **Budget offline (E139):** δεν υπάρχει persistent budget journal· στο Web (memory-only cache) queued budget writes χάνονται με reload — μόνο μη-persistent warning 8″· σε Android/Windows μένουν στην τοπική ουρά Firestore | §8.3, §8.9 |
-| L50 | **Διάλογοι αποτυχημένων (AUD-046):** η ροή δεν ξεκινά όταν η εφαρμογή είναι background/locked/obscured/άλλη διαδρομή/άλλο tab — μένει εκκρεμής και ξαναδοκιμάζει σε resume/unlock/obscure-off/online/tab «Αρχική»/rebuild· το resume check έχει throttle 30″ (`shouldRunResumeCheck`)· offline το startup/resume ανοίγει τους διαλόγους (η διαγραφή παραμένει online-only, AUD-045 ανοιχτό)· σε mid-swipe ο timer μπορεί να δει `_selectedIndex == 0` πριν ολοκληρωθεί η αλλαγή· χωρίς widget tests HomePage (L46) | §5.11, §8.8 |
+| L50 | **Διάλογοι αποτυχημένων (AUD-046):** η ροή δεν ξεκινά όταν η εφαρμογή είναι background/locked/obscured/άλλη διαδρομή/άλλο tab — μένει εκκρεμής και ξαναδοκιμάζει σε resume/unlock/obscure-off/online/tab «Αρχική»/rebuild· το resume check έχει throttle 30″ (`shouldRunResumeCheck`)· offline το startup/resume ανοίγει τους διαλόγους (η διαγραφή και ο επαναπρογραμματισμός είναι online-only· offline εμφανίζεται μήνυμα σύνδεσης πριν το date picker)· σε mid-swipe ο timer μπορεί να δει `_selectedIndex == 0` πριν ολοκληρωθεί η αλλαγή· χωρίς widget tests HomePage (L46) | §5.11, §8.8 |
 
 ---
 

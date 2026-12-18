@@ -1696,6 +1696,150 @@ async function main() {
       );
     });
 
+    // ── AUD-045: reschedule αποτυχημένης προγραμματισμένης κίνησης ──
+    const failedScheduledTx = {
+      is_scheduled: true,
+      is_executed: false,
+      deleted: false,
+      scheduled_for_date: new Date(Date.now() - 48 * 60 * 60 * 1000),
+      execution_failed: true,
+      execution_failed_reason: 'insufficient_balance',
+      execution_failed_at: new Date(Date.now() - 24 * 60 * 60 * 1000),
+    };
+    const rescheduleUpdate = () => ({
+      date: new Date(Date.now() + 48 * 60 * 60 * 1000),
+      scheduled_for_date: new Date(Date.now() + 48 * 60 * 60 * 1000),
+      execution_failed: false,
+      execution_failed_reason: null,
+      execution_failed_at: null,
+      updated_at: firebase.firestore.FieldValue.serverTimestamp(),
+    });
+
+    await check('AUD-045 reschedule failed με μελλοντική ημερομηνία -> allow', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(UID, 'transactions', 't1', txPayload(failedScheduledTx));
+      await assertSucceeds(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update(rescheduleUpdate()),
+      );
+    });
+
+    await check('AUD-045 clear execution_failed χωρίς αλλαγή ημερομηνίας -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(UID, 'transactions', 't1', txPayload(failedScheduledTx));
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({
+            execution_failed: false,
+            execution_failed_reason: null,
+            execution_failed_at: null,
+            updated_at: firebase.firestore.FieldValue.serverTimestamp(),
+          }),
+      );
+    });
+
+    await check('AUD-045 clear execution_failed με παρελθοντική ημερομηνία -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(UID, 'transactions', 't1', txPayload(failedScheduledTx));
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({
+            ...rescheduleUpdate(),
+            date: new Date(Date.now() - 12 * 60 * 60 * 1000),
+            scheduled_for_date: new Date(Date.now() - 12 * 60 * 60 * 1000),
+          }),
+      );
+    });
+
+    await check('AUD-045 clear execution_failed χωρίς καθαρισμό reason/at -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(UID, 'transactions', 't1', txPayload(failedScheduledTx));
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({
+            ...rescheduleUpdate(),
+            execution_failed_reason: 'insufficient_balance',
+          }),
+      );
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({
+            ...rescheduleUpdate(),
+            execution_failed_at: new Date(),
+          }),
+      );
+    });
+
+    await check('AUD-045 clear execution_failed σε executed doc -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(
+        UID,
+        'transactions',
+        't1',
+        txPayload({
+          ...failedScheduledTx,
+          is_executed: true,
+        }),
+      );
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update(rescheduleUpdate()),
+      );
+    });
+
+    await check('AUD-045 failure update execution_failed true -> allow', async () => {
+      await seed(UID, { deleted: false });
+      await seedDoc(
+        UID,
+        'transactions',
+        't1',
+        txPayload({
+          is_scheduled: true,
+          is_executed: false,
+          deleted: false,
+          scheduled_for_date: new Date(Date.now() - 24 * 60 * 60 * 1000),
+        }),
+      );
+      await assertSucceeds(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('t1')
+          .update({
+            execution_failed: true,
+            execution_failed_reason: 'insufficient_balance',
+            execution_failed_at:
+              firebase.firestore.FieldValue.serverTimestamp(),
+            updated_at: firebase.firestore.FieldValue.serverTimestamp(),
+          }),
+      );
+    });
+
     await check('normal edit executed doc (notes) -> allow', async () => {
       await seed(UID, { deleted: false });
       await seedDoc(

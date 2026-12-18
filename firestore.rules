@@ -430,6 +430,25 @@ service cloud.firestore {
           return request.resource.data.get('is_executed', false) == true
             && resource.data.get('is_executed', false) == false;
         }
+        // AUD-045: καθαρισμός failure μόνο μαζί με αύξηση ημερομηνίας σε
+        // μελλοντική ημέρα (server truth), όχι σε executed/deleted doc.
+        function isRescheduleFailureClear() {
+          return resource.data.get('execution_failed', false) == true
+            && request.resource.data.get('execution_failed', false) == false
+            && resource.data.get('is_executed', false) == false
+            && resource.data.get('deleted', false) != true
+            && request.resource.data.get('is_scheduled', false) == true
+            && 'scheduled_for_date' in resource.data
+            && resource.data.scheduled_for_date is timestamp
+            && 'scheduled_for_date' in request.resource.data
+            && request.resource.data.scheduled_for_date is timestamp
+            && request.resource.data.scheduled_for_date.toMillis()
+                 > resource.data.scheduled_for_date.toMillis()
+            && request.resource.data.scheduled_for_date.toMillis()
+                 > request.time.toMillis()
+            && request.resource.data.get('execution_failed_reason', null) == null
+            && request.resource.data.get('execution_failed_at', null) == null;
+        }
         // AUD-039: διαγραμμένο doc → μόνο un-delete ή καθαρισμός marker.
         // Οτιδήποτε άλλο (δεύτερο delete, επεξεργασία ποσού/ημερομηνίας)
         // απορρίπτεται.
@@ -487,6 +506,19 @@ service cloud.firestore {
                   && request.resource.data.scheduled_for_date.toMillis() == resource.data.scheduled_for_date.toMillis()
                   && request.resource.data.scheduled_for_date.toMillis() <= request.time.toMillis()))
           && (!touched('deleted') || request.resource.data.deleted is bool)
+          && (!touched('execution_failed')
+              || (request.resource.data.execution_failed is bool
+                  && (request.resource.data.execution_failed
+                        == resource.data.get('execution_failed', false)
+                      || (resource.data.get('execution_failed', false) == false
+                          && request.resource.data.execution_failed == true)
+                      || isRescheduleFailureClear())))
+          && (!touched('execution_failed_reason')
+              || request.resource.data.get('execution_failed_reason', null) == null
+              || strMax(request.resource.data.execution_failed_reason, 128))
+          && (!touched('execution_failed_at')
+              || request.resource.data.get('execution_failed_at', null) == null
+              || request.resource.data.execution_failed_at is timestamp)
           && (!touched('updated_at')
               || request.resource.data.updated_at is timestamp)
           && (!touched('notes')

@@ -74,6 +74,17 @@ enum ScheduledCancelOutcome {
   inconsistentPair,
 }
 
+/// Αποτέλεσμα επαναπρογραμματισμού αποτυχημένης κίνησης (AUD-045).
+enum ScheduledRescheduleOutcome {
+  rescheduled,
+  notFound,
+  alreadyExecuted,
+  alreadyCancelled,
+  notFailed,
+  inconsistentPair,
+  notFuture,
+}
+
 /// Legacy μεταφορά χωρίς `transfer_peer_uuid`: το peer πρέπει να βρεθεί
 /// με query εκτός transaction (`Transaction.get` δέχεται μόνο refs).
 class _LegacyPairLookupRequired implements Exception {
@@ -90,7 +101,10 @@ class ScheduledReferenceFailureException implements Exception {
 }
 
 class ScheduledTransactionsService {
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  ScheduledTransactionsService({FirebaseFirestore? firestore})
+    : _firestore = firestore ?? FirebaseFirestore.instance;
+
+  final FirebaseFirestore _firestore;
   final Uuid _uuid = const Uuid();
 
   // ✅ ΜΟΝΗ ΠΡΟΣΘΗΚΗ: Static field για startup notification
@@ -697,6 +711,7 @@ class ScheduledTransactionsService {
       isScheduled: data['is_scheduled'] as bool? ?? false,
       isExecuted: data['is_executed'] as bool? ?? false,
       isDeleted: data['deleted'] as bool? ?? false,
+      executionFailed: data['execution_failed'] as bool? ?? false,
       annulledByAccountDeleted: data['annulled_by_account_deleted'] as String?,
       peerUuid: (data['transfer_peer_uuid'] as String?)?.trim(),
     );
@@ -1002,50 +1017,124 @@ class ScheduledTransactionsService {
     return result;
   }
 
-  /// Αλλαγή ημερομηνίας εκτέλεσης αποτυχημένης κίνησης (και των δύο σκελών αν είναι μεταφορά)
-  Future<void> rescheduleFailedTransaction(
+  /// Αλλαγή ημερομηνίας εκτέλεσης αποτυχημένης κίνησης (και των δύο σκελών
+  /// αν είναι μεταφορά).
+  ///
+  /// AUD-045: online-only — η απόφαση λαμβάνεται μέσα σε transaction (server
+  /// truth), όπως `cancelScheduledTransaction`. Επιστρέφει typed outcome· σε
+  /// αποτυχία αναφοράς (E120) πετά `ScheduledReferenceFailureException`.
+  Future<ScheduledRescheduleOutcome> rescheduleFailedTransaction(
     String userId,
     String transactionUuid,
     DateTime newDate,
   ) async {
-    final txCol = _firestore
-        .collection('users')
-        .doc(userId)
-        .collection('transactions');
+    final txRef = _transactionRef(userId, transactionUuid);
 
-    final doc = await txCol.doc(transactionUuid).get();
-    if (!doc.exists) throw Exception('Transaction not found');
-
-    // E120: αποτυχία λόγω χαμένης αναφοράς — το reschedule δεν τη διορθώνει.
-    final existingReason =
-        doc.data()!['execution_failed_reason'] as String?;
-    if (TransactionReferencePolicy.isReferenceFailureReason(existingReason)) {
-      throw ScheduledReferenceFailureException(existingReason ?? '');
+    // Pre-read μόνο για legacy μεταφορές χωρίς peer pointer.
+    final hintData = (await txRef.get()).data();
+    if (hintData == null) {
+      return ScheduledRescheduleOutcome.notFound;
     }
 
-    final transferGroupId = doc.data()!['transfer_group_id'] as String?;
-    final fields = <String, dynamic>{
+    String? legacyPeerId;
+    final hintIds = await _legacyPairIdsFromHint(userId, hintData);
+    if (hintIds != null && hintIds.length == 2) {
+      for (final id in hintIds) {
+        if (id != transactionUuid) {
+          legacyPeerId = id;
+          break;
+        }
+      }
+    }
+
+    return _firestore.runTransaction<ScheduledRescheduleOutcome>((
+      transaction,
+    ) async {
+      final mainSnapshot = await transaction.get(txRef);
+      if (!mainSnapshot.exists) {
+        return ScheduledRescheduleOutcome.notFound;
+      }
+
+      final main = mainSnapshot.data()!;
+      final isTransfer = main['transaction_type'] == 'transfer';
+      final isExecuted = main['is_executed'] as bool? ?? false;
+      final isDeleted = main['deleted'] as bool? ?? false;
+      final isScheduled = main['is_scheduled'] as bool? ?? false;
+      final executionFailed = main['execution_failed'] as bool? ?? false;
+      final failureReason = main['execution_failed_reason'] as String?;
+
+      ScheduledTransferLeg? currentLeg;
+      ScheduledTransferLeg? peerLeg;
+      DocumentReference<Map<String, dynamic>>? peerRef;
+
+      if (isTransfer) {
+        currentLeg = _legFromDoc(transactionUuid, main);
+        final freshPointer =
+            (main['transfer_peer_uuid'] as String?)?.trim() ?? '';
+        final resolvedPeerId = freshPointer.isNotEmpty
+            ? freshPointer
+            : legacyPeerId;
+
+        if (resolvedPeerId != null &&
+            resolvedPeerId.isNotEmpty &&
+            resolvedPeerId != transactionUuid) {
+          peerRef = _transactionRef(userId, resolvedPeerId);
+          final peerSnapshot = await transaction.get(peerRef);
+          if (peerSnapshot.exists) {
+            peerLeg = _legFromDoc(peerSnapshot.id, peerSnapshot.data()!);
+          }
+        }
+      }
+
+      final decision = ScheduledExecutionPolicy.rescheduleDecision(
+        exists: true,
+        isScheduled: isScheduled,
+        isExecuted: isExecuted,
+        isDeleted: isDeleted,
+        executionFailed: executionFailed,
+        failureReason: failureReason,
+        isTransfer: isTransfer,
+        currentLeg: currentLeg,
+        peerLeg: peerLeg,
+        newDate: newDate,
+        now: DateTime.now(),
+      );
+
+      switch (decision) {
+        case ScheduledRescheduleDecision.referenceFailure:
+          throw ScheduledReferenceFailureException(failureReason ?? '');
+        case ScheduledRescheduleDecision.rescheduled:
+          final fields = _rescheduleFields(newDate);
+          transaction.update(txRef, fields);
+          if (peerRef != null) {
+            transaction.update(peerRef, fields);
+          }
+          return ScheduledRescheduleOutcome.rescheduled;
+        case ScheduledRescheduleDecision.notFound:
+          return ScheduledRescheduleOutcome.notFound;
+        case ScheduledRescheduleDecision.alreadyExecuted:
+          return ScheduledRescheduleOutcome.alreadyExecuted;
+        case ScheduledRescheduleDecision.alreadyCancelled:
+          return ScheduledRescheduleOutcome.alreadyCancelled;
+        case ScheduledRescheduleDecision.notFailed:
+          return ScheduledRescheduleOutcome.notFailed;
+        case ScheduledRescheduleDecision.inconsistentPair:
+          return ScheduledRescheduleOutcome.inconsistentPair;
+        case ScheduledRescheduleDecision.notFuture:
+          return ScheduledRescheduleOutcome.notFuture;
+      }
+    });
+  }
+
+  Map<String, dynamic> _rescheduleFields(DateTime newDate) {
+    return <String, dynamic>{
       'date': Timestamp.fromDate(newDate),
       'scheduled_for_date': Timestamp.fromDate(newDate),
       'execution_failed': false,
       'execution_failed_reason': null,
+      'execution_failed_at': null,
       'updated_at': FieldValue.serverTimestamp(),
     };
-
-    if (transferGroupId != null) {
-      final legs = await txCol
-          .where('transfer_group_id', isEqualTo: transferGroupId)
-          .get();
-      final batch = _firestore.batch();
-      for (final leg in legs.docs) {
-        batch.update(leg.reference, fields);
-      }
-      await batch.commit();
-    } else {
-      await txCol.doc(transactionUuid).update(fields);
-    }
-
-    DebugConfig.print('✅ Failed transaction rescheduled: $transactionUuid');
   }
 
   /// Ακύρωση προγραμματισμένης κίνησης (soft delete).

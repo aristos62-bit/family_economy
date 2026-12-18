@@ -16,6 +16,7 @@ ScheduledTransferLeg _leg({
   bool isScheduled = true,
   bool isExecuted = false,
   bool isDeleted = false,
+  bool executionFailed = false,
   String? annulledByAccountDeleted,
   String? peerUuid,
 }) {
@@ -27,6 +28,7 @@ ScheduledTransferLeg _leg({
     isScheduled: isScheduled,
     isExecuted: isExecuted,
     isDeleted: isDeleted,
+    executionFailed: executionFailed,
     annulledByAccountDeleted: annulledByAccountDeleted,
     peerUuid: peerUuid,
   );
@@ -40,6 +42,7 @@ ScheduledTransferLeg _peer({
   bool isScheduled = true,
   bool isExecuted = false,
   bool isDeleted = false,
+  bool executionFailed = false,
   String? annulledByAccountDeleted,
   String? peerUuid,
 }) {
@@ -51,6 +54,7 @@ ScheduledTransferLeg _peer({
     isScheduled: isScheduled,
     isExecuted: isExecuted,
     isDeleted: isDeleted,
+    executionFailed: executionFailed,
     annulledByAccountDeleted: annulledByAccountDeleted,
     peerUuid: peerUuid,
   );
@@ -515,6 +519,126 @@ void main() {
           peerLeg: null,
         ),
         ScheduledCancelDecision.inconsistentPair,
+      );
+    });
+  });
+
+  group('ScheduledExecutionPolicy.rescheduleDecision', () {
+    final now = DateTime(2026, 12, 18, 12);
+    final future = DateTime(2026, 12, 19);
+
+    ScheduledRescheduleDecision decide({
+      bool exists = true,
+      bool isScheduled = true,
+      bool isExecuted = false,
+      bool isDeleted = false,
+      bool executionFailed = true,
+      String? failureReason = 'insufficient_balance',
+      bool isTransfer = false,
+      ScheduledTransferLeg? currentLeg,
+      ScheduledTransferLeg? peerLeg,
+      DateTime? newDate,
+    }) {
+      return ScheduledExecutionPolicy.rescheduleDecision(
+        exists: exists,
+        isScheduled: isScheduled,
+        isExecuted: isExecuted,
+        isDeleted: isDeleted,
+        executionFailed: executionFailed,
+        failureReason: failureReason,
+        isTransfer: isTransfer,
+        currentLeg: currentLeg,
+        peerLeg: peerLeg,
+        newDate: newDate ?? future,
+        now: now,
+      );
+    }
+
+    test('δεν βρέθηκε', () {
+      expect(decide(exists: false), ScheduledRescheduleDecision.notFound);
+    });
+
+    test('αποτυχία αναφοράς -> referenceFailure', () {
+      expect(
+        decide(failureReason: 'category_missing'),
+        ScheduledRescheduleDecision.referenceFailure,
+      );
+      expect(
+        decide(failureReason: 'subcategory_deleted'),
+        ScheduledRescheduleDecision.referenceFailure,
+      );
+    });
+
+    test('ήδη εκτελεσμένη (πριν το deleted)', () {
+      expect(
+        decide(isExecuted: true, isDeleted: true, isScheduled: false),
+        ScheduledRescheduleDecision.alreadyExecuted,
+      );
+    });
+
+    test('διαγραμμένη ή μη προγραμματισμένη -> alreadyCancelled', () {
+      expect(
+        decide(isDeleted: true),
+        ScheduledRescheduleDecision.alreadyCancelled,
+      );
+      expect(
+        decide(isScheduled: false),
+        ScheduledRescheduleDecision.alreadyCancelled,
+      );
+    });
+
+    test('μη αποτυχημένη -> notFailed', () {
+      expect(
+        decide(executionFailed: false),
+        ScheduledRescheduleDecision.notFailed,
+      );
+    });
+
+    test('απλή κίνηση με μελλοντική ημερομηνία -> rescheduled', () {
+      expect(decide(), ScheduledRescheduleDecision.rescheduled);
+    });
+
+    test('σήμερα ή παρελθόν -> notFuture', () {
+      expect(
+        decide(newDate: DateTime(2026, 12, 18, 23, 59)),
+        ScheduledRescheduleDecision.notFuture,
+      );
+      expect(
+        decide(newDate: DateTime(2026, 12, 17)),
+        ScheduledRescheduleDecision.notFuture,
+      );
+    });
+
+    test('ακέραιη και ομοιόμορφα αποτυχημένη μεταφορά -> rescheduled', () {
+      expect(
+        decide(
+          isTransfer: true,
+          currentLeg: _leg(executionFailed: true, peerUuid: 'leg-b'),
+          peerLeg: _peer(executionFailed: true, peerUuid: 'leg-a'),
+        ),
+        ScheduledRescheduleDecision.rescheduled,
+      );
+    });
+
+    test('σπασμένο ζεύγος μεταφοράς -> inconsistentPair', () {
+      expect(
+        decide(
+          isTransfer: true,
+          currentLeg: _leg(executionFailed: true),
+          peerLeg: null,
+        ),
+        ScheduledRescheduleDecision.inconsistentPair,
+      );
+    });
+
+    test('peer χωρίς execution_failed -> inconsistentPair', () {
+      expect(
+        decide(
+          isTransfer: true,
+          currentLeg: _leg(executionFailed: true, peerUuid: 'leg-b'),
+          peerLeg: _peer(executionFailed: false, peerUuid: 'leg-a'),
+        ),
+        ScheduledRescheduleDecision.inconsistentPair,
       );
     });
   });
