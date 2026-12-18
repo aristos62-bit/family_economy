@@ -345,14 +345,22 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       final service = ScheduledTransactionsService();
       final failed = await service.getFailedScheduledTransactions(userId);
 
+      var hasShownDialog = false;
       for (final tx in failed) {
         if (!mounted) return;
-        final completed = await _showFailedScheduledDialog(service, userId, tx);
-        if (!completed) {
+        final result = await _showFailedScheduledDialog(
+          service,
+          userId,
+          tx,
+          requireRouteCurrent: !hasShownDialog,
+        );
+        if (result == null) continue;
+        if (!result) {
           // Μη ασφαλής στιγμή: η εκκρεμότητα μένει για τον επόμενο trigger.
           _pendingFailedDialogs = true;
           return;
         }
+        hasShownDialog = true;
       }
       completedFlow = true;
     } catch (e) {
@@ -369,13 +377,15 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
     }
   }
 
-  /// Επιστρέφει `true` όταν η κίνηση ολοκληρώθηκε/κλείστηκε και `false`
-  /// όταν η στιγμή δεν είναι ασφαλής (η ροή αναβάλλεται).
-  Future<bool> _showFailedScheduledDialog(
+  /// Επιστρέφει `null` όταν η κίνηση παραλείφθηκε (κλεισμένη αναφορά),
+  /// `true` όταν ολοκληρώθηκε/κλείστηκε και `false` όταν η στιγμή δεν είναι
+  /// ασφαλής (η ροή αναβάλλεται).
+  Future<bool?> _showFailedScheduledDialog(
     ScheduledTransactionsService service,
     String userId,
-    Map<String, dynamic> tx,
-  ) async {
+    Map<String, dynamic> tx, {
+    required bool requireRouteCurrent,
+  }) async {
     final uuid = tx['uuid'] as String;
     final type = tx['type'] as String;
     final amount = parseStoredAmount(tx['amount']) ?? 0.0;
@@ -390,19 +400,24 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
       isReferenceFailure: isReferenceFailure,
       dismissedReferenceFailures: _dismissedReferenceFailures,
     )) {
-      return true;
+      return null;
     }
 
-    // AUD-046-R2: πριν το πρώτο showDialog απαιτείται πλήρης ασφάλεια
-    // (και routeIsCurrent) μετά τα awaits query/accountName.
-    if (!_isSafeDialogMoment()) return false;
+    // AUD-046-R2: πριν το πρώτο showDialog της ροής απαιτείται πλήρης
+    // ασφάλεια (και routeIsCurrent) μετά τα awaits query/accountName· μετά
+    // από δικό μας διάλογο αρκεί το canContinueDialogs, γιατί το pop animation
+    // κάνει την Αρχική στιγμιαία μη-current.
+    bool canOpenDialog() => requireRouteCurrent
+        ? _isSafeDialogMoment()
+        : _canContinueDialogs();
+    if (!canOpenDialog()) return false;
 
     final accountName = await service.getAccountName(
       userId,
       tx['account_id'] as String,
     );
     if (!mounted) return false;
-    if (!_isSafeDialogMoment()) return false;
+    if (!canOpenDialog()) return false;
 
     final typeLabel = type == 'transfer' ? 'Η μεταφορά' : 'Το έξοδο';
     final dateStr = '${date.day}/${date.month}/${date.year}';
