@@ -838,6 +838,7 @@ transfer_peer_uuid, transfer_peer_account_id,
 annulled_by_account_deleted (uuid — E11 marker, καθαρίζεται στην επαναφορά),
 is_recurring, recurring_schedule_id, tags (array), location_lat, location_lng,
 is_split, is_scheduled, is_executed, scheduled_for_date,
+execution_failed, execution_failed_reason, execution_failed_at,
 created_at, updated_at, last_modified_device_id, deleted
 ```
 
