@@ -9,6 +9,7 @@ import 'firebase_options.dart';
 import 'presentation/screens/splash/splash_screen.dart';
 import 'package:family_economy/providers/theme_provider.dart';
 import 'package:family_economy/core/theme/app_theme.dart';
+import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/firestore_cache_policy.dart';
@@ -427,17 +428,29 @@ class _ErrorAppState extends State<ErrorApp> {
 
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: Scaffold(
-        backgroundColor: Colors.redAccent.shade100.withValues(alpha: 0.15),
-        body: StartupErrorView(
-          title: 'Σφάλμα Αρχικοποίησης',
-          message: 'Η εφαρμογή δεν μπόρεσε να ολοκληρώσει την αρχικοποίηση.',
-          details: details,
-          primaryLabel: _retrying ? 'Νέα προσπάθεια…' : 'Δοκιμή ξανά',
-          primaryIcon: Icons.refresh,
-          primaryEnabled: !_retrying,
-          onPrimary: _handleRetry,
-        ),
+      theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: ThemeMode.system,
+      home: Builder(
+        builder: (context) {
+          final brightness = Theme.of(context).brightness;
+          return Scaffold(
+            backgroundColor: Color.alphaBlend(
+              ColorsUI.getError(brightness).withValues(alpha: 0.15),
+              ColorsUI.getBackground(brightness),
+            ),
+            body: StartupErrorView(
+              title: 'Σφάλμα Αρχικοποίησης',
+              message:
+                  'Η εφαρμογή δεν μπόρεσε να ολοκληρώσει την αρχικοποίηση.',
+              details: details,
+              primaryLabel: _retrying ? 'Νέα προσπάθεια…' : 'Δοκιμή ξανά',
+              primaryIcon: Icons.refresh,
+              primaryEnabled: !_retrying,
+              onPrimary: _handleRetry,
+            ),
+          );
+        },
       ),
     );
   }

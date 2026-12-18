@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/widgets/startup_error_view.dart';
 
 void main() {
@@ -179,6 +180,77 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('E147: tokens ανά brightness — χωρίς λευκή κάρτα σε dark', (
+      tester,
+    ) async {
+      for (final brightness in Brightness.values) {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(brightness: brightness),
+            home: Scaffold(
+              body: StartupErrorView(
+                title: 'Τίτλος',
+                message: 'Μήνυμα',
+                details: 'Λεπτομέρειες',
+                primaryLabel: 'Ξανά',
+                onPrimary: () {},
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final icon = tester.widget<Icon>(find.byIcon(Icons.error_outline));
+        expect(icon.color, ColorsUI.getError(brightness));
+
+        final title = tester.widget<Text>(find.text('Τίτλος'));
+        expect(title.style?.color, ColorsUI.getTextPrimary(brightness));
+        final message = tester.widget<Text>(find.text('Μήνυμα'));
+        expect(message.style?.color, ColorsUI.getTextPrimary(brightness));
+
+        final tinted = Color.alphaBlend(
+          ColorsUI.getError(brightness).withValues(alpha: 0.15),
+          ColorsUI.getBackground(brightness),
+        );
+        expect(
+          ColorsUI.contrastRatio(ColorsUI.getTextPrimary(brightness), tinted),
+          greaterThanOrEqualTo(ColorsUI.minContrastRatio),
+        );
+
+        final detailsContainer = tester
+            .widgetList<Container>(
+              find.ancestor(
+                of: find.text('Λεπτομέρειες'),
+                matching: find.byType(Container),
+              ),
+            )
+            .firstWhere((c) {
+              final d = c.decoration;
+              return d is BoxDecoration && d.border != null;
+            });
+        final decoration = detailsContainer.decoration! as BoxDecoration;
+        expect(decoration.color, ColorsUI.getSurface(brightness));
+        expect(decoration.color, isNot(Colors.white));
+        final border = decoration.border! as Border;
+        expect(border.top.color, ColorsUI.getError(brightness));
+        final detailsText = tester.widget<Text>(find.text('Λεπτομέρειες'));
+        expect(detailsText.style?.color, ColorsUI.getTextPrimary(brightness));
+
+        final button = tester.widget<ElevatedButton>(
+          find.byWidgetPredicate((w) => w is ElevatedButton),
+        );
+        final bg = button.style!.backgroundColor!.resolve(<WidgetState>{});
+        final fg = button.style!.foregroundColor!.resolve(<WidgetState>{});
+        expect(bg, ColorsUI.getError(brightness));
+        expect(fg, ColorsUI.getOnError(brightness));
+        expect(
+          ColorsUI.contrastRatio(fg!, bg!),
+          greaterThanOrEqualTo(ColorsUI.minContrastRatio),
+        );
+      }
     });
   });
 }

@@ -100,4 +100,32 @@ void main() {
       }
     });
   });
+
+  group('σύνθετα tag χρώματα — E147', () {
+    const tagColors = <Color>[
+      Color(0xFFFFEB3B), // κίτρινο
+      Color(0xFFC62828), // κόκκινο
+      Color(0xFF1C1B1F), // σκούρο
+    ];
+    const alphas = <double>[0.85, 0.12, 0.15];
+
+    test('opaque blend πάνω σε surface: getAccessibleTextColor ≥ 4.5:1', () {
+      for (final brightness in Brightness.values) {
+        for (final tagColor in tagColors) {
+          for (final alpha in alphas) {
+            final bg = Color.alphaBlend(
+              tagColor.withValues(alpha: alpha),
+              ColorsUI.getSurface(brightness),
+            );
+            final fg = ColorsUI.getAccessibleTextColor(bg);
+            expect(
+              ColorsUI.contrastRatio(fg, bg),
+              greaterThanOrEqualTo(ColorsUI.minContrastRatio),
+              reason: '$brightness $tagColor @$alpha',
+            );
+          }
+        }
+      }
+    });
+  });
 }

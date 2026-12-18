@@ -9,6 +9,8 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/ui_tokens.dart';
+
 class StartupErrorView extends StatelessWidget {
   const StartupErrorView({
     super.key,
@@ -48,6 +50,7 @@ class StartupErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
     final showDetails = details != null && details!.trim().isNotEmpty;
     final hasSecondary = secondaryLabel != null && onSecondary != null;
 
@@ -59,7 +62,11 @@ class StartupErrorView extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               ExcludeSemantics(
-                child: Icon(icon, size: 80, color: Colors.red.shade700),
+                child: Icon(
+                  icon,
+                  size: 80,
+                  color: ColorsUI.getError(brightness),
+                ),
               ),
               const SizedBox(height: 24),
               Text(
@@ -67,14 +74,17 @@ class StartupErrorView extends StatelessWidget {
                 style: TextStyle(
                   fontSize: 24,
                   fontWeight: FontWeight.bold,
-                  color: Colors.red.shade900,
+                  color: ColorsUI.getTextPrimary(brightness),
                 ),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 16),
               Text(
                 message,
-                style: TextStyle(fontSize: 16, color: Colors.red.shade800),
+                style: TextStyle(
+                  fontSize: 16,
+                  color: ColorsUI.getTextPrimary(brightness),
+                ),
                 textAlign: TextAlign.center,
               ),
               if (showDetails) ...[
@@ -83,15 +93,15 @@ class StartupErrorView extends StatelessWidget {
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.white,
+                    color: ColorsUI.getSurface(brightness),
                     borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: Colors.red.shade300),
+                    border: Border.all(color: ColorsUI.getError(brightness)),
                   ),
                   child: Text(
                     details!,
                     style: TextStyle(
                       fontSize: 12,
-                      color: Colors.red.shade700,
+                      color: ColorsUI.getTextPrimary(brightness),
                       fontFamily: 'monospace',
                     ),
                   ),
@@ -108,11 +118,11 @@ class StartupErrorView extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    Expanded(child: _primaryButton()),
+                    Expanded(child: _primaryButton(brightness)),
                   ],
                 )
               else
-                _primaryButton(),
+                _primaryButton(brightness),
             ],
           ),
         ),
@@ -120,10 +130,10 @@ class StartupErrorView extends StatelessWidget {
     );
   }
 
-  Widget _primaryButton() {
+  Widget _primaryButton(Brightness brightness) {
     final style = ElevatedButton.styleFrom(
-      backgroundColor: Colors.red.shade700,
-      foregroundColor: Colors.white,
+      backgroundColor: ColorsUI.getError(brightness),
+      foregroundColor: ColorsUI.getOnError(brightness),
       padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
     );
 

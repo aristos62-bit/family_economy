@@ -271,9 +271,8 @@ class MessagePolicy {
 
   /// Μαύρο ή λευκό — ό,τι δίνει μεγαλύτερη αντίθεση στο [background].
   static Color foregroundFor(Color background) {
-    final luminance = background.computeLuminance();
-    final whiteContrast = 1.05 / (luminance + 0.05);
-    final blackContrast = (luminance + 0.05) / 0.05;
+    final whiteContrast = ColorsUI.contrastRatio(Colors.white, background);
+    final blackContrast = ColorsUI.contrastRatio(Colors.black, background);
     return whiteContrast >= blackContrast ? Colors.white : Colors.black;
   }
 

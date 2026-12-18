@@ -5,6 +5,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:family_economy/core/theme/app_theme.dart';
+import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/main.dart';
 
 void main() {
@@ -93,5 +95,46 @@ void main() {
     expect(find.textContaining('20 δευτερόλεπτα'), findsOneWidget);
     expect(find.textContaining('Προσπάθειες: 1'), findsOneWidget);
     expect(find.text('Δοκιμή ξανά'), findsOneWidget);
+  });
+
+  testWidgets('E147: ErrorApp με AppTheme + ThemeMode.system χωρίς Provider', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(ErrorApp(onRetry: () async {}));
+
+    final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    expect(app.theme, AppTheme.lightTheme);
+    expect(app.darkTheme, AppTheme.darkTheme);
+    expect(app.themeMode, ThemeMode.system);
+  });
+
+  testWidgets('E147: ErrorApp light/dark background/foreground από tokens', (
+    WidgetTester tester,
+  ) async {
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+
+    for (final brightness in Brightness.values) {
+      tester.platformDispatcher.platformBrightnessTestValue = brightness;
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(ErrorApp(onRetry: () async {}));
+      await tester.pumpAndSettle();
+
+      final scaffold = tester.widget<Scaffold>(find.byType(Scaffold));
+      final expectedBg = Color.alphaBlend(
+        ColorsUI.getError(brightness).withValues(alpha: 0.15),
+        ColorsUI.getBackground(brightness),
+      );
+      expect(scaffold.backgroundColor, expectedBg);
+
+      final title = tester.widget<Text>(find.text('Σφάλμα Αρχικοποίησης'));
+      expect(title.style?.color, ColorsUI.getTextPrimary(brightness));
+      expect(
+        ColorsUI.contrastRatio(
+          ColorsUI.getTextPrimary(brightness),
+          expectedBg,
+        ),
+        greaterThanOrEqualTo(ColorsUI.minContrastRatio),
+      );
+    }
   });
 }

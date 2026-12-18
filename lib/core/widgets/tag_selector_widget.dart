@@ -191,6 +191,13 @@ class _TagSelectorWidgetState extends State<TagSelectorWidget> {
         children: allTags.map((tag) {
           final isSelected = widget.selectedTagIds.contains(tag.uuid);
           final tagColor = Color(TagColorUtil.hexToInt(tag.color));
+          final chipBackground = Color.alphaBlend(
+            tagColor.withValues(alpha: isSelected ? 0.85 : 0.12),
+            ColorsUI.getSurface(brightness),
+          );
+          final chipForeground = ColorsUI.getAccessibleTextColor(
+            chipBackground,
+          );
 
           return Semantics(
             label: 'Tag: ${tag.name}',
@@ -208,9 +215,7 @@ class _TagSelectorWidgetState extends State<TagSelectorWidget> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: isSelected
-                      ? tagColor.withValues(alpha: 0.85)
-                      : tagColor.withValues(alpha: 0.12),
+                  color: chipBackground,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
                     color: isSelected
@@ -226,14 +231,14 @@ class _TagSelectorWidgetState extends State<TagSelectorWidget> {
                       Icon(
                         Icons.check_rounded,
                         size: 14,
-                        color: _contrastColor(tagColor),
+                        color: chipForeground,
                       ),
                       const SizedBox(width: 4),
                     ],
                     Text(
                       tag.name,
                       style: TypographyUI.labelSmall(brightness).copyWith(
-                        color: isSelected ? _contrastColor(tagColor) : tagColor,
+                        color: chipForeground,
                         fontWeight: isSelected
                             ? FontWeight.w700
                             : FontWeight.w500,
@@ -263,19 +268,6 @@ class _TagSelectorWidgetState extends State<TagSelectorWidget> {
       AccessibilityService.announcePolite('Προστέθηκε tag: ${tag.name}');
     }
     widget.onChanged(current);
-  }
-
-  // ──────────────────────────────────────────────────────────
-  // CONTRAST COLOR (white/black πάνω στο χρώμα)
-  // ──────────────────────────────────────────────────────────
-
-  Color _contrastColor(Color bg) {
-    // W3C luminance formula
-    final r = bg.r / 255;
-    final g = bg.g / 255;
-    final b = bg.b / 255;
-    final luminance = 0.299 * r + 0.587 * g + 0.114 * b;
-    return luminance > 0.5 ? Colors.black87 : Colors.white;
   }
 
   // ✅ Μετατρέπει hex κωδικό σε ελληνικό όνομα χρώματος
@@ -413,7 +405,9 @@ class _TagSelectorWidgetState extends State<TagSelectorWidget> {
                                 shape: BoxShape.circle,
                                 border: Border.all(
                                   color: isChosen
-                                      ? Colors.white
+                                      ? ColorsUI.getAccessibleTextColor(
+                                          ColorsUI.getSurface(brightness),
+                                        )
                                       : Colors.transparent,
                                   width: 2.5,
                                 ),
@@ -431,7 +425,9 @@ class _TagSelectorWidgetState extends State<TagSelectorWidget> {
                                   ? Icon(
                                       Icons.check_rounded,
                                       size: 16,
-                                      color: _contrastColor(color),
+                                      color: ColorsUI.getAccessibleTextColor(
+                                        color,
+                                      ),
                                     )
                                   : null,
                             ),
@@ -545,6 +541,10 @@ class _TagSelectorWidgetState extends State<TagSelectorWidget> {
 
   Widget _buildTagPreview(String name, String colorHex, Brightness brightness) {
     final color = Color(TagColorUtil.hexToInt(colorHex));
+    final previewBackground = Color.alphaBlend(
+      color.withValues(alpha: 0.15),
+      ColorsUI.getSurface(brightness),
+    );
     // ✅ Το preview είναι καθαρά διακοσμητικό — οπτική προεπισκόπηση μόνο.
     // Ο screen reader δεν χρειάζεται να το διαβάσει γιατί η πληροφορία
     // (όνομα + χρώμα) έχει ήδη ανακοινωθεί από τα αντίστοιχα πεδία.
@@ -552,15 +552,16 @@ class _TagSelectorWidgetState extends State<TagSelectorWidget> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.15),
+          color: previewBackground,
           borderRadius: BorderRadius.circular(20),
           border: Border.all(color: color.withValues(alpha: 0.6)),
         ),
         child: Text(
           name,
-          style: TypographyUI.labelSmall(
-            brightness,
-          ).copyWith(color: color, fontWeight: FontWeight.w600),
+          style: TypographyUI.labelSmall(brightness).copyWith(
+            color: ColorsUI.getAccessibleTextColor(previewBackground),
+            fontWeight: FontWeight.w600,
+          ),
         ),
       ),
     );
