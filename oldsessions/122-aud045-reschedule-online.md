@@ -53,9 +53,12 @@
 - `npm run test:rules` ✅ **147 checks passed** (από 141, +6 AUD-045 cases).
 - Ενημερώθηκαν docs: `DESIGN.md` (§1/§3.2/§5.11/§7.1/§11), `error_list.md`,
   `oldsessions.md`.
+- Device test: POCO X3 ✅ (build 2.4.18+58).
 
 ## Backups
 
+- `backups/2026-12-18-aud045-device-docs/` — πριν την προσθήκη device test/docs
+  (`oldsessions/122-aud045-reschedule-online.md`, `oldsessions.md`).
 - `backups/2026-12-18-aud045/` — πριν τις αλλαγές κώδικα/tests/rules/docs/pubspec
   (`firestore.rules`, `scheduled_execution_policy.dart`, `message_policy.dart`,
   `home_page.dart`, `scheduled_transactions_page.dart`,
