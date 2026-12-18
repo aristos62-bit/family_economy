@@ -35,6 +35,7 @@
 
 - `flutter analyze` ✅ **No issues found** (0/0/0).
 - `flutter test` ✅ **1065/1065** (+8 νέα).
+- `flutter build apk --debug` ✅ (και release build για εγκατάσταση στη συσκευή).
 - Καμία αλλαγή έκδοσης (`2.4.16+56`).
 
 ## Backups
@@ -45,3 +46,7 @@
 
 - Κανένα ανοιχτό σημείο από το E147.
 - Ανεξάρτητα ανοιχτά: AUD-045 (P3), AUD-048 (P4) και τα υπόλοιπα του `error_list.md`.
+
+## Device test
+
+Device test: POCO X3 ✅ (build 2.4.16+56)
