@@ -47,6 +47,7 @@
 - `flutter test` ✅ **1091/1091** (από **1065/1065**, +26 νέα tests).
 - Ενημερώθηκαν docs: `DESIGN.md` (§1.1/§1.5.2/§3.2/§5.19/§8.9), `error_list.md`,
   `oldsessions.md`, `README.md`.
+- Device test: POCO X3 ✅ (build 2.4.17+57).
 
 ## Backups
 
