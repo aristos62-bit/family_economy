@@ -23,6 +23,7 @@ import 'package:family_economy/core/session/session_scope.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/movement_sum_policy.dart';
+import 'package:family_economy/core/utils/report_selection.dart';
 import 'package:family_economy/core/utils/stats_report_policy.dart';
 import 'package:family_economy/core/utils/subcategory_policy.dart';
 import 'package:family_economy/core/utils/transaction_reference_policy.dart';
@@ -53,10 +54,8 @@ class _StatsPageState extends State<StatsPage> {
 
   String? _movementType; // 'income' | 'expense'
 
-  // selections by uuid
-  final Map<String, bool> _selectedAccounts = {};
-  final Map<String, bool> _selectedCategories = {};
-  final Map<String, Map<String, bool>> _selectedSubcategories = {};
+  // selections by uuid (E148: κοινή πολιτική ReportSelection με stats4)
+  final ReportSelection _selection = ReportSelection();
   final Map<String, bool> _expandedCategories = {};
 
   StatsSortOption _sortBy = StatsSortOption.dateDesc;
@@ -136,8 +135,7 @@ class _StatsPageState extends State<StatsPage> {
       }
 
       // reset selections when type changes
-      _selectedCategories.clear();
-      _selectedSubcategories.clear();
+      _selection.clearCategorySelections();
       _expandedCategories.clear();
       _lastReportRows = [];
     });
@@ -156,19 +154,13 @@ class _StatsPageState extends State<StatsPage> {
     required List<SubcategoryModel> subs,
   }) {
     setState(() {
-      _selectedCategories[categoryId] = value ?? false;
-
-      _selectedSubcategories.putIfAbsent(categoryId, () => {});
-      if (value == true) {
-        for (final s in subs) {
-          _selectedSubcategories[categoryId]![s.uuid] = true;
-        }
-        _expandedCategories[categoryId] = true;
-      } else {
-        for (final s in subs) {
-          _selectedSubcategories[categoryId]![s.uuid] = false;
-        }
-      }
+      final selected = value ?? false;
+      _selection.setCategorySelection(
+        categoryId,
+        selected,
+        subs.map((s) => s.uuid),
+      );
+      if (selected) _expandedCategories[categoryId] = true;
     });
   }
 
@@ -178,17 +170,11 @@ class _StatsPageState extends State<StatsPage> {
     bool? value,
   ) {
     setState(() {
-      _selectedSubcategories.putIfAbsent(categoryId, () => {});
-      _selectedSubcategories[categoryId]![subcategoryId] = value ?? false;
-
-      if (value == true) {
-        _selectedCategories[categoryId] = true;
-      } else {
-        final anySubSelected =
-            _selectedSubcategories[categoryId]?.values.any((v) => v == true) ??
-            false;
-        if (!anySubSelected) _selectedCategories[categoryId] = false;
-      }
+      _selection.setSubcategorySelection(
+        categoryId,
+        subcategoryId,
+        value ?? false,
+      );
     });
   }
 
@@ -196,30 +182,26 @@ class _StatsPageState extends State<StatsPage> {
     List<CategoryModel> visibleCats,
     Map<String, List<SubcategoryModel>> subsByCategory,
   ) {
-    for (final cat in visibleCats) {
-      final subMap =
-          _selectedSubcategories[cat.uuid] ?? const <String, bool>{};
-      final subs = subsByCategory[cat.uuid] ?? const <SubcategoryModel>[];
-
-      if (SubcategoryPolicy.hasAnySelection(
-        categorySelected: _selectedCategories[cat.uuid] == true,
-        activeSubcategoryIds: subs.map((s) => s.uuid),
-        selectedBySubcategoryId: subMap,
-      )) {
-        return true;
-      }
-    }
-    return false;
+    return _selection.hasAnyCategorySelection(
+      visibleCategoryIds: visibleCats.map((c) => c.uuid),
+      activeSubcategoryIdsByCategory: {
+        for (final e in subsByCategory.entries)
+          e.key: e.value.map((s) => s.uuid).toList(),
+      },
+    );
   }
 
   bool _canGenerateReport(
+    List<AccountModel> accounts,
     List<CategoryModel> visibleCats,
     Map<String, List<SubcategoryModel>> subsByCategory,
   ) {
     return _fromDate != null &&
         _toDate != null &&
         _movementType != null &&
-        _selectedAccounts.values.any((v) => v == true) &&
+        _selection.hasAnyAccountSelection(
+          visibleAccountIds: accounts.map((a) => a.uuid),
+        ) &&
         _hasSelectedSubcategories(visibleCats, subsByCategory);
   }
 
@@ -273,7 +255,13 @@ class _StatsPageState extends State<StatsPage> {
       return;
     }
 
-    if (!_selectedAccounts.values.any((v) => v == true)) {
+    final visibleAccounts = <AccountModel>[
+      ...accountsP.accounts,
+      ...accountsP.archivedAccounts,
+    ];
+    if (!_selection.hasAnyAccountSelection(
+      visibleAccountIds: visibleAccounts.map((a) => a.uuid),
+    )) {
       AppMessenger.warning(
         context,
         'Παρακαλώ επιλέξτε τουλάχιστον έναν λογαριασμό.',
@@ -284,7 +272,7 @@ class _StatsPageState extends State<StatsPage> {
     if (!_hasSelectedSubcategories(visibleCategories, subsByCategory)) {
       AppMessenger.warning(
         context,
-        'Παρακαλώ επιλέξτε τουλάχιστον μία υποκατηγορία.',
+        'Παρακαλώ επιλέξτε τουλάχιστον μία κατηγορία ή υποκατηγορία.',
       );
       return;
     }
@@ -323,41 +311,17 @@ class _StatsPageState extends State<StatsPage> {
         59,
       );
 
-      final selectedAccountIds = _selectedAccounts.entries
-          .where((e) => e.value)
-          .map((e) => e.key)
-          .toSet();
-
-      final selectedCategoryIds = _selectedCategories.entries
-          .where((e) => e.value)
-          .map((e) => e.key)
-          .toSet();
-
-      final selectedSubIds = <String>{};
-      _selectedSubcategories.forEach((catId, subMap) {
-        subMap.forEach((subId, selected) {
-          if (selected == true) selectedSubIds.add(subId);
-        });
-      });
-
-      // «Χωρίς υποκατηγορία» (παλιές κινήσεις): μόνο όταν η κατηγορία είναι
-      // τσεκαρισμένη και είναι επιλεγμένες ΟΛΕΣ οι υποκατηγορίες της — ή όταν
-      // δεν έχει καμία ενεργή (E114).
-      final selectedWithoutSubcategoryCategoryIds =
-          StatsReportPolicy.categoryIdsSelectingWithoutSubcategory(
-            visibleCategoryIds: visibleCategories.map((c) => c.uuid),
-            selectedCategories: _selectedCategories,
-            activeSubIdsByCategory: {
-              for (final e in subsByCategory.entries)
-                e.key: e.value.map((s) => s.uuid).toList(),
-            },
-            selectedSubcategories: _selectedSubcategories,
-          );
-      // AUD-060: κινήσεις με υποκατηγορία που δεν υπάρχει πλέον στον κατάλογο
-      // δεν χάνονται όταν η κατηγορία είναι πλήρως επιλεγμένη.
-      final selectedOrphanSubcategoryCategoryIds = <String>{
-        ...selectedWithoutSubcategoryCategoryIds,
-      };
+      // E148: κοινά φίλτρα επιλογής (collapse πλήρους επιλογής: όλα επιλεγμένα
+      // → κενά σύνολα = χωρίς περιορισμό). E114/AUD-060 «χωρίς υποκατηγορία»
+      // και ορφανές μόνο για πλήρως επιλεγμένες κατηγορίες.
+      final selectionFilters = _selection.filterSets(
+        visibleAccountIds: visibleAccounts.map((a) => a.uuid),
+        visibleCategoryIds: visibleCategories.map((c) => c.uuid),
+        activeSubcategoryIdsByCategory: {
+          for (final e in subsByCategory.entries)
+            e.key: e.value.map((s) => s.uuid).toList(),
+        },
+      );
 
       // ✅ SPoT: το είδος κίνησης από το doc, όχι από τον κατάλογο.
       final filtered = MovementSumPolicy.filter(
@@ -367,13 +331,13 @@ class _StatsPageState extends State<StatsPage> {
           now: DateTime.now(),
           from: from,
           to: to,
-          accountIds: selectedAccountIds,
-          categoryIds: selectedCategoryIds,
-          subcategoryIds: selectedSubIds,
+          accountIds: selectionFilters.accountIds,
+          categoryIds: selectionFilters.categoryIds,
+          subcategoryIds: selectionFilters.subcategoryIds,
           withoutSubcategoryCategoryIds:
-              selectedWithoutSubcategoryCategoryIds,
+              selectionFilters.withoutSubcategoryCategoryIds,
           orphanSubcategoryCategoryIds:
-              selectedOrphanSubcategoryCategoryIds,
+              selectionFilters.orphanSubcategoryCategoryIds,
           kind: _movementType == 'income'
               ? MovementKind.income
               : _movementType == 'expense'
@@ -1062,12 +1026,6 @@ class _StatsPageState extends State<StatsPage> {
           ...accountsP.accounts,
           ...accountsP.archivedAccounts,
         ];
-        for (final a in accounts) {
-          _selectedAccounts.putIfAbsent(a.uuid, () => false);
-        }
-        _selectedAccounts.removeWhere(
-          (k, _) => accounts.every((a) => a.uuid != k),
-        );
 
         // CATEGORIES (provider already sorts by displayOrder)
         final visibleCategories = _movementType == null
@@ -1085,40 +1043,33 @@ class _StatsPageState extends State<StatsPage> {
           // final tags = tagsProvider.tags;
         }
 
-        // init selection keys
-        // Real-time: καθάρισε επιλογές κατηγοριών που δεν υπάρχουν πια
-        // (όπως γίνεται ήδη με τους λογαριασμούς).
+        // E148: ενιαίος συγχρονισμός επιλογής (ίδια πολιτική ReportSelection
+        // με stats4). Οι νέες κατηγορίες/λογαριασμοί ξεκινούν ξετσεκαρισμένοι
+        // και οι νέες υποκατηγορίες παίρνουν `wasFullySelected` (AUD-060).
+        _selection.syncAccounts(
+          accounts.map((a) => a.uuid),
+          defaultSelected: false,
+        );
         final visibleCategoryIds = visibleCategories.map((c) => c.uuid).toSet();
-        _selectedCategories.removeWhere((k, _) => !visibleCategoryIds.contains(k));
-        _expandedCategories.removeWhere((k, _) => !visibleCategoryIds.contains(k));
-        _selectedSubcategories.removeWhere((k, _) => !visibleCategoryIds.contains(k));
-
+        _expandedCategories.removeWhere(
+          (k, _) => !visibleCategoryIds.contains(k),
+        );
+        _selection.syncCategories(
+          visibleCategoryIds,
+          defaultSelected: false,
+        );
         for (final cat in visibleCategories) {
-          _selectedCategories.putIfAbsent(cat.uuid, () => false);
           _expandedCategories.putIfAbsent(cat.uuid, () => false);
-
           final subs = subsByCategory[cat.uuid] ?? const <SubcategoryModel>[];
-          final subMap = _selectedSubcategories.putIfAbsent(cat.uuid, () => {});
-
-          // Καθάρισε υποκατηγορίες που διαγράφηκαν/κρύφτηκαν.
-          final activeSubIds = subs.map((s) => s.uuid).toSet();
-          subMap.removeWhere((id, _) => !activeSubIds.contains(id));
-
-          // Αν η κατηγορία ήταν πλήρως επιλεγμένη (και κενό σύνολο μετράει
-          // ως πλήρες), οι νέες υποκατηγορίες επιλέγονται αυτόματα, ώστε να
-          // μη χαθούν σιωπηλά οι «χωρίς υποκατηγορία»/ορφανές κινήσεις.
-          final wasFullySelected = SubcategoryPolicy.selectsWithoutSubcategory(
-            categorySelected: _selectedCategories[cat.uuid] == true,
-            activeSubcategoryIds: subMap.keys,
-            selectedBySubcategoryId: subMap,
+          _selection.syncSubcategories(
+            cat.uuid,
+            subs.map((s) => s.uuid),
+            newDefault: NewSubcategoryDefault.wasFullySelected,
           );
-
-          for (final s in subs) {
-            subMap.putIfAbsent(s.uuid, () => wasFullySelected);
-          }
         }
 
         final canGenerate = _canGenerateReport(
+          accounts,
           visibleCategories,
           subsByCategory,
         );
@@ -1218,7 +1169,8 @@ class _StatsPageState extends State<StatsPage> {
                           duration: const Duration(milliseconds: 250),
                           child:
                               _movementType != null &&
-                                  _selectedAccounts.containsValue(true)
+                                  _selection.selectedAccounts
+                                      .containsValue(true)
                               ? _buildCategoriesCard(
                                   visibleCategories,
                                   subsByCategory,
@@ -1229,7 +1181,8 @@ class _StatsPageState extends State<StatsPage> {
                         const SizedBox(height: 10),
                         AnimatedSwitcher(
                           duration: const Duration(milliseconds: 250),
-                          child: _selectedCategories.containsValue(true)
+                          child: _selection.selectedCategories
+                                  .containsValue(true)
                               ? _buildSortingGroupingCard()
                               : const SizedBox.shrink(),
                         ),
@@ -1237,7 +1190,8 @@ class _StatsPageState extends State<StatsPage> {
                         const SizedBox(height: 10),
                         AnimatedSwitcher(
                           duration: const Duration(milliseconds: 250),
-                          child: _selectedCategories.containsValue(true)
+                          child: _selection.selectedCategories
+                                  .containsValue(true)
                               ? _buildCommentsCheckbox()
                               : const SizedBox.shrink(),
                         ),
@@ -1466,7 +1420,8 @@ class _StatsPageState extends State<StatsPage> {
             ),
             const SizedBox(height: 8),
             ...accounts.map((acc) {
-              final selected = _selectedAccounts[acc.uuid] ?? false;
+              final selected =
+                  _selection.selectedAccounts[acc.uuid] ?? false;
               final balanceText =
                   'Υπόλοιπο: ${CurrencyFormatter.format(acc.currentBalance)}';
               return CheckboxListTile(
@@ -1479,8 +1434,11 @@ class _StatsPageState extends State<StatsPage> {
                       : balanceText,
                 ),
                 value: selected,
-                onChanged: (val) =>
-                    setState(() => _selectedAccounts[acc.uuid] = val ?? false),
+                onChanged: (val) => setState(() =>
+                    _selection.setAccountSelection(
+                      acc.uuid,
+                      val ?? false,
+                    )),
               );
             }),
           ],
@@ -1519,7 +1477,8 @@ class _StatsPageState extends State<StatsPage> {
             ),
             const SizedBox(height: 8),
             ...visibleCategories.map((cat) {
-              final catSelected = _selectedCategories[cat.uuid] ?? false;
+              final catSelected =
+                  _selection.selectedCategories[cat.uuid] ?? false;
               final subs = subsByCategory[cat.uuid] ?? [];
               final isExpanded = _expandedCategories[cat.uuid] ?? false;
 
@@ -1564,8 +1523,8 @@ class _StatsPageState extends State<StatsPage> {
                       child: Column(
                         children: [
                           ...subs.map((s) {
-                            final selected =
-                                _selectedSubcategories[cat.uuid]?[s.uuid] ??
+                            final selected = _selection
+                                    .selectedSubcategories[cat.uuid]?[s.uuid] ??
                                 false;
                             return Column(
                               children: [
@@ -1721,15 +1680,15 @@ class _StatsPageState extends State<StatsPage> {
   }
 
   Widget _buildSummaryCard() {
-    final selectedAccountsCount = _selectedAccounts.values
+    final selectedAccountsCount = _selection.selectedAccounts.values
         .where((v) => v)
         .length;
-    final selectedCategoriesCount = _selectedCategories.values
+    final selectedCategoriesCount = _selection.selectedCategories.values
         .where((v) => v)
         .length;
 
     int selectedSubcategoriesCount = 0;
-    _selectedSubcategories.forEach((_, subMap) {
+    _selection.selectedSubcategories.forEach((_, subMap) {
       selectedSubcategoriesCount += subMap.values.where((v) => v).length;
     });
 

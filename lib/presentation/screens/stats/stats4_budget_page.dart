@@ -31,10 +31,12 @@ import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/number_display.dart';
 import 'package:family_economy/core/utils/period_lease_policy.dart';
+import 'package:family_economy/core/utils/report_selection.dart';
 import 'package:family_economy/core/utils/stats4_policy.dart';
 import 'package:family_economy/core/utils/subcategory_policy.dart';
 import 'package:family_economy/core/utils/write_outcome.dart';
 import 'package:family_economy/models/budget_model.dart';
+import 'package:family_economy/providers/accounts_provider.dart';
 import 'package:family_economy/providers/budgets_provider.dart';
 import 'package:family_economy/providers/categories_provider.dart';
 import 'package:family_economy/providers/transactions_provider.dart';
@@ -93,6 +95,8 @@ class _CalcInput {
   final int periodDays;
   final String periodLabel;
   final String signature;
+  final ReportSelection selection;
+  final List<String> exclusionLabels;
 
   const _CalcInput({
     required this.windowType,
@@ -102,6 +106,8 @@ class _CalcInput {
     required this.periodDays,
     required this.periodLabel,
     required this.signature,
+    required this.selection,
+    required this.exclusionLabels,
   });
 }
 
@@ -154,6 +160,12 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
   List<_CategoryBudget> _lastResults = [];
   String _lastPeriodLabel = '';
   double _lastGoalPct = 0;
+  List<String> _lastExclusionLabels = const <String>[];
+
+  // E148: επιλογή λογαριασμών/κατηγοριών/υποκατηγοριών (προσωρινή ανά ζωή σελίδας)
+  final ReportSelection _selection = ReportSelection();
+  String? get _exclusionsLabel =>
+      Stats4Policy.exclusionsLabel(_lastExclusionLabels);
 
   // Για αποθήκευση budget
   bool _budgetSaved = false;
@@ -167,6 +179,7 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
   static const String _periodKey = 'STATS4_PAGE';
   TransactionsProvider? _transP;
   CategoriesProvider? _catP;
+  AccountsProvider? _accP;
   PeriodLease? _periodLease;
   (DateTime, DateTime)? _loadedRange;
   _CalcInput? _calcInput;
@@ -200,18 +213,102 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
       _catP = catP;
       catP.addListener(_onDataChanged);
     }
+    final accP = context.read<AccountsProvider>();
+    if (!identical(accP, _accP)) {
+      _accP?.removeListener(_onDataChanged);
+      _accP = accP;
+      accP.addListener(_onDataChanged);
+    }
   }
 
   @override
   void dispose() {
     _transP?.removeListener(_onDataChanged);
     _catP?.removeListener(_onDataChanged);
+    _accP?.removeListener(_onDataChanged);
     _periodLease?.release();
     _goalController.dispose();
     super.dispose();
   }
 
   // ── Helpers ────────────────────────────────
+
+  /// E148: συγχρονισμός επιλογής με τους ορατούς καταλόγους των providers.
+  /// Νέοι λογαριασμοί/κατηγορίες ξεκινούν επιλεγμένοι· νέα υποκατηγορία
+  /// ακολουθεί την κατάσταση της κατηγορίας της.
+  void _syncSelection(AccountsProvider accP, CategoriesProvider catP) {
+    final accounts = <AccountModel>[
+      ...accP.accounts,
+      ...accP.archivedAccounts,
+    ];
+    _selection.syncAccounts(accounts.map((a) => a.uuid));
+    final expenseCategories = catP.getCategoriesByType('expense');
+    _selection.syncCategories(expenseCategories.map((c) => c.uuid));
+    for (final cat in expenseCategories) {
+      final subs = catP.getSubcategoriesForCategory(cat.uuid);
+      _selection.syncSubcategories(
+        cat.uuid,
+        subs.map((s) => s.uuid),
+        newDefault: NewSubcategoryDefault.followCategory,
+      );
+    }
+  }
+
+  void _onAccountSelectionChanged(String accountId, bool selected) {
+    setState(() {
+      _selection.setAccountSelection(accountId, selected);
+      _hasCalculated = false;
+      _budgetSaved = false;
+      _errorMsg = null;
+    });
+  }
+
+  void _onCategorySelectionChanged(
+    String categoryId,
+    bool selected,
+    Iterable<String> activeSubcategoryIds,
+  ) {
+    setState(() {
+      _selection.setCategorySelection(
+        categoryId,
+        selected,
+        activeSubcategoryIds,
+      );
+      if (selected) _expandedCategories[categoryId] = true;
+      _hasCalculated = false;
+      _budgetSaved = false;
+      _errorMsg = null;
+    });
+  }
+
+  void _onSubcategorySelectionChanged(
+    String categoryId,
+    String subcategoryId,
+    bool selected,
+  ) {
+    setState(() {
+      _selection.setSubcategorySelection(
+        categoryId,
+        subcategoryId,
+        selected,
+      );
+      _hasCalculated = false;
+      _budgetSaved = false;
+      _errorMsg = null;
+    });
+  }
+
+  void _toggleCategoryExpansion(String categoryId) {
+    setState(() {
+      _expandedCategories[categoryId] =
+          !(_expandedCategories[categoryId] ?? false);
+    });
+    AccessibilityService.announcePolite(
+      (_expandedCategories[categoryId] ?? false)
+          ? 'Άνοιξε η κατηγορία'
+          : 'Έκλεισε η κατηγορία',
+    );
+  }
 
   String _fmtAmt(double v) => CurrencyFormatter.format(v);
 
@@ -280,7 +377,7 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
   String _inputSignature() =>
       '${_avgWindowType.index}|$_avgStart|$_avgEnd|'
       '${_selectedPeriodType.index}|$_customStart|$_customEnd|'
-      '${_goalController.text.trim()}';
+      '${_goalController.text.trim()}|${_selection.signature()}';
 
   void _selectAvgWindow(Stats4AverageWindowType type) {
     setState(() {
@@ -306,6 +403,21 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
 
   void _calculate() {
     // Offline: δεν μπλοκάρουμε — το Firestore χρησιμοποιεί local cache.
+
+    final accP = _accP;
+    final catP = _catP;
+    if (accP == null || catP == null) return;
+
+    // E148: loading guard πριν από τους ελέγχους εισόδου — όσο οι κατάλογοι
+    // φορτώνουν δεν βγάζουμε ψευδές «δεν υπάρχει επιλογή».
+    if (accP.isLoading || catP.isLoading) {
+      setState(() => _errorMsg =
+          'Τα δεδομένα λογαριασμών και κατηγοριών φορτώνουν ακόμη. '
+          'Δοκιμάστε ξανά σε λίγο.');
+      return;
+    }
+
+    _syncSelection(accP, catP);
 
     final goalResult = validateAmountInput(
       _goalController.text,
@@ -338,11 +450,54 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
       return;
     }
 
+    // E148: τουλάχιστον ένας λογαριασμός και μία κατηγορία/υποκατηγορία.
+    final accounts = <AccountModel>[
+      ...accP.accounts,
+      ...accP.archivedAccounts,
+    ];
+    if (!_selection.hasAnyAccountSelection(
+      visibleAccountIds: accounts.map((a) => a.uuid),
+    )) {
+      setState(() => _errorMsg = 'Επιλέξτε τουλάχιστον έναν λογαριασμό.');
+      return;
+    }
+    final expenseCategories = catP.getCategoriesByType('expense');
+    final activeSubsByCategory = <String, List<String>>{
+      for (final cat in expenseCategories)
+        cat.uuid: catP
+            .getSubcategoriesForCategory(cat.uuid)
+            .map((s) => s.uuid)
+            .toList(),
+    };
+    if (!_selection.hasAnyCategorySelection(
+      visibleCategoryIds: expenseCategories.map((c) => c.uuid),
+      activeSubcategoryIdsByCategory: activeSubsByCategory,
+    )) {
+      setState(() => _errorMsg =
+          'Επιλέξτε τουλάχιστον μία κατηγορία ή υποκατηγορία.');
+      return;
+    }
+
     final range = Stats4Policy.loadRange(
       type: _avgWindowType,
       today: DateTime.now(),
       customStart: _avgStart,
       customEnd: _avgEnd,
+    );
+
+    // Snapshot επιλογής + σημειώσεων εξαιρέσεων: ό,τι δείχνουν αποτελέσματα,
+    // διάλογος και exports αντιστοιχεί σε αυτόν τον υπολογισμό.
+    final selectionSnapshot = _selection.copy();
+    final exclusionItems = selectionSnapshot.exclusionLabels(
+      accounts: accounts.map((a) => (id: a.uuid, name: a.name)),
+      categories: expenseCategories.map((c) => (id: c.uuid, name: c.name)),
+      subcategoriesByCategory: <String, List<ReportSelectionItem>>{
+        for (final cat in expenseCategories)
+          cat.uuid: catP
+              .getSubcategoriesForCategory(cat.uuid)
+              .map((s) => (id: s.uuid, name: s.name))
+              .toList(),
+      },
     );
 
     setState(() {
@@ -359,6 +514,8 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
         periodDays: _getPeriodDays(),
         periodLabel: _buildPeriodLabel(),
         signature: _inputSignature(),
+        selection: selectionSnapshot,
+        exclusionLabels: List.unmodifiable(exclusionItems),
       );
     });
 
@@ -383,6 +540,11 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
 
   void _onDataChanged() {
     if (!mounted) return;
+    final accP = _accP;
+    final catP = _catP;
+    if (accP != null && catP != null) {
+      _syncSelection(accP, catP);
+    }
     if (!_awaitingData && !_hasCalculated) return;
     _recompute();
   }
@@ -392,18 +554,25 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
   void _recompute() {
     final transP = _transP;
     final catP = _catP;
+    final accP = _accP;
     final input = _calcInput;
     final range = _loadedRange;
-    if (transP == null || catP == null || input == null || range == null) {
+    if (transP == null ||
+        catP == null ||
+        accP == null ||
+        input == null ||
+        range == null) {
       return;
     }
     if (!_awaitingData && !_hasCalculated) return;
 
-    // Οι παράμετροι άλλαξαν στη διάρκεια της φόρτωσης: όχι παλιό αποτέλεσμα.
-    if (_awaitingData && input.signature != _inputSignature()) {
+    // Οι παράμετροι/επιλογές άλλαξαν στη διάρκεια της φόρτωσης ή όσο
+    // φαίνονται αποτελέσματα: όχι παλιό αποτέλεσμα με νέα επιλογή.
+    if (input.signature != _inputSignature()) {
       setState(() {
         _awaitingData = false;
         _isLoading = false;
+        _hasCalculated = false;
       });
       return;
     }
@@ -419,13 +588,14 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
       return;
     }
 
-    if (catP.isLoading) return;
+    if (catP.isLoading || accP.isLoading) return;
     if (!transP.isPeriodReady(_periodKey, range.$1, range.$2)) return;
 
     final wasAwaiting = _awaitingData;
     final outcome = _computeOutcome(
       transP: transP,
       categoriesProvider: catP,
+      accountsProvider: accP,
       input: input,
     );
     final results = outcome.results;
@@ -437,6 +607,7 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
       if (results == null || window == null) {
         _hasCalculated = false;
         _errorMsg = outcome.errorMsg;
+        _lastExclusionLabels = const <String>[];
       } else {
         final fmt = DateFormat('dd/MM/yyyy');
         _hasCalculated = true;
@@ -447,6 +618,7 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
         _periodDays = input.periodDays;
         _lastPeriodLabel = input.periodLabel;
         _lastGoalPct = input.goal;
+        _lastExclusionLabels = List.unmodifiable(input.exclusionLabels);
         _savingsGoalPct = input.goal;
         _totalHistoricalDays = window.days;
         _windowLabel = '${fmt.format(window.start)} - ${fmt.format(window.end)}';
@@ -467,11 +639,30 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
   _CalcOutcome _computeOutcome({
     required TransactionsProvider transP,
     required CategoriesProvider categoriesProvider,
+    required AccountsProvider accountsProvider,
     required _CalcInput input,
   }) {
     final today = Stats4Policy.dateOnly(DateTime.now());
     final expenseCategories = categoriesProvider.getCategoriesByType('expense');
     final expenseCategoryIds = expenseCategories.map((c) => c.uuid).toSet();
+
+    // E148: φίλτρα από το snapshot επιλογής του `_CalcInput` (όχι live maps).
+    final accounts = <AccountModel>[
+      ...accountsProvider.accounts,
+      ...accountsProvider.archivedAccounts,
+    ];
+    final activeSubsByCategory = <String, List<String>>{
+      for (final cat in expenseCategories)
+        cat.uuid: categoriesProvider
+            .getSubcategoriesForCategory(cat.uuid)
+            .map((s) => s.uuid)
+            .toList(),
+    };
+    final selectionFilters = input.selection.filterSets(
+      visibleAccountIds: accounts.map((a) => a.uuid),
+      visibleCategoryIds: expenseCategories.map((c) => c.uuid),
+      activeSubcategoryIdsByCategory: activeSubsByCategory,
+    );
 
     // E110: το getTransactionsForPeriod εξαιρεί ήδη τις εκκρεμείς προγραμματισμένες.
     final txs = transP.getTransactionsForPeriod(_periodKey);
@@ -483,6 +674,13 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
         MovementSurface.stats4,
         now: today,
         catalog: expenseCategoryIds,
+        accountIds: selectionFilters.accountIds,
+        categoryIds: selectionFilters.categoryIds,
+        subcategoryIds: selectionFilters.subcategoryIds,
+        withoutSubcategoryCategoryIds:
+            selectionFilters.withoutSubcategoryCategoryIds,
+        orphanSubcategoryCategoryIds:
+            selectionFilters.orphanSubcategoryCategoryIds,
       ),
     ).where((t) => t.amount.abs() > 0).toList();
 
@@ -519,6 +717,13 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
         999,
       ),
       catalog: expenseCategoryIds,
+      accountIds: selectionFilters.accountIds,
+      categoryIds: selectionFilters.categoryIds,
+      subcategoryIds: selectionFilters.subcategoryIds,
+      withoutSubcategoryCategoryIds:
+          selectionFilters.withoutSubcategoryCategoryIds,
+      orphanSubcategoryCategoryIds:
+          selectionFilters.orphanSubcategoryCategoryIds,
     );
 
     final windowTxs = MovementSumPolicy.filter(eligible, windowOptions);
@@ -634,6 +839,7 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
     // δουλεύουν πάντα πάνω στο ίδιο αντίγραφο.
     final results = List<_CategoryBudget>.of(_lastResults);
     final totalSuggested = results.fold(0.0, (s, r) => s + r.suggestedBudget);
+    final exclusionsLabel = _exclusionsLabel;
 
     // Αν οι προϋπολογισμοί δεν έχουν φορτώσει, δεν ξέρουμε αν υπάρχει ήδη η ομάδα.
     final budgetsP = context.read<BudgetsProvider>();
@@ -728,11 +934,48 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
                         child: Text(
                           'Υπάρχει ήδη προϋπολογισμός «Εξοικονόμηση Περιόδου» '
                           'για την ίδια περίοδο ($replaceCount εγγραφές). '
-                          'Θα αντικατασταθεί από τον νέο.',
+                          'Θα αντικατασταθεί από τον νέο: παλιοί προϋπολογισμοί '
+                          'κατηγοριών/υποκατηγοριών που δεν περιλαμβάνονται '
+                          'τώρα (π.χ. εξαιρούμενων κατηγοριών) θα διαγραφούν '
+                          'και δεν θα δημιουργηθούν ξανά.',
                           style: TextStyle(
                             color: isDark
                                 ? ColorsUI.warningDark
                                 : ColorsUI.warningLight,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (exclusionsLabel != null) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: primary.withValues(alpha: 0.06),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: primary.withValues(alpha: 0.2)),
+                  ),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ExcludeSemantics(
+                        child: Icon(
+                          Icons.filter_alt_off_rounded,
+                          size: 15,
+                          color: primary,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          exclusionsLabel,
+                          style: TextStyle(
+                            color: textSecondary,
                             fontSize: 11,
                           ),
                         ),
@@ -1090,6 +1333,16 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
     final primary = ColorsUI.getPrimary(brightness);
 
     context.watch<ConnectivityService>();
+    // E148: rebuild όταν αλλάζει ο κατάλογος λογαριασμών/κατηγοριών και
+    // συγχρονισμός της επιλογής πριν το πρώτο χτίσιμο των checkboxes.
+    final accountsP = context.watch<AccountsProvider>();
+    final categoriesP = context.watch<CategoriesProvider>();
+    _syncSelection(accountsP, categoriesP);
+    final accounts = <AccountModel>[
+      ...accountsP.accounts,
+      ...accountsP.archivedAccounts,
+    ];
+    final expenseCategories = categoriesP.getCategoriesByType('expense');
 
     return Scaffold(
       backgroundColor: bgColor,
@@ -1200,6 +1453,9 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
                         primary: primary,
                         isDark: isDark,
                         brightness: brightness,
+                        accounts: accounts,
+                        expenseCategories: expenseCategories,
+                        categoriesProvider: categoriesP,
                       ),
 
                       const SizedBox(height: 16),
@@ -1297,6 +1553,9 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
     required Color primary,
     required bool isDark,
     required Brightness brightness,
+    required List<AccountModel> accounts,
+    required List<CategoryModel> expenseCategories,
+    required CategoriesProvider categoriesProvider,
   }) {
     final dividerColor = ColorsUI.getDivider(brightness);
 
@@ -1641,6 +1900,187 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
           ),
           const SizedBox(height: 16),
 
+          // ── Επιλογή λογαριασμών/κατηγοριών/υποκατηγοριών (E148) ──
+          Text(
+            'Επιλογή για τον Υπολογισμό',
+            style: TextStyle(
+              color: textPrimary,
+              fontWeight: FontWeight.w600,
+              fontSize: 14,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            'Οι μη επιλεγμένοι λογαριασμοί, κατηγορίες και υποκατηγορίες '
+            'εξαιρούνται από την πρόβλεψη και δεν δημιουργούνται budgets.',
+            style: TextStyle(color: textSecondary, fontSize: 12),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Λογαριασμοί',
+            style: TextStyle(
+              color: textPrimary,
+              fontWeight: FontWeight.w600,
+              fontSize: 13,
+            ),
+          ),
+          if (accounts.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Text(
+                'Δεν υπάρχουν διαθέσιμοι λογαριασμοί.',
+                style: TextStyle(color: textSecondary, fontSize: 12),
+              ),
+            )
+          else
+            ...accounts.map((acc) {
+              final selected = _selection.selectedAccounts[acc.uuid] ?? false;
+              final balanceText =
+                  'Υπόλοιπο: ${CurrencyFormatter.format(acc.currentBalance)}';
+              return Material(
+                type: MaterialType.transparency,
+                child: CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  activeColor: primary,
+                  title: Text(
+                    acc.name,
+                    style: TextStyle(color: textPrimary, fontSize: 13),
+                  ),
+                  subtitle: Text(
+                    acc.isArchived
+                        ? '$balanceText · Αρχειοθετημένος'
+                        : balanceText,
+                    style: TextStyle(color: textSecondary, fontSize: 11),
+                  ),
+                  value: selected,
+                  onChanged: (val) =>
+                      _onAccountSelectionChanged(acc.uuid, val ?? false),
+                ),
+              );
+            }),
+          const SizedBox(height: 10),
+          Text(
+            'Κατηγορίες & Υποκατηγορίες Εξόδων',
+            style: TextStyle(
+              color: textPrimary,
+              fontWeight: FontWeight.w600,
+              fontSize: 13,
+            ),
+          ),
+          if (expenseCategories.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Text(
+                'Δεν υπάρχουν κατηγορίες εξόδων.',
+                style: TextStyle(color: textSecondary, fontSize: 12),
+              ),
+            )
+          else
+            ...expenseCategories.map((cat) {
+              final catSelected =
+                  _selection.selectedCategories[cat.uuid] ?? false;
+              final subs =
+                  categoriesProvider.getSubcategoriesForCategory(cat.uuid);
+              final isExpanded = _expandedCategories[cat.uuid] ?? false;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: CheckboxListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            activeColor: primary,
+                            title: Text(
+                              cat.name,
+                              style: TextStyle(
+                                color: textPrimary,
+                                fontSize: 13,
+                              ),
+                            ),
+                            value: catSelected,
+                            onChanged: (val) => _onCategorySelectionChanged(
+                              cat.uuid,
+                              val ?? false,
+                              subs.map((s) => s.uuid),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (subs.isNotEmpty)
+                        Semantics(
+                          button: true,
+                          label: isExpanded
+                              ? 'Σύμπτυξη κατηγορίας ${cat.name}'
+                              : 'Ανάπτυξη κατηγορίας ${cat.name}',
+                          child: IconButton(
+                            icon: ExcludeSemantics(
+                              child: Icon(
+                                isExpanded
+                                    ? Icons.keyboard_arrow_up
+                                    : Icons.keyboard_arrow_down,
+                                color: primary,
+                              ),
+                            ),
+                            onPressed: () =>
+                                _toggleCategoryExpansion(cat.uuid),
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (isExpanded && subs.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 24.0),
+                      child: Column(
+                        children: [
+                          ...subs.map((s) {
+                            final selected = _selection
+                                    .selectedSubcategories[cat.uuid]?[s.uuid] ??
+                                false;
+                            return Material(
+                              type: MaterialType.transparency,
+                              child: CheckboxListTile(
+                                dense: true,
+                                contentPadding: EdgeInsets.zero,
+                                controlAffinity:
+                                    ListTileControlAffinity.leading,
+                                activeColor: primary,
+                                title: Text(
+                                  s.name,
+                                  style: TextStyle(
+                                    color: textPrimary,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                value: selected,
+                                onChanged: (val) =>
+                                    _onSubcategorySelectionChanged(
+                                  cat.uuid,
+                                  s.uuid,
+                                  val ?? false,
+                                ),
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            }),
+
+          const SizedBox(height: 20),
+          ExcludeSemantics(
+            child: Divider(color: dividerColor, height: 1),
+          ),
+          const SizedBox(height: 16),
+
           SizedBox(
             width: double.infinity,
             height: 48,
@@ -1749,6 +2189,35 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
                   textSecondary: textSecondary,
                   valueColor: primary,
                 ),
+                if (_exclusionsLabel != null) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      ExcludeSemantics(
+                        child: Icon(
+                          Icons.filter_alt_off_rounded,
+                          size: 15,
+                          color: isDark
+                              ? ColorsUI.warningDark
+                              : ColorsUI.warningLight,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          _exclusionsLabel!,
+                          style: TextStyle(
+                            color: isDark
+                                ? ColorsUI.warningDark
+                                : ColorsUI.warningLight,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 8),
                 Divider(color: ColorsUI.getDivider(brightness), height: 1),
                 const SizedBox(height: 8),
@@ -2128,6 +2597,11 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
         TextCellValue('Ημερομηνία εξαγωγής:'),
         TextCellValue(dtFmt.format(now)),
       ]);
+      final exclusionsText =
+          Stats4Policy.exclusionsLabel(_lastExclusionLabels, max: 10);
+      if (exclusionsText != null) {
+        sheet.appendRow([TextCellValue(exclusionsText)]);
+      }
       sheet.appendRow([TextCellValue('')]);
 
       sheet.appendRow([
@@ -2231,6 +2705,8 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
       final pdf = pw.Document();
       final now = DateTime.now();
       final dtFmt = DateFormat('dd/MM/yyyy HH:mm');
+      final exclusionsText =
+          Stats4Policy.exclusionsLabel(_lastExclusionLabels, max: 10);
 
       double totalHistAvg = _lastResults.fold(
           0.0, (s, r) => s + r.historicalAvgPerDay * _periodDays);
@@ -2296,6 +2772,13 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
               pw.Text('Εξαγωγή: ${dtFmt.format(now)}',
                   style: pw.TextStyle(
                       font: ttf, fontSize: 8, color: PdfColors.grey600)),
+              if (exclusionsText != null) ...[
+                pw.SizedBox(height: 2),
+                pw.Text(
+                  exclusionsText,
+                  style: pw.TextStyle(font: ttfBold, fontSize: 8),
+                ),
+              ],
               pw.Divider(thickness: 0.8),
               pw.SizedBox(height: 4),
             ],

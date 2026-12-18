@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.4.16+56`** (`pubspec.yaml`) |
+| App version | **`2.4.17+57`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,17 +131,17 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.4.16+56)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.4.17+57)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
    ├── Windows   Runner.rc         FLUTTER_VERSION* (flutter_tools/cmake)   (auto)
    ├── Web       build/web/version.json                                     (auto)
    │
-   └── build_and_setup_final.bat  APP_VER=2.4.16 · BUILD_NO=56   (από pubspec, STEP 0)
-         ├── APK      FamilyBudget_v2.4.16.apk
+   └── build_and_setup_final.bat  APP_VER=2.4.17 · BUILD_NO=57   (από pubspec, STEP 0)
+         ├── APK      FamilyBudget_v2.4.17.apk
          └── ISCC /DMyAppVersion /DMyBuildNo /DMyOutputBase
-               └── FamilyBudgetSetup_v2.4.16.exe   (FileVersion 2.4.16.56)
+               └── FamilyBudgetSetup_v2.4.17.exe   (FileVersion 2.4.17.57)
 ```
 
 **Κανόνες παραγωγής (R1–R5):**
@@ -154,7 +154,7 @@ pubspec.yaml  (version: 2.4.16+56)       ← ΜΟΝΟ εδώ αλλάζει η �
 | **R4** | Κάθε παραδοτέο φέρει την έκδοση **στο όνομα** | `FamilyBudget_v2.1.2.apk`, `FamilyBudgetSetup_v2.1.2.exe` |
 | **R5** | Κάθε release = **tag** | `v2.1.0` στο commit του release |
 
-Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.16 (build 56)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
+Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.17 (build 57)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
 
 #### 1.5.3 Πίνακας απόφασης
 
@@ -308,8 +308,9 @@ lib/
       session_cleanup_policy.dart              # AUD-016: pending record, startup action, per-uid keys, no downgrade (καθαρό Dart)
       subcategory_policy.dart                  # AUD-059/AUD-061: κλειδί/κείμενο/κενό, επιλογή «χωρίς υποκατηγορία» + default id/όνομα (E122, καθαρό Dart)
       stats3_policy.dart                       # E115: ημερολογιακή σύγκριση ημέρας & κλειστοί μήνες (καθαρό Dart)
-      stats4_policy.dart                       # E121: περίοδοι μέσων όρων, DST-safe ημέρες, replaceable UUIDs (καθαρό Dart)
+      stats4_policy.dart                       # E121/E148: περίοδοι μέσων όρων, DST-safe ημέρες, replaceable UUIDs, exclusionsLabel (καθαρό Dart)
       stats_report_policy.dart                 # E123/E124: γραμμές/ταξινόμηση/ομαδοποίηση/σύνολα αναφοράς stats_page, without/ορφανά (καθαρό Dart)
+      report_selection.dart                    # E148: ενιαία επιλογή λογαριασμών/κατηγοριών/υποκατηγοριών, sync/defaults, φίλτρα SPoT, validation, signature/snapshot, σημειώσεις εξαιρέσεων (καθαρό Dart)
       transaction_write_policy.dart            # AUD-039: κανόνας delete/edit online (καθαρό Dart)
       write_outcome.dart                       # AUD-021/E139: WriteOutcome/WriteOutcomeResult + awaitWriteOutcome (καθαρό Dart)
       scheduled_execution_policy.dart          # AUD-022: due/skip/cancel για προγραμματισμένες κινήσεις (καθαρό Dart)
@@ -776,6 +777,18 @@ machine-first, ώστε το `1.500` σε String του Firestore να σημα�
 
 **Φρουροί:** `test/unit/core/utils/movement_sum_policy_test.dart` (κανόνας είδους/ένταξης/AUD-059), `movement_sum_parity_test.dart` (παλιά vs νέα συμπεριφορά με **δηλωμένες** διαφορές doc-type vs category), `movement_sum_guard_test.dart` (κάθε επιφάνεια έχει spec και χρήση· καμία τοπική άθροιση `+= x.amount`· ο provider δεν ξαναπέκτησε διπλά φίλτρα), `graf_6_page_test.dart` (όριο 100, είδος από το doc, empty state).
 
+### 5.19 Επιλογή αναφορών & εξαιρέσεις «Στόχου Εξοικονόμησης» (E148)
+
+| Στοιχείο | Ρόλος |
+|---|---|
+| `ReportSelection` (`core/utils/report_selection.dart`, καθαρό Dart) | Ενιαία πηγή επιλογής για `stats4_budget_page` και `stats_page`: maps `selectedAccounts`/`selectedCategories`/`selectedSubcategories`, `syncAccounts`/`syncCategories`/`syncSubcategories`, `set*Selection`, `hasAny*Selection`, `filterSets` (collapse πλήρους επιλογής → κενό φίλτρο = χωρίς περιορισμό· E114/AUD-060 `withoutSubcategory`/`orphan`), deterministic `signature()`/`copy()` και `exclusionLabels()` (`Λογαριασμός: X`, `Κατηγορία: Y`, `Κατηγορία › Υποκατηγορία`) |
+| `stats4_budget_page.dart` | Checkboxes για ενεργούς + αρχειοθετημένους λογαριασμούς και κατηγορίες/υποκατηγορίες εξόδων (νέοι λογαριασμοί/κατηγορίες επιλεγμένοι· νέα υποκατηγορία `NewSubcategoryDefault.followCategory`). Loading guard (`AccountsProvider`/`CategoriesProvider.isLoading`) πριν τους ελέγχους· validation «τουλάχιστον ένας λογαριασμός / μία κατηγορία ή υποκατηγορία». Snapshot `ReportSelection.copy()` + `exclusionLabels` στο `_CalcInput`· signature στην ακύρωση/αλλαγή επιλογής· `_recompute` φιλτράρει πριν από `firstExpense`/`resolveWindow` με `MovementSumPolicy.optionsFor(MovementSurface.stats4, ...)` (eligible + windowOptions) |
+| `stats_page.dart` | Refactor στα ίδια `ReportSelection`/`filterSets`: νέοι λογαριασμοί/κατηγορίες ξεκινούν ξετσεκαρισμένοι (`defaultSelected: false`), νέα υποκατηγορία παίρνει `wasFullySelected` (AUD-060) |
+| `stats4_policy.dart` | `Stats4Policy.exclusionsLabel(labels, max: 3)`: `Εξαιρούνται: …` με `+N ακόμη`· εμφάνιση σε αποτελέσματα, διάλογο αποθήκευσης, Excel/PDF (`max: 10`) και ρητή προειδοποίηση στον διάλογο ότι παλιοί προϋπολογισμοί εξαιρούμενων κατηγοριών διαγράφονται και δεν επανέρχονται |
+| `options_page.dart` | Η διαδρομή stats4 παρέχει το υπάρχον `ChangeNotifierProvider<AccountsProvider>.value(value: context.read<AccountsProvider>())` |
+
+**Φρουροί:** `test/unit/core/utils/report_selection_test.dart`, `stats4_policy_test.dart`, `stats4_budget_page_test.dart`.
+
 ---
 
 ## 6. Firestore μοντέλο
@@ -1084,6 +1097,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 - **E141:** «Εβδομάδα» Δευτέρα–Κυριακή με τοπικά μεσάνυχτα μέσω `CalendarDatePolicy.startOfWeek`/`endOfWeek` (όχι ώρα/DST).
 - **E142:** theme-aware χρώματα στις σελίδες budget (chart/legend, διάλογοι, error banner, κουμπιά, progress, borders/shadows).
 - **E143:** αφαιρέθηκαν debug prints UUID/ποσών από `_moveGroupedBudget`.
+- **E148:** «Στόχος Εξοικονόμησης»: εξαιρέσεις λογαριασμών/κατηγοριών/υποκατηγοριών πριν από Μ.Ο./πρόταση (`ReportSelection` + `MovementSumPolicy.optionsFor(MovementSurface.stats4, ...)`), snapshot επιλογής/σημειώσεων στο `_CalcInput`, σημείωση «Εξαιρούνται: …» σε αποτελέσματα/διάλογο/εξαγωγές, loading guard και validation, προειδοποίηση για διαγραφή παλιών budgets εξαιρούμενων κατηγοριών.
 - `BudgetsProvider` έχει `_disposed` guard σε listeners/`notifyListeners()`.
 
 ### 8.10 Accessibility

@@ -20,6 +20,7 @@ import 'package:family_economy/core/session/session.dart';
 import 'package:family_economy/core/session/session_scope.dart';
 import 'package:family_economy/core/utils/stats4_policy.dart';
 import 'package:family_economy/presentation/screens/stats/stats4_budget_page.dart';
+import 'package:family_economy/providers/accounts_provider.dart';
 import 'package:family_economy/providers/budgets_provider.dart';
 import 'package:family_economy/providers/categories_provider.dart';
 import 'package:family_economy/providers/transactions_provider.dart';
@@ -39,6 +40,55 @@ class _FakeConnectivity extends ChangeNotifier implements ConnectivityService {
 
   @override
   void Function()? onConfirmedOnline;
+}
+
+class _FakeAccountsProvider extends AccountsProvider {
+  _FakeAccountsProvider({
+    List<AccountModel> accounts = const <AccountModel>[],
+    List<AccountModel> archivedAccounts = const <AccountModel>[],
+    this.loading = false,
+  })  : _accountsList = accounts,
+        _archivedList = archivedAccounts,
+        super(userId: '');
+
+  final List<AccountModel> _accountsList;
+  final List<AccountModel> _archivedList;
+  final bool loading;
+
+  @override
+  bool get isLoading => loading;
+
+  @override
+  List<AccountModel> get accounts => _accountsList;
+
+  @override
+  List<AccountModel> get archivedAccounts => _archivedList;
+
+  @override
+  List<AccountModel> get allAccounts => [..._accountsList, ..._archivedList];
+}
+
+AccountModel _account({
+  String uuid = 'a1',
+  String name = 'Μετρητά',
+  double balance = 100,
+  DateTime? archivedAt,
+}) {
+  return AccountModel(
+    uuid: uuid,
+    userId: 'u1',
+    name: name,
+    initialBalance: balance,
+    currentBalance: balance,
+    currency: 'EUR',
+    accountType: 'cash',
+    isActive: archivedAt == null,
+    displayOrder: 1,
+    createdAt: DateTime(2026, 1, 1),
+    updatedAt: DateTime(2026, 1, 1),
+    deleted: false,
+    archivedAt: archivedAt,
+  );
 }
 
 class _FakeCategoriesProvider extends CategoriesProvider {
@@ -129,15 +179,21 @@ SubcategoryModel _subcategory({
   );
 }
 
-TransactionModel _expense({double amount = 30}) {
+TransactionModel _expense({
+  String id = 't1',
+  String accountId = 'a1',
+  String categoryId = 'c1',
+  String? subcategoryId = 's1',
+  double amount = 30,
+}) {
   final now = DateTime.now();
   final yesterday = now.subtract(const Duration(days: 1));
   return TransactionModel(
-    id: 't1',
+    id: id,
     userId: 'u1',
-    accountId: 'a1',
-    categoryId: 'c1',
-    subcategoryId: 's1',
+    accountId: accountId,
+    categoryId: categoryId,
+    subcategoryId: subcategoryId,
     amount: amount,
     date: DateTime(yesterday.year, yesterday.month, yesterday.day, 12),
     rawType: 'expense',
@@ -200,6 +256,9 @@ void main() {
       );
       addTearDown(categoriesProvider.dispose);
 
+      final accountsProvider = _FakeAccountsProvider(accounts: [_account()]);
+      addTearDown(accountsProvider.dispose);
+
       final transactionsProvider = _FakeTransactionsProvider([_expense()]);
       addTearDown(transactionsProvider.dispose);
 
@@ -211,6 +270,9 @@ void main() {
             ),
             ChangeNotifierProvider<CategoriesProvider>.value(
               value: categoriesProvider,
+            ),
+            ChangeNotifierProvider<AccountsProvider>.value(
+              value: accountsProvider,
             ),
             ChangeNotifierProvider<TransactionsProvider>.value(
               value: transactionsProvider,
@@ -229,7 +291,10 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(budgetsProvider.isLoading, isFalse);
+      expect(find.text('Μετρητά'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Υπολόγισε Στόχο'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Υπολόγισε Στόχο'));
       await tester.pumpAndSettle();
       expect(find.text('Δημιουργία Προϋπολογισμού'), findsOneWidget);
@@ -285,6 +350,309 @@ void main() {
         budgetsProvider.budgets.map((b) => b.uuid).toSet().length,
         budgetsProvider.budgets.length,
       );
+    },
+  );
+
+  testWidgets(
+    'E148: εξαίρεση λογαριασμού/κατηγορίας → φιλτράρισμα, σημείωση σε '
+    'αποτελέσματα/διάλογο και όχι budgets για εξαιρεθέντα',
+    (tester) async {
+      final previousFirebasePlatform = FirebasePlatform.instance;
+      FirebasePlatform.instance = _FakeFirebasePlatform();
+      addTearDown(() => FirebasePlatform.instance = previousFirebasePlatform);
+
+      final db = FakeFirebaseFirestore();
+      final budgetsProvider = BudgetsProvider(userId: 'u1', db: db);
+      addTearDown(budgetsProvider.dispose);
+
+      final categoriesProvider = _FakeCategoriesProvider(
+        categories: [
+          _category(uuid: 'c1', name: 'Κατηγορία 1'),
+          _category(uuid: 'c2', name: 'Κατηγορία 2'),
+        ],
+        subcategories: {
+          'c1': [_subcategory(uuid: 's1', categoryId: 'c1', name: 'Υπο 1')],
+          'c2': [_subcategory(uuid: 's2', categoryId: 'c2', name: 'Υπο 2')],
+        },
+      );
+      addTearDown(categoriesProvider.dispose);
+
+      final accountsProvider = _FakeAccountsProvider(
+        accounts: [
+          _account(uuid: 'a1', name: 'Μετρητά'),
+          _account(uuid: 'a2', name: 'Κάρτα'),
+        ],
+      );
+      addTearDown(accountsProvider.dispose);
+
+      final transactionsProvider = _FakeTransactionsProvider([
+        _expense(id: 't1', accountId: 'a1', categoryId: 'c1', amount: 30),
+        _expense(
+          id: 't2',
+          accountId: 'a2',
+          categoryId: 'c2',
+          subcategoryId: 's2',
+          amount: 50,
+        ),
+      ]);
+      addTearDown(transactionsProvider.dispose);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<BudgetsProvider>.value(
+              value: budgetsProvider,
+            ),
+            ChangeNotifierProvider<CategoriesProvider>.value(
+              value: categoriesProvider,
+            ),
+            ChangeNotifierProvider<AccountsProvider>.value(
+              value: accountsProvider,
+            ),
+            ChangeNotifierProvider<TransactionsProvider>.value(
+              value: transactionsProvider,
+            ),
+            ChangeNotifierProvider<ConnectivityService>(
+              create: (_) => _FakeConnectivity(),
+            ),
+          ],
+          child: const SessionScope(
+            session: Session(userId: 'u1', defaultCurrency: 'EUR'),
+            child: MaterialApp(home: Stats4BudgetPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(budgetsProvider.isLoading, isFalse);
+      expect(find.text('Μετρητά'), findsOneWidget);
+      expect(find.text('Κάρτα'), findsOneWidget);
+
+      // Πρώτος υπολογισμός/αποθήκευση με όλα επιλεγμένα (και οι 2 κατηγορίες).
+      await tester.ensureVisible(find.text('Υπολόγισε Στόχο'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Υπολόγισε Στόχο'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Αποθήκευση ως Προϋπολογισμός'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Αποθήκευση ως Προϋπολογισμός'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Δημιουργία'));
+      await tester.pumpAndSettle();
+      expect(budgetsProvider.budgets, hasLength(4));
+
+      // Περίμενε να κλείσει το snackbar επιτυχίας πριν το επόμενο tap.
+      await tester.pump(const Duration(seconds: 10));
+      await tester.pumpAndSettle();
+
+      // Εξαίρεση λογαριασμού «Κάρτα» και κατηγορίας «Κατηγορία 2».
+      await tester.ensureVisible(find.text('Κάρτα'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Κάρτα'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Κατηγορία 2'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Κατηγορία 2'));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Υπολόγισε Στόχο'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Υπολόγισε Στόχο'));
+      await tester.pumpAndSettle();
+
+      const expectedLabel =
+          'Εξαιρούνται: Λογαριασμός: Κάρτα, Κατηγορία: Κατηγορία 2';
+      expect(find.text(expectedLabel), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Αποθήκευση ως Προϋπολογισμός'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Αποθήκευση ως Προϋπολογισμός'));
+      await tester.pumpAndSettle();
+
+      final dialog = find.byType(AlertDialog);
+      expect(dialog, findsOneWidget);
+      expect(
+        find.descendant(of: dialog, matching: find.text(expectedLabel)),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: dialog,
+          matching: find.textContaining('εξαιρούμενων κατηγοριών'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: dialog,
+          matching: find.text('1 προϋπολογισμοί κατηγοριών'),
+        ),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.text('Δημιουργία'));
+      await tester.pumpAndSettle();
+
+      // Μόνο c1/s1 παρέμειναν· κανένα budget για c2/s2.
+      expect(budgetsProvider.budgets, hasLength(2));
+      expect(
+        budgetsProvider.budgets.where((b) => b.categoryId == 'c2'),
+        isEmpty,
+      );
+      expect(
+        budgetsProvider.budgets.where((b) => b.subcategoryId == 's2'),
+        isEmpty,
+      );
+      expect(
+        budgetsProvider.budgets.where((b) => b.categoryId == 'c1'),
+        hasLength(2),
+      );
+      expect(
+        budgetsProvider.budgets.where((b) => b.isCategoryBudget),
+        hasLength(1),
+      );
+      expect(
+        budgetsProvider.budgets.where((b) => b.isSubcategoryBudget),
+        hasLength(1),
+      );
+      expect(
+        budgetsProvider.budgets.where((b) => b.subcategoryId == 's1'),
+        hasLength(1),
+      );
+    },
+  );
+
+  testWidgets(
+    'E148: loading λογαριασμών → μήνυμα αναμονής πριν από το validation',
+    (tester) async {
+      final categoriesProvider = _FakeCategoriesProvider(
+        categories: [_category()],
+        subcategories: {
+          'c1': [_subcategory()],
+        },
+      );
+      addTearDown(categoriesProvider.dispose);
+
+      final accountsProvider = _FakeAccountsProvider(
+        accounts: [_account()],
+        loading: true,
+      );
+      addTearDown(accountsProvider.dispose);
+
+      final transactionsProvider = _FakeTransactionsProvider([_expense()]);
+      addTearDown(transactionsProvider.dispose);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<CategoriesProvider>.value(
+              value: categoriesProvider,
+            ),
+            ChangeNotifierProvider<AccountsProvider>.value(
+              value: accountsProvider,
+            ),
+            ChangeNotifierProvider<TransactionsProvider>.value(
+              value: transactionsProvider,
+            ),
+            ChangeNotifierProvider<ConnectivityService>(
+              create: (_) => _FakeConnectivity(),
+            ),
+          ],
+          child: const SessionScope(
+            session: Session(userId: 'u1', defaultCurrency: 'EUR'),
+            child: MaterialApp(home: Stats4BudgetPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text('Υπολόγισε Στόχο'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Υπολόγισε Στόχο'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Τα δεδομένα λογαριασμών και κατηγοριών '
+            'φορτώνουν ακόμη.'),
+        findsOneWidget,
+      );
+      expect(find.text('Δημιουργία Προϋπολογισμού'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'E148: validation τουλάχιστον ένας λογαριασμός και μία κατηγορία',
+    (tester) async {
+      final categoriesProvider = _FakeCategoriesProvider(
+        categories: [_category()],
+        subcategories: {
+          'c1': [_subcategory()],
+        },
+      );
+      addTearDown(categoriesProvider.dispose);
+
+      final accountsProvider = _FakeAccountsProvider(accounts: [_account()]);
+      addTearDown(accountsProvider.dispose);
+
+      final transactionsProvider = _FakeTransactionsProvider([_expense()]);
+      addTearDown(transactionsProvider.dispose);
+
+      await tester.pumpWidget(
+        MultiProvider(
+          providers: [
+            ChangeNotifierProvider<CategoriesProvider>.value(
+              value: categoriesProvider,
+            ),
+            ChangeNotifierProvider<AccountsProvider>.value(
+              value: accountsProvider,
+            ),
+            ChangeNotifierProvider<TransactionsProvider>.value(
+              value: transactionsProvider,
+            ),
+            ChangeNotifierProvider<ConnectivityService>(
+              create: (_) => _FakeConnectivity(),
+            ),
+          ],
+          child: const SessionScope(
+            session: Session(userId: 'u1', defaultCurrency: 'EUR'),
+            child: MaterialApp(home: Stats4BudgetPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Ξετσέκαρισμα του μοναδικού λογαριασμού → αποτυχία validation.
+      await tester.ensureVisible(find.text('Μετρητά'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Μετρητά'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Υπολόγισε Στόχο'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Υπολόγισε Στόχο'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Επιλέξτε τουλάχιστον έναν λογαριασμό.'),
+        findsOneWidget,
+      );
+
+      // Επαναφορά λογαριασμού και ξετσέκαρισμα της μοναδικής κατηγορίας.
+      await tester.ensureVisible(find.text('Μετρητά'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Μετρητά'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Κατηγορία 1'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Κατηγορία 1'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Υπολόγισε Στόχο'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Υπολόγισε Στόχο'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Επιλέξτε τουλάχιστον μία κατηγορία ή υποκατηγορία.'),
+        findsOneWidget,
+      );
+      expect(find.text('Δημιουργία Προϋπολογισμού'), findsNothing);
     },
   );
 }

@@ -420,6 +420,11 @@ class _OptionsPageState extends State<OptionsPage> {
                                       ChangeNotifierProvider<BudgetsProvider>.value(
                                         value: budgetsP,
                                       ),
+                                      // Ίδιο instance με τη ροή της εφαρμογής
+                                      // (E148: επιλογή λογαριασμών στη stats4).
+                                      ChangeNotifierProvider<AccountsProvider>.value(
+                                        value: context.read<AccountsProvider>(),
+                                      ),
                                       ChangeNotifierProvider<ConnectivityService>.value(
                                         value: context.read<ConnectivityService>(),
                                       ),

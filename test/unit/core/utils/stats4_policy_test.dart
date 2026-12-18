@@ -248,6 +248,53 @@ void main() {
     });
   });
 
+  group('exclusionsLabel', () {
+    test('κενή λίστα → null και αγνοεί κενά/κενά strings', () {
+      expect(Stats4Policy.exclusionsLabel(const []), isNull);
+      expect(Stats4Policy.exclusionsLabel(['  ', '']), isNull);
+    });
+
+    test('μία/πολλές σημειώσεις μέχρι το όριο', () {
+      expect(
+        Stats4Policy.exclusionsLabel(['Λογαριασμός: Κάρτα']),
+        'Εξαιρούνται: Λογαριασμός: Κάρτα',
+      );
+      expect(
+        Stats4Policy.exclusionsLabel([
+          'Λογαριασμός: Κάρτα',
+          'Κατηγορία: Σπίτι',
+        ]),
+        'Εξαιρούνται: Λογαριασμός: Κάρτα, Κατηγορία: Σπίτι',
+      );
+    });
+
+    test('πάνω από το όριο → +N ακόμη και clamp max<1 σε 1', () {
+      expect(
+        Stats4Policy.exclusionsLabel([
+          'Λογαριασμός: Α',
+          'Λογαριασμός: Β',
+          'Κατηγορία: Γ',
+          'Κατηγορία: Δ',
+        ]),
+        'Εξαιρούνται: Λογαριασμός: Α, Λογαριασμός: Β, Κατηγορία: Γ +1 ακόμη',
+      );
+      expect(
+        Stats4Policy.exclusionsLabel(
+          ['Λογαριασμός: Α', 'Λογαριασμός: Β'],
+          max: 0,
+        ),
+        'Εξαιρούνται: Λογαριασμός: Α +1 ακόμη',
+      );
+      expect(
+        Stats4Policy.exclusionsLabel(
+          ['Λογαριασμός: Α', 'Λογαριασμός: Β'],
+          max: 2,
+        ),
+        'Εξαιρούνται: Λογαριασμός: Α, Λογαριασμός: Β',
+      );
+    });
+  });
+
   group('TransactionModel.isExpenseMovement', () {
     test('έξοδο = true', () => expect(_tx().isExpenseMovement, isTrue));
 

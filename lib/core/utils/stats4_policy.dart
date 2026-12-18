@@ -150,6 +150,27 @@ class Stats4Policy {
     );
   }
 
+  /// Σημείωση εξαιρέσεων («Εξαιρούνται: …») σε σταθερή σειρά.
+  ///
+  /// Κενή λίστα → `null`. Πάνω από [max] στοιχεία → τα πρώτα [max] και
+  /// `+N ακόμη`.
+  static String? exclusionsLabel(
+    Iterable<String> excludedLabels, {
+    int max = 3,
+  }) {
+    final labels = excludedLabels
+        .map((s) => s.trim())
+        .where((s) => s.isNotEmpty)
+        .toList();
+    if (labels.isEmpty) return null;
+    final limit = max < 1 ? 1 : max;
+    final shown = labels.take(limit).join(', ');
+    final remaining = labels.length - limit;
+    return remaining > 0
+        ? 'Εξαιρούνται: $shown +$remaining ακόμη'
+        : 'Εξαιρούνται: $shown';
+  }
+
   /// UUID υπαρχόντων budgets της ίδιας ομάδας (όνομα + όλοι οι λογαριασμοί +
   /// ίδιο εύρος) που αντικαθίστανται στο ίδιο batch. Ίδιο κλειδί ομάδας με τη
   /// σελίδα Προϋπολογισμών.

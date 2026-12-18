@@ -24,9 +24,9 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.4.16+56** |
-| Τελευταίο κεφάλαιο | **120** — E147: ενοποίηση contrast/χρωμάτων εκτός `presentation` |
-| Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1065/1065** · rules emulator ✅ **141/141** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.11+51) · apk release ✅ (2.4.16+56) · apk debug ✅ (2.4.16+56) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.14+54) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.16+56) |
+| Έκδοση | **2.4.17+57** |
+| Τελευταίο κεφάλαιο | **121** — E148: Εξαιρέσεις στον «Στόχο Εξοικονόμησης» (stats4) & κοινό `ReportSelection` |
+| Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1091/1091** · rules emulator ✅ **141/141** · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.11+51) · apk release ✅ (2.4.16+56) · apk debug ✅ (2.4.16+56) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.14+54) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.16+56) |
 | Επόμενη εκκρεμότητα | **AUD-045/AUD-048** (P3/P4) · σύνολο **15 ανοιχτά** (8 από τα 33 του audit + **AUD-006-R4** + **AUD-045/AUD-048** + **E111** + **E125/E126** + **E128**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
@@ -153,14 +153,15 @@
 | 118 | 2026-12-17 | — | [AUD-046: έλεγχος προγραμματισμένων σε resume/online & ασφαλείς διάλογοι αποτυχημένων](oldsessions/118-aud046-scheduled-resume-online.md) | Νέο `ScheduledCheckPolicy`· `HomePage` `WidgetsBindingObserver` (resume) + listener `ConnectivityService` (rising edge offline→online) → `checkAndExecutePendingTransactions`· ροή διαλόγων μετά από κάθε online έλεγχο με εκκρεμότητα/re-entry (build/tab/lock/obscured), `Future<bool>` αναβολής, «Κλείσιμο» reference μία φορά/session· analyze 0/0/0, **1053/1053**· AUD-046 ✅ FIXED (χωρίς bump, `2.4.16+56`) |
 | 119 | 2026-12-17 | — | [AUD-046 follow-up: ασφαλής ροή διαλόγων & throttle στο resume](oldsessions/119-aud046-followup-dialog-safety.md) | R1: `_pendingFailedDialogs` καταναλώνεται στην αρχή της ροής, exception/`!completed` → true, νέα είσοδος μετά το `finally`· R2: πλήρες `_isSafeDialogMoment()` (και `routeIsCurrent`) πριν το πρώτο `showDialog`· R3: listeners `locked`/`obscured` μόνο με pending· R4: `shouldRunResumeCheck` throttle 30″ στο resume· +4 tests· analyze 0/0/0, **1057/1057**· AUD-046-R1–R4 ✅ FIXED (χωρίς bump, `2.4.16+56`) |
 | 120 | 2026-12-18 | — | [E147: ενοποίηση contrast/χρωμάτων εκτός `presentation`](oldsessions/120-e147-contrast-spot-unification.md) | `OfflineAppBarChip` tokens/contrast· `TagSelectorWidget` αφαίρεση `_contrastColor` + opaque blends/`getAccessibleTextColor` (chips, palette check/ring, preview)· `MessagePolicy.foregroundFor` με `ColorsUI.contrastRatio` (pure black/white)· `StartupErrorView`/`ErrorApp` themes/tokens + `ThemeMode.system` χωρίς Provider· +8 tests· analyze 0/0/0, **1057/1057 → 1065/1065**· E147 ✅ FIXED (χωρίς bump, `2.4.16+56`) |
+| 121 | 2026-12-18 | — | [E148: Εξαιρέσεις στον «Στόχο Εξοικονόμησης» (stats4) & κοινό `ReportSelection`](oldsessions/121-e148-stats4-exclusions.md) | Νέο `ReportSelection` (sync/defaults/followCategory/wasFullySelected, validation, collapse φίλτρων SPoT, signature/snapshot, exclusion labels)· stats4: checkboxes λογαριασμών/κατηγοριών/υποκατηγοριών, loading guard, snapshot `_CalcInput`, φιλτράρισμα πριν `firstExpense`/`resolveWindow`, σημείωση «Εξαιρούνται: …» σε αποτελέσματα/διάλογο/Excel/PDF, προειδοποίηση διαγραφής παλιών budgets εξαιρούμενων κατηγοριών· stats_page refactor μέσω `ReportSelection` (AUD-060 `wasFullySelected`)· analyze 0/0/0, **1065/1065 → 1091/1091**· E148 ✅ FIXED (`2.4.17+57`) |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **120** (01–120) |
+| Κεφάλαια στον φάκελο | **121** (01–121) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **7209** |
+| Σύνολο γραμμών κεφαλαίων | **7272** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 
