@@ -25,6 +25,7 @@ import 'package:family_economy/core/session/session_scope.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/movement_sum_policy.dart';
+import 'package:family_economy/core/utils/stats_report_policy.dart';
 import 'package:family_economy/core/utils/subcategory_policy.dart';
 import 'package:family_economy/core/utils/transaction_reference_policy.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
@@ -63,17 +64,17 @@ class _TagStatsPageState extends State<TagStatsPage> {
   bool _includeComments = false;
   bool _isGenerating = false;
 
-  _TagSortOption _sortBy = _TagSortOption.dateDesc;
-  _TagGroupOption _groupBy = _TagGroupOption.none;
+  StatsTagSortOption _sortBy = StatsTagSortOption.dateDesc;
+  StatsTagGroupOption _groupBy = StatsTagGroupOption.none;
 
   // last report cache
-  List<_TagReportRow> _lastReportRows = [];
+  List<StatsTagReportRow> _lastReportRows = [];
   DateTime? _lastFromDate;
   DateTime? _lastToDate;
   String? _lastMovementType;
   bool _lastIncludeComments = false;
-  _TagSortOption? _lastSortBy;
-  _TagGroupOption? _lastGroupBy;
+  StatsTagSortOption? _lastSortBy;
+  StatsTagGroupOption? _lastGroupBy;
 
   final DateFormat _dateFormat = DateFormat('dd/MM/yyyy');
   final DateFormat _reportDateTimeFormat = DateFormat('dd/MM/yyyy HH:mm');
@@ -350,42 +351,53 @@ class _TagStatsPageState extends State<TagStatsPage> {
       }
 
       // ── Δημιουργία γραμμών report ─────────────────────────
-      final rows = <_TagReportRow>[];
+      final rows = <StatsTagReportRow>[];
       for (final t in filtered) {
         final acc = accountsP.getAccountByUuid(t.accountId);
-        final cat = t.categoryId != null
-            ? categoriesP.getCategoryByUuid(t.categoryId!)
-            : null;
+        final catId = TransactionReferencePolicy.normalizeId(t.categoryId);
+        final cat = catId != null ? categoriesP.getCategoryByUuid(catId) : null;
         // AUD-060: καμία κενή ετικέτα για διαγραμμένη/κρυφή κατηγορία.
-        final categoryName = t.categoryId == null || t.categoryId!.trim().isEmpty
+        final categoryOrphan = catId != null && cat == null;
+        final categoryName = catId == null
             ? ''
             : (cat?.name ?? TransactionReferencePolicy.orphanCategoryLabel);
 
+        final subId = TransactionReferencePolicy.normalizeId(t.subcategoryId);
         String subName = '';
-        if (SubcategoryPolicy.isWithoutSubcategory(t.subcategoryId)) {
+        var subcategoryOrphan = false;
+        if (subId == null) {
           subName = SubcategoryPolicy.withoutSubcategoryLabel;
-        } else if (t.categoryId != null) {
-          final sub = categoriesP.getSubcategoryByUuid(
-            t.categoryId!,
-            t.subcategoryId!,
-          );
-          subName = sub?.name ?? '';
+        } else if (catId != null) {
+          final sub = categoriesP.findSubcategoryByUuid(catId, subId);
+          subcategoryOrphan = sub == null || sub.deleted || sub.hidden;
+          subName = subcategoryOrphan
+              ? TransactionReferencePolicy.orphanSubcategoryLabel
+              : sub.name;
+        } else {
+          subcategoryOrphan = true;
         }
 
         final tagModels = tagsP.getTagsByIds(t.tagIds);
-        final tagNames = tagModels.map((tg) => tg.name).join(', ');
-        final tagColors = tagModels.map((tg) => tg.color).toList();
+        final tags = tagModels
+            .map(
+              (tg) => StatsTagRef(id: tg.uuid, name: tg.name, color: tg.color),
+            )
+            .toList();
 
         rows.add(
-          _TagReportRow(
+          StatsTagReportRow(
             date: t.date,
+            accountId: acc?.uuid,
             accountName: acc?.name ?? '',
+            categoryId: catId,
             categoryName: categoryName,
+            categoryOrphan: categoryOrphan,
+            subcategoryId: subId,
             subcategoryName: subName,
+            subcategoryOrphan: subcategoryOrphan,
             amount: t.amount,
             notes: t.notes,
-            tagNames: tagNames,
-            tagColors: tagColors,
+            tags: tags,
           ),
         );
       }
@@ -420,88 +432,32 @@ class _TagStatsPageState extends State<TagStatsPage> {
   // SORTING
   // ──────────────────────────────────────────────────────────
 
-  void _applySorting(List<_TagReportRow> rows) {
-    switch (_sortBy) {
-      case _TagSortOption.dateAsc:
-        rows.sort((a, b) => a.date.compareTo(b.date));
-        break;
-      case _TagSortOption.dateDesc:
-        rows.sort((a, b) => b.date.compareTo(a.date));
-        break;
-      case _TagSortOption.amountAsc:
-        rows.sort((a, b) => a.amount.abs().compareTo(b.amount.abs()));
-        break;
-      case _TagSortOption.amountDesc:
-        rows.sort((a, b) => b.amount.abs().compareTo(a.amount.abs()));
-        break;
-      case _TagSortOption.category:
-        rows.sort((a, b) {
-          final c = a.categoryName.compareTo(b.categoryName);
-          if (c != 0) return c;
-          return a.subcategoryName.compareTo(b.subcategoryName);
-        });
-        break;
-      case _TagSortOption.account:
-        rows.sort((a, b) => a.accountName.compareTo(b.accountName));
-        break;
-      case _TagSortOption.tag:
-        rows.sort((a, b) => a.tagNames.compareTo(b.tagNames));
-        break;
-    }
+  void _applySorting(List<StatsTagReportRow> rows) {
+    StatsTagReportPolicy.sortRows(rows, _sortBy);
   }
 
   // ──────────────────────────────────────────────────────────
   // GROUPING
   // ──────────────────────────────────────────────────────────
 
-  Map<String, List<_TagReportRow>> _groupRows(List<_TagReportRow> rows) {
-    if (_groupBy == _TagGroupOption.none) {
-      return {'Όλες οι Κινήσεις': rows};
-    }
-
-    final Map<String, List<_TagReportRow>> grouped = {};
-    for (final row in rows) {
-      String key;
-      switch (_groupBy) {
-        case _TagGroupOption.tag:
-          key = row.tagNames.isNotEmpty ? row.tagNames : 'Χωρίς Tag';
-          break;
-        case _TagGroupOption.category:
-          key = row.categoryName;
-          break;
-        case _TagGroupOption.subcategory:
-          key = '${row.categoryName} → ${row.subcategoryName}';
-          break;
-        case _TagGroupOption.account:
-          key = row.accountName;
-          break;
-        case _TagGroupOption.day:
-          key = _dateFormat.format(row.date);
-          break;
-        case _TagGroupOption.month:
-          key = DateFormat('MMMM yyyy', 'el_GR').format(row.date);
-          break;
-        case _TagGroupOption.none:
-          key = 'Όλες οι Κινήσεις';
-          break;
-      }
-      grouped.putIfAbsent(key, () => []);
-      grouped[key]!.add(row);
-    }
-    return grouped;
+  List<StatsReportGroup<StatsTagReportRow>> _groupRows(
+    List<StatsTagReportRow> rows,
+  ) {
+    return StatsTagReportPolicy.groupRows(
+      rows,
+      _groupBy,
+      dayLabel: _dateFormat.format,
+      monthLabel: (d) => DateFormat('MMMM yyyy', 'el_GR').format(d),
+    );
   }
 
-  double _calculateTotal(List<_TagReportRow> rows) =>
-      MovementSumPolicy.sumAmounts(rows.map((r) => r.amount));
+  double _calculateTotal(List<StatsTagReportRow> rows) =>
+      StatsTagReportPolicy.total(rows);
 
   Map<String, double> _calculateSubtotals(
-    Map<String, List<_TagReportRow>> grouped,
+    List<StatsReportGroup<StatsTagReportRow>> grouped,
   ) {
-    final Map<String, double> subtotals = {};
-    grouped.forEach((key, rows) {
-      subtotals[key] = _calculateTotal(rows);
-    });
-    return subtotals;
+    return StatsTagReportPolicy.subtotals(grouped);
   }
 
   // ──────────────────────────────────────────────────────────
@@ -667,18 +623,20 @@ class _TagStatsPageState extends State<TagStatsPage> {
   // ──────────────────────────────────────────────────────────
 
   Widget _buildGroupedReportTable(
-    Map<String, List<_TagReportRow>> grouped,
+    List<StatsReportGroup<StatsTagReportRow>> grouped,
     Map<String, double> subtotals,
   ) {
     final sections = <Widget>[];
 
-    grouped.forEach((groupName, rows) {
+    for (final group in grouped) {
+      final groupName = group.label;
+      final rows = group.rows;
       sections.add(
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Group header
-            if (_groupBy != _TagGroupOption.none)
+            if (_groupBy != StatsTagGroupOption.none)
               Container(
                 padding: const EdgeInsets.symmetric(
                   vertical: 8,
@@ -705,7 +663,7 @@ class _TagStatsPageState extends State<TagStatsPage> {
                       ),
                     ),
                     Text(
-                      CurrencyFormatter.format(subtotals[groupName]!.abs()),
+                      CurrencyFormatter.format(subtotals[group.key]!.abs()),
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         color: context.cPrimary,
@@ -723,12 +681,12 @@ class _TagStatsPageState extends State<TagStatsPage> {
                 horizontalMargin: 8,
                 columns: [
                   const DataColumn(label: Text('Ημ/νία')),
-                  if (_groupBy != _TagGroupOption.account)
+                  if (_groupBy != StatsTagGroupOption.account)
                     const DataColumn(label: Text('Λογαριασμός')),
-                  if (_groupBy != _TagGroupOption.category &&
-                      _groupBy != _TagGroupOption.subcategory)
+                  if (_groupBy != StatsTagGroupOption.category &&
+                      _groupBy != StatsTagGroupOption.subcategory)
                     const DataColumn(label: Text('Κατηγορία')),
-                  if (_groupBy != _TagGroupOption.subcategory)
+                  if (_groupBy != StatsTagGroupOption.subcategory)
                     const DataColumn(label: Text('Υποκατηγορία')),
                   const DataColumn(label: Text('Ποσό'), numeric: true),
                   const DataColumn(label: Text('Tags')),
@@ -743,22 +701,22 @@ class _TagStatsPageState extends State<TagStatsPage> {
                         style: TextStyle(fontSize: 11, color: context.cText),
                       ),
                     ),
-                    if (_groupBy != _TagGroupOption.account)
+                    if (_groupBy != StatsTagGroupOption.account)
                       DataCell(
                         Text(
                           r.accountName,
                           style: TextStyle(fontSize: 11, color: context.cText),
                         ),
                       ),
-                    if (_groupBy != _TagGroupOption.category &&
-                        _groupBy != _TagGroupOption.subcategory)
+                    if (_groupBy != StatsTagGroupOption.category &&
+                        _groupBy != StatsTagGroupOption.subcategory)
                       DataCell(
                         Text(
                           r.categoryName,
                           style: TextStyle(fontSize: 11, color: context.cText),
                         ),
                       ),
-                    if (_groupBy != _TagGroupOption.subcategory)
+                    if (_groupBy != StatsTagGroupOption.subcategory)
                       DataCell(
                         Text(
                           r.subcategoryName,
@@ -805,27 +763,24 @@ class _TagStatsPageState extends State<TagStatsPage> {
           ],
         ),
       );
-    });
+    }
 
     return Column(children: sections);
   }
 
-  /// Χρωματιστά tag chips για προεπισκόπηση
-  Widget _buildTagChips(_TagReportRow row) {
-    if (row.tagNames.isEmpty) {
+  /// Χρωματιστά tag chips για προεπισκόπηση (E152: απευθείας refs, χωρίς split)
+  Widget _buildTagChips(StatsTagReportRow row) {
+    if (row.tags.isEmpty) {
       return Text('–', style: TextStyle(fontSize: 11, color: context.cText2));
     }
-
-    final names = row.tagNames.split(', ');
-    final colors = row.tagColors;
 
     return Wrap(
       spacing: 4,
       runSpacing: 2,
-      children: List.generate(names.length, (i) {
+      children: row.tags.map((tag) {
         Color chipColor;
         try {
-          final hex = colors[i].replaceAll('#', '');
+          final hex = tag.color.replaceAll('#', '');
           chipColor = Color(int.parse('FF$hex', radix: 16));
         } catch (_) {
           chipColor = context.cPrimary;
@@ -842,7 +797,7 @@ class _TagStatsPageState extends State<TagStatsPage> {
             borderRadius: BorderRadius.circular(10),
           ),
           child: Text(
-            names[i],
+            tag.name,
             style: TextStyle(
               fontSize: 9,
               color: onChip,
@@ -850,7 +805,7 @@ class _TagStatsPageState extends State<TagStatsPage> {
             ),
           ),
         );
-      }),
+      }).toList(),
     );
   }
 
@@ -922,15 +877,17 @@ class _TagStatsPageState extends State<TagStatsPage> {
       final subtotals = _calculateSubtotals(grouped);
       final grandTotal = _calculateTotal(_lastReportRows);
 
-      grouped.forEach((groupName, rows) {
-        if (_groupBy != _TagGroupOption.none) {
+      for (final group in grouped) {
+        final groupName = group.label;
+        final rows = group.rows;
+        if (_groupBy != StatsTagGroupOption.none) {
           sheet.appendRow([
             TextCellValue(''),
             TextCellValue('── $groupName ──'),
             TextCellValue(''),
             TextCellValue(''),
             TextCellValue(
-              'Υποσύνολο: ${CurrencyFormatter.format(subtotals[groupName]!.abs())}',
+              'Υποσύνολο: ${CurrencyFormatter.format(subtotals[group.key]!.abs())}',
             ),
           ]);
         }
@@ -948,10 +905,10 @@ class _TagStatsPageState extends State<TagStatsPage> {
           }
           sheet.appendRow(row);
         }
-        if (_groupBy != _TagGroupOption.none) {
+        if (_groupBy != StatsTagGroupOption.none) {
           sheet.appendRow([TextCellValue('')]);
         }
-      });
+      }
 
       // ── Grand total ───────────────────────────────────────
       sheet.appendRow([TextCellValue('')]);
@@ -1109,8 +1066,10 @@ class _TagStatsPageState extends State<TagStatsPage> {
             content.add(pw.SizedBox(height: 12));
 
             // ── Grouped tables ────────────────────────────────
-            grouped.forEach((groupName, rows) {
-              if (_groupBy != _TagGroupOption.none) {
+            for (final group in grouped) {
+              final groupName = group.label;
+              final rows = group.rows;
+              if (_groupBy != StatsTagGroupOption.none) {
                 content.add(
                   pw.Container(
                     padding: const pw.EdgeInsets.all(6),
@@ -1128,7 +1087,7 @@ class _TagStatsPageState extends State<TagStatsPage> {
                         ),
                         pw.Text(
                           'Υποσύνολο: '
-                          '${CurrencyFormatter.format(subtotals[groupName]!.abs())}',
+                          '${CurrencyFormatter.format(subtotals[group.key]!.abs())}',
                           style: pw.TextStyle(
                             fontWeight: pw.FontWeight.bold,
                             fontSize: 11,
@@ -1182,7 +1141,7 @@ class _TagStatsPageState extends State<TagStatsPage> {
                   cellPadding: const pw.EdgeInsets.all(4),
                 ),
               );
-            });
+            }
 
             return content;
           },
@@ -2000,14 +1959,14 @@ class _TagStatsPageState extends State<TagStatsPage> {
               ),
             ),
             const SizedBox(height: 4),
-            DropdownButtonFormField<_TagSortOption>(
+            DropdownButtonFormField<StatsTagSortOption>(
               initialValue: _sortBy,
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
                 isDense: true,
                 prefixIcon: ExcludeSemantics(child: Icon(Icons.sort)),
               ),
-              items: _TagSortOption.values
+              items: StatsTagSortOption.values
                   .map(
                     (o) => DropdownMenuItem(
                       value: o,
@@ -2032,14 +1991,14 @@ class _TagStatsPageState extends State<TagStatsPage> {
               ),
             ),
             const SizedBox(height: 4),
-            DropdownButtonFormField<_TagGroupOption>(
+            DropdownButtonFormField<StatsTagGroupOption>(
               initialValue: _groupBy,
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
                 isDense: true,
                 prefixIcon: ExcludeSemantics(child: Icon(Icons.grid_view)),
               ),
-              items: _TagGroupOption.values
+              items: StatsTagGroupOption.values
                   .map(
                     (o) => DropdownMenuItem(
                       value: o,
@@ -2265,59 +2224,7 @@ class _TagStatsPageState extends State<TagStatsPage> {
 }
 
 // ============================================================
-// DATA CLASSES
-// ============================================================
-
-class _TagReportRow {
-  final DateTime date;
-  final String accountName;
-  final String categoryName;
-  final String subcategoryName;
-  final double amount;
-  final String? notes;
-  final String tagNames;
-  final List<String> tagColors;
-
-  _TagReportRow({
-    required this.date,
-    required this.accountName,
-    required this.categoryName,
-    required this.subcategoryName,
-    required this.amount,
-    this.notes,
-    this.tagNames = '',
-    this.tagColors = const [],
-  });
-}
-
-// ============================================================
 // ENUMS
 // ============================================================
 
 enum _SnackKind { error, warning, info }
-
-enum _TagSortOption {
-  dateDesc('Ημερομηνία (Νεότερη → Παλαιότερη)'),
-  dateAsc('Ημερομηνία (Παλαιότερη → Νεότερη)'),
-  amountDesc('Ποσό (Μεγαλύτερο → Μικρότερο)'),
-  amountAsc('Ποσό (Μικρότερο → Μεγαλύτερο)'),
-  category('Κατηγορία (Αλφαβητικά)'),
-  account('Λογαριασμός (Αλφαβητικά)'),
-  tag('Tag (Αλφαβητικά)');
-
-  final String label;
-  const _TagSortOption(this.label);
-}
-
-enum _TagGroupOption {
-  none('Χωρίς ομαδοποίηση'),
-  tag('Ανά Tag'),
-  category('Ανά Κατηγορία'),
-  subcategory('Ανά Υποκατηγορία'),
-  account('Ανά Λογαριασμό'),
-  day('Ανά Ημέρα'),
-  month('Ανά Μήνα');
-
-  final String label;
-  const _TagGroupOption(this.label);
-}

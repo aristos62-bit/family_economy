@@ -13,6 +13,7 @@ import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:family_economy/core/data/user_doc_policy.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/greek_collation_policy.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
 
 // ============================================================
@@ -145,11 +146,22 @@ class TagsProvider extends ChangeNotifier {
   /// SEC-007: μήνυμα άρνησης εγγραφής (banner — δεν καθαρίζεται από snapshot).
   String? get writeError => _writeError;
 
-  /// Μόνο τα non-deleted tags, ταξινομημένα αλφαβητικά
+  /// Μόνο τα non-deleted tags, ταξινομημένα αλφαβητικά (ελληνική collation, E125)
   List<TagModel> get tags {
     final active = _tags.where((t) => !t.deleted).toList();
-    active.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    return active;
+    final decorated = [
+      for (final tag in active)
+        (tag: tag, key: GreekCollationPolicy.sortKey(tag.name)),
+    ];
+    decorated.sort(
+      (a, b) => GreekCollationPolicy.comparePrepared(
+        a.key,
+        a.tag.name,
+        b.key,
+        b.tag.name,
+      ),
+    );
+    return [for (final entry in decorated) entry.tag];
   }
 
   /// Επιστρέφει tag από UUID (null αν δεν βρεθεί ή deleted)

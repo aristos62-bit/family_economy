@@ -1,18 +1,23 @@
 // ============================================================
 // FILE: stats_report_policy.dart
 // Path: lib/core/utils/stats_report_policy.dart
-// Ρόλος: Καθαρή πολιτική για την «Ανάλυση Εσόδων Εξόδων» (stats_page).
+// Ρόλος: Καθαρή πολιτική για την «Ανάλυση Εσόδων Εξόδων» (stats_page) και
+// τα «Στατιστικά από Tags» (tag_stats_page).
 // - Γραμμές αναφοράς, επιλογές ταξινόμησης/ομαδοποίησης.
 // - Σύνολα, υποσύνολα, ταξινόμηση, ομαδοποίηση.
 // - Κατηγορίες που επιλέγουν «χωρίς υποκατηγορία»/ορφανές (AUD-059/060, E114).
 // - Τύπος κίνησης για ορφανές κατηγορίες (AUD-060).
+// - E125: ελληνική collation στους sorters.
+// - E126: grouping keys από IDs/ορφανά flags, όχι εμφανιζόμενα ονόματα.
+// - E152: tag report rows με refs (όχι split σε string), tag sort/group εδώ.
 // - Χωρίς Flutter/Firebase/intl: μόνο καθαρές συναρτήσεις.
 // ============================================================
 
+import 'package:family_economy/core/utils/greek_collation_policy.dart';
 import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/subcategory_policy.dart';
 
-/// Γραμμή αναφοράς.
+/// Γραμμή αναφοράς «Ανάλυση Εσόδων Εξόδων».
 class StatsReportRow {
   final DateTime date;
   final String accountName;
@@ -22,6 +27,15 @@ class StatsReportRow {
   final String? notes;
   final String tagNames;
 
+  /// IDs για grouping (E126). Κενό/null = χωρίς αναφορά.
+  final String? accountId;
+  final String? categoryId;
+  final String? subcategoryId;
+
+  /// Ορφανές αναφορές (δεν υπάρχει ενεργή εγγραφή στον κατάλογο).
+  final bool categoryOrphan;
+  final bool subcategoryOrphan;
+
   StatsReportRow({
     required this.date,
     required this.accountName,
@@ -30,6 +44,11 @@ class StatsReportRow {
     required this.amount,
     this.notes,
     this.tagNames = '',
+    this.accountId,
+    this.categoryId,
+    this.subcategoryId,
+    this.categoryOrphan = false,
+    this.subcategoryOrphan = false,
   });
 }
 
@@ -57,17 +76,39 @@ enum StatsGroupOption {
   const StatsGroupOption(this.label);
 }
 
+/// Ομάδα αναφοράς: σταθερό κλειδί [key], εμφανιζόμενη [label] και [rows].
+class StatsReportGroup<T> {
+  final String key;
+  final String label;
+  final List<T> rows;
+
+  const StatsReportGroup({
+    required this.key,
+    required this.label,
+    required this.rows,
+  });
+}
+
 class StatsReportPolicy {
   StatsReportPolicy._();
 
-  /// Κλειδί ομάδας όταν δεν υπάρχει ομαδοποίηση.
+  /// Ετικέτα/κλειδί όταν δεν υπάρχει ομαδοποίηση.
   static const String allMovementsGroupLabel = 'Όλες οι Κινήσεις';
+
+  /// Κοινό κλειδί ορφανών ομάδων (E126).
+  static const String orphanGroupKey = '__orphan__';
+
+  /// Κενό κλειδί (χωρίς υποκατηγορία / χωρίς κατηγορία / χωρίς tag).
+  static const String noneGroupKey = SubcategoryPolicy.withoutSubcategoryKey;
+
+  /// Ετικέτα ομάδας tag χωρίς tags.
+  static const String noTagGroupLabel = 'Χωρίς Tag';
 
   /// Άθροισμα ποσών (με πρόσημο) — μέσω του SPoT.
   static double total(Iterable<StatsReportRow> rows) =>
       MovementSumPolicy.sumAmounts(rows.map((row) => row.amount));
 
-  /// Ταξινόμηση in-place.
+  /// Ταξινόμηση in-place (E125: ελληνική collation με προϋπολογισμένα κλειδιά).
   static void sortRows(List<StatsReportRow> rows, StatsSortOption sortBy) {
     switch (sortBy) {
       case StatsSortOption.dateAsc:
@@ -83,66 +124,152 @@ class StatsReportPolicy {
         rows.sort((a, b) => b.amount.abs().compareTo(a.amount.abs()));
         break;
       case StatsSortOption.category:
-        rows.sort((a, b) {
-          final catCompare = a.categoryName.compareTo(b.categoryName);
-          if (catCompare != 0) return catCompare;
-          return a.subcategoryName.compareTo(b.subcategoryName);
+        final decorated = [
+          for (final row in rows)
+            (
+              row: row,
+              categoryKey: GreekCollationPolicy.sortKey(row.categoryName),
+              subcategoryKey: GreekCollationPolicy.sortKey(
+                row.subcategoryName,
+              ),
+            ),
+        ];
+        decorated.sort((a, b) {
+          final byCategory = GreekCollationPolicy.comparePrepared(
+            a.categoryKey,
+            a.row.categoryName,
+            b.categoryKey,
+            b.row.categoryName,
+          );
+          if (byCategory != 0) return byCategory;
+          return GreekCollationPolicy.comparePrepared(
+            a.subcategoryKey,
+            a.row.subcategoryName,
+            b.subcategoryKey,
+            b.row.subcategoryName,
+          );
         });
+        for (var i = 0; i < rows.length; i++) {
+          rows[i] = decorated[i].row;
+        }
         break;
       case StatsSortOption.account:
-        rows.sort((a, b) => a.accountName.compareTo(b.accountName));
+        final decorated = [
+          for (final row in rows)
+            (
+              row: row,
+              key: GreekCollationPolicy.sortKey(row.accountName),
+            ),
+        ];
+        decorated.sort(
+          (a, b) => GreekCollationPolicy.comparePrepared(
+            a.key,
+            a.row.accountName,
+            b.key,
+            b.row.accountName,
+          ),
+        );
+        for (var i = 0; i < rows.length; i++) {
+          rows[i] = decorated[i].row;
+        }
         break;
     }
   }
 
-  /// Ομαδοποίηση. Οι ετικέτες ημέρας/μήνα έρχονται από τον καλούντα
-  /// (intl/locale μένουν εκτός policy).
-  static Map<String, List<StatsReportRow>> groupRows(
+  static String _categoryKey(StatsReportRow row) {
+    if (row.categoryOrphan) return orphanGroupKey;
+    final id = row.categoryId?.trim();
+    return (id == null || id.isEmpty) ? noneGroupKey : id;
+  }
+
+  static String _subcategoryKey(StatsReportRow row) {
+    final categoryKey = _categoryKey(row);
+    final String subKey;
+    if (SubcategoryPolicy.isWithoutSubcategory(row.subcategoryId)) {
+      subKey = noneGroupKey;
+    } else if (row.subcategoryOrphan) {
+      subKey = orphanGroupKey;
+    } else {
+      subKey = row.subcategoryId!.trim();
+    }
+    return '$categoryKey\u0000$subKey';
+  }
+
+  static String _accountKey(StatsReportRow row) {
+    final id = row.accountId?.trim();
+    return (id == null || id.isEmpty) ? orphanGroupKey : id;
+  }
+
+  /// Ομαδοποίηση σε σειρά πρώτης εμφάνισης. Οι ετικέτες ημέρας/μήνα
+  /// έρχονται από τον καλούντα (intl/locale μένουν εκτός policy).
+  /// Τα κλειδιά ομάδων είναι σταθερά IDs/flags — όχι εμφανιζόμενα ονόματα.
+  static List<StatsReportGroup<StatsReportRow>> groupRows(
     List<StatsReportRow> rows,
     StatsGroupOption groupBy, {
     required String Function(DateTime) dayLabel,
     required String Function(DateTime) monthLabel,
   }) {
     if (groupBy == StatsGroupOption.none) {
-      return {allMovementsGroupLabel: rows};
+      return [
+        StatsReportGroup<StatsReportRow>(
+          key: allMovementsGroupLabel,
+          label: allMovementsGroupLabel,
+          rows: rows,
+        ),
+      ];
     }
 
-    final grouped = <String, List<StatsReportRow>>{};
+    final byKey = <String, StatsReportGroup<StatsReportRow>>{};
     for (final row in rows) {
       final String key;
+      final String label;
       switch (groupBy) {
         case StatsGroupOption.category:
-          key = row.categoryName;
+          key = _categoryKey(row);
+          label = row.categoryName;
           break;
         case StatsGroupOption.subcategory:
-          key = '${row.categoryName} → ${row.subcategoryName}';
+          key = _subcategoryKey(row);
+          label = '${row.categoryName} → ${row.subcategoryName}';
           break;
         case StatsGroupOption.account:
-          key = row.accountName;
+          key = _accountKey(row);
+          label = row.accountName;
           break;
         case StatsGroupOption.day:
-          key = dayLabel(row.date);
+          label = dayLabel(row.date);
+          key = label;
           break;
         case StatsGroupOption.month:
-          key = monthLabel(row.date);
+          label = monthLabel(row.date);
+          key = label;
           break;
         case StatsGroupOption.none:
           key = allMovementsGroupLabel;
+          label = allMovementsGroupLabel;
           break;
       }
-      grouped.putIfAbsent(key, () => []).add(row);
+      final group = byKey.putIfAbsent(
+        key,
+        () => StatsReportGroup<StatsReportRow>(
+          key: key,
+          label: label,
+          rows: <StatsReportRow>[],
+        ),
+      );
+      group.rows.add(row);
     }
-    return grouped;
+    return byKey.values.toList(growable: false);
   }
 
-  /// Υποσύνολα ανά ομάδα.
+  /// Υποσύνολα ανά ομάδα (κλειδί ομάδας → άθροισμα).
   static Map<String, double> subtotals(
-    Map<String, List<StatsReportRow>> grouped,
+    List<StatsReportGroup<StatsReportRow>> groups,
   ) {
     final result = <String, double>{};
-    grouped.forEach((key, rows) {
-      result[key] = total(rows);
-    });
+    for (final group in groups) {
+      result[group.key] = total(group.rows);
+    }
     return result;
   }
 
@@ -184,6 +311,306 @@ class StatsReportPolicy {
       if (catId == null || catId.isEmpty) continue;
       if (categoryExists(catId)) continue;
       result.putIfAbsent(catId, () => t.amount >= 0 ? 'income' : 'expense');
+    }
+    return result;
+  }
+}
+
+/// Αναφορά σε tag για chips/exports (E152 — χωρίς split σε string).
+class StatsTagRef {
+  final String id;
+  final String name;
+  final String color;
+
+  const StatsTagRef({
+    required this.id,
+    required this.name,
+    required this.color,
+  });
+}
+
+/// Γραμμή αναφοράς «Στατιστικά από Tags».
+class StatsTagReportRow {
+  final DateTime date;
+  final String accountName;
+  final String categoryName;
+  final String subcategoryName;
+  final double amount;
+  final String? notes;
+  final List<StatsTagRef> tags;
+
+  /// IDs για grouping (E126) και flags ορφανών.
+  final String? accountId;
+  final String? categoryId;
+  final String? subcategoryId;
+  final bool categoryOrphan;
+  final bool subcategoryOrphan;
+
+  StatsTagReportRow({
+    required this.date,
+    required this.accountName,
+    required this.categoryName,
+    required this.subcategoryName,
+    required this.amount,
+    this.notes,
+    this.tags = const <StatsTagRef>[],
+    this.accountId,
+    this.categoryId,
+    this.subcategoryId,
+    this.categoryOrphan = false,
+    this.subcategoryOrphan = false,
+  });
+
+  /// Κείμενο για Excel/PDF (τα chips χρησιμοποιούν απευθείας το [tags]).
+  String get tagNames => tags.map((tag) => tag.name).join(', ');
+}
+
+enum StatsTagSortOption {
+  dateDesc('Ημερομηνία (Νεότερη → Παλαιότερη)'),
+  dateAsc('Ημερομηνία (Παλαιότερη → Νεότερη)'),
+  amountDesc('Ποσό (Μεγαλύτερο → Μικρότερο)'),
+  amountAsc('Ποσό (Μικρότερο → Μεγαλύτερο)'),
+  category('Κατηγορία (Αλφαβητικά)'),
+  account('Λογαριασμός (Αλφαβητικά)'),
+  tag('Tag (Αλφαβητικά)');
+
+  final String label;
+  const StatsTagSortOption(this.label);
+}
+
+enum StatsTagGroupOption {
+  none('Χωρίς ομαδοποίηση'),
+  tag('Ανά Tag'),
+  category('Ανά Κατηγορία'),
+  subcategory('Ανά Υποκατηγορία'),
+  account('Ανά Λογαριασμό'),
+  day('Ανά Ημέρα'),
+  month('Ανά Μήνα');
+
+  final String label;
+  const StatsTagGroupOption(this.label);
+}
+
+class StatsTagReportPolicy {
+  StatsTagReportPolicy._();
+
+  /// Άθροισμα ποσών (με πρόσημο) — μέσω του SPoT.
+  static double total(Iterable<StatsTagReportRow> rows) =>
+      MovementSumPolicy.sumAmounts(rows.map((row) => row.amount));
+
+  /// Ταξινόμηση in-place (ελληνική collation με προϋπολογισμένα κλειδιά).
+  static void sortRows(List<StatsTagReportRow> rows, StatsTagSortOption sortBy) {
+    switch (sortBy) {
+      case StatsTagSortOption.dateAsc:
+        rows.sort((a, b) => a.date.compareTo(b.date));
+        break;
+      case StatsTagSortOption.dateDesc:
+        rows.sort((a, b) => b.date.compareTo(a.date));
+        break;
+      case StatsTagSortOption.amountAsc:
+        rows.sort((a, b) => a.amount.abs().compareTo(b.amount.abs()));
+        break;
+      case StatsTagSortOption.amountDesc:
+        rows.sort((a, b) => b.amount.abs().compareTo(a.amount.abs()));
+        break;
+      case StatsTagSortOption.category:
+        final decorated = [
+          for (final row in rows)
+            (
+              row: row,
+              categoryKey: GreekCollationPolicy.sortKey(row.categoryName),
+              subcategoryKey: GreekCollationPolicy.sortKey(
+                row.subcategoryName,
+              ),
+            ),
+        ];
+        decorated.sort((a, b) {
+          final byCategory = GreekCollationPolicy.comparePrepared(
+            a.categoryKey,
+            a.row.categoryName,
+            b.categoryKey,
+            b.row.categoryName,
+          );
+          if (byCategory != 0) return byCategory;
+          return GreekCollationPolicy.comparePrepared(
+            a.subcategoryKey,
+            a.row.subcategoryName,
+            b.subcategoryKey,
+            b.row.subcategoryName,
+          );
+        });
+        for (var i = 0; i < rows.length; i++) {
+          rows[i] = decorated[i].row;
+        }
+        break;
+      case StatsTagSortOption.account:
+        final decorated = [
+          for (final row in rows)
+            (
+              row: row,
+              key: GreekCollationPolicy.sortKey(row.accountName),
+            ),
+        ];
+        decorated.sort(
+          (a, b) => GreekCollationPolicy.comparePrepared(
+            a.key,
+            a.row.accountName,
+            b.key,
+            b.row.accountName,
+          ),
+        );
+        for (var i = 0; i < rows.length; i++) {
+          rows[i] = decorated[i].row;
+        }
+        break;
+      case StatsTagSortOption.tag:
+        final decorated = [
+          for (final row in rows)
+            (
+              row: row,
+              key: GreekCollationPolicy.sortKey(row.tagNames),
+            ),
+        ];
+        decorated.sort(
+          (a, b) => GreekCollationPolicy.comparePrepared(
+            a.key,
+            a.row.tagNames,
+            b.key,
+            b.row.tagNames,
+          ),
+        );
+        for (var i = 0; i < rows.length; i++) {
+          rows[i] = decorated[i].row;
+        }
+        break;
+    }
+  }
+
+  static String _categoryKey(StatsTagReportRow row) {
+    if (row.categoryOrphan) return StatsReportPolicy.orphanGroupKey;
+    final id = row.categoryId?.trim();
+    return (id == null || id.isEmpty)
+        ? StatsReportPolicy.noneGroupKey
+        : id;
+  }
+
+  static String _subcategoryKey(StatsTagReportRow row) {
+    final categoryKey = _categoryKey(row);
+    final String subKey;
+    if (SubcategoryPolicy.isWithoutSubcategory(row.subcategoryId)) {
+      subKey = StatsReportPolicy.noneGroupKey;
+    } else if (row.subcategoryOrphan) {
+      subKey = StatsReportPolicy.orphanGroupKey;
+    } else {
+      subKey = row.subcategoryId!.trim();
+    }
+    return '$categoryKey\u0000$subKey';
+  }
+
+  static String _accountKey(StatsTagReportRow row) {
+    final id = row.accountId?.trim();
+    return (id == null || id.isEmpty)
+        ? StatsReportPolicy.orphanGroupKey
+        : id;
+  }
+
+  static List<StatsTagRef> _uniqueTags(StatsTagReportRow row) {
+    final unique = <String, StatsTagRef>{};
+    for (final tag in row.tags) {
+      final id = tag.id.trim();
+      if (id.isEmpty) continue;
+      unique.putIfAbsent(id, () => tag);
+    }
+    return unique.values.toList(growable: false);
+  }
+
+  static String _tagKey(StatsTagReportRow row) {
+    final ids = _uniqueTags(row).map((tag) => tag.id.trim()).toList()..sort();
+    if (ids.isEmpty) return StatsReportPolicy.noneGroupKey;
+    return ids.join('\u0000');
+  }
+
+  static String _tagLabel(StatsTagReportRow row) {
+    final unique = _uniqueTags(row);
+    if (unique.isEmpty) return StatsReportPolicy.noTagGroupLabel;
+    final sorted = unique.toList()
+      ..sort((a, b) => GreekCollationPolicy.compare(a.name, b.name));
+    return sorted.map((tag) => tag.name).join(', ');
+  }
+
+  /// Ομαδοποίηση σε σειρά πρώτης εμφάνισης.
+  /// Το «Ανά Tag» κλειδώνει με ταξινομημένα unique tag IDs (dedupe) —
+  /// ομώνυμα tags με διαφορετικά IDs μένουν ξεχωριστές ομάδες.
+  static List<StatsReportGroup<StatsTagReportRow>> groupRows(
+    List<StatsTagReportRow> rows,
+    StatsTagGroupOption groupBy, {
+    required String Function(DateTime) dayLabel,
+    required String Function(DateTime) monthLabel,
+  }) {
+    if (groupBy == StatsTagGroupOption.none) {
+      return [
+        StatsReportGroup<StatsTagReportRow>(
+          key: StatsReportPolicy.allMovementsGroupLabel,
+          label: StatsReportPolicy.allMovementsGroupLabel,
+          rows: rows,
+        ),
+      ];
+    }
+
+    final byKey = <String, StatsReportGroup<StatsTagReportRow>>{};
+    for (final row in rows) {
+      final String key;
+      final String label;
+      switch (groupBy) {
+        case StatsTagGroupOption.tag:
+          key = _tagKey(row);
+          label = _tagLabel(row);
+          break;
+        case StatsTagGroupOption.category:
+          key = _categoryKey(row);
+          label = row.categoryName;
+          break;
+        case StatsTagGroupOption.subcategory:
+          key = _subcategoryKey(row);
+          label = '${row.categoryName} → ${row.subcategoryName}';
+          break;
+        case StatsTagGroupOption.account:
+          key = _accountKey(row);
+          label = row.accountName;
+          break;
+        case StatsTagGroupOption.day:
+          label = dayLabel(row.date);
+          key = label;
+          break;
+        case StatsTagGroupOption.month:
+          label = monthLabel(row.date);
+          key = label;
+          break;
+        case StatsTagGroupOption.none:
+          key = StatsReportPolicy.allMovementsGroupLabel;
+          label = StatsReportPolicy.allMovementsGroupLabel;
+          break;
+      }
+      final group = byKey.putIfAbsent(
+        key,
+        () => StatsReportGroup<StatsTagReportRow>(
+          key: key,
+          label: label,
+          rows: <StatsTagReportRow>[],
+        ),
+      );
+      group.rows.add(row);
+    }
+    return byKey.values.toList(growable: false);
+  }
+
+  /// Υποσύνολα ανά ομάδα (κλειδί ομάδας → άθροισμα).
+  static Map<String, double> subtotals(
+    List<StatsReportGroup<StatsTagReportRow>> groups,
+  ) {
+    final result = <String, double>{};
+    for (final group in groups) {
+      result[group.key] = total(group.rows);
     }
     return result;
   }

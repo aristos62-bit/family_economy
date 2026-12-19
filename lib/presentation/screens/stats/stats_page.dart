@@ -369,25 +369,27 @@ class _StatsPageState extends State<StatsPage> {
       final rows = <StatsReportRow>[];
       for (final t in filtered) {
         final acc = accountsP.getAccountByUuid(t.accountId);
-        final cat = t.categoryId != null
-            ? categoriesP.getCategoryByUuid(t.categoryId!)
-            : null;
+        final catId = TransactionReferencePolicy.normalizeId(t.categoryId);
+        final cat = catId != null ? categoriesP.getCategoryByUuid(catId) : null;
         // AUD-060: καμία εμφάνιση διαγραμμένης/κρυφής κατηγορίας.
-        final categoryName = t.categoryId == null
+        final categoryOrphan = catId != null && cat == null;
+        final categoryName = catId == null
             ? ''
             : (cat?.name ?? TransactionReferencePolicy.orphanCategoryLabel);
 
+        final subId = TransactionReferencePolicy.normalizeId(t.subcategoryId);
         String subName = '';
-        if (SubcategoryPolicy.isWithoutSubcategory(t.subcategoryId)) {
+        var subcategoryOrphan = false;
+        if (subId == null) {
           subName = SubcategoryPolicy.withoutSubcategoryLabel;
-        } else if (t.categoryId != null) {
-          final sub = categoriesP.findSubcategoryByUuid(
-            t.categoryId!,
-            t.subcategoryId!,
-          );
-          subName = (sub == null || sub.deleted || sub.hidden)
+        } else if (catId != null) {
+          final sub = categoriesP.findSubcategoryByUuid(catId, subId);
+          subcategoryOrphan = sub == null || sub.deleted || sub.hidden;
+          subName = subcategoryOrphan
               ? TransactionReferencePolicy.orphanSubcategoryLabel
               : sub.name;
+        } else {
+          subcategoryOrphan = true;
         }
 
         // ✅ ΝΕΟ: Tags
@@ -398,9 +400,14 @@ class _StatsPageState extends State<StatsPage> {
         rows.add(
           StatsReportRow(
             date: t.date,
+            accountId: acc?.uuid,
             accountName: acc?.name ?? '',
+            categoryId: catId,
             categoryName: categoryName,
+            categoryOrphan: categoryOrphan,
+            subcategoryId: subId,
             subcategoryName: subName,
+            subcategoryOrphan: subcategoryOrphan,
             amount: t.amount,
             notes: t.notes,
             tagNames: tagNames, // ✅ ΝΕΟ
@@ -435,7 +442,9 @@ class _StatsPageState extends State<StatsPage> {
     StatsReportPolicy.sortRows(rows, _sortBy);
   }
 
-  Map<String, List<StatsReportRow>> _groupRows(List<StatsReportRow> rows) {
+  List<StatsReportGroup<StatsReportRow>> _groupRows(
+    List<StatsReportRow> rows,
+  ) {
     return StatsReportPolicy.groupRows(
       rows,
       _groupBy,
@@ -445,7 +454,7 @@ class _StatsPageState extends State<StatsPage> {
   }
 
   Map<String, double> _calculateSubtotals(
-    Map<String, List<StatsReportRow>> grouped,
+    List<StatsReportGroup<StatsReportRow>> grouped,
   ) {
     return StatsReportPolicy.subtotals(grouped);
   }
@@ -553,12 +562,14 @@ class _StatsPageState extends State<StatsPage> {
   }
 
   Widget _buildGroupedReportTable(
-    Map<String, List<StatsReportRow>> grouped,
+    List<StatsReportGroup<StatsReportRow>> grouped,
     Map<String, double> subtotals,
   ) {
     final List<Widget> sections = [];
 
-    grouped.forEach((groupName, rows) {
+    for (final group in grouped) {
+      final groupName = group.label;
+      final rows = group.rows;
       sections.add(
         Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -590,7 +601,7 @@ class _StatsPageState extends State<StatsPage> {
                       ),
                     ),
                     Text(
-                      CurrencyFormatter.format(subtotals[groupName]!.abs()),
+                      CurrencyFormatter.format(subtotals[group.key]!.abs()),
                       style: TextStyle(
                         fontWeight: FontWeight.bold,
                         color: context.cPrimary,
@@ -641,7 +652,7 @@ class _StatsPageState extends State<StatsPage> {
           ],
         ),
       );
-    });
+    }
 
     return Column(children: sections);
   }
@@ -715,7 +726,9 @@ class _StatsPageState extends State<StatsPage> {
 
       sheet.appendRow(headers.map((h) => TextCellValue(h)).toList());
 
-      grouped.forEach((groupName, rows) {
+      for (final group in grouped) {
+        final groupName = group.label;
+        final rows = group.rows;
         if (_groupBy != StatsGroupOption.none) {
           sheet.appendRow([
             TextCellValue(''),
@@ -723,7 +736,7 @@ class _StatsPageState extends State<StatsPage> {
             TextCellValue(''),
             TextCellValue(''),
             TextCellValue(
-              'Υποσύνολο: ${CurrencyFormatter.format(subtotals[groupName]!.abs())}',
+              'Υποσύνολο: ${CurrencyFormatter.format(subtotals[group.key]!.abs())}',
             ),
           ]);
         }
@@ -746,7 +759,7 @@ class _StatsPageState extends State<StatsPage> {
         if (_groupBy != StatsGroupOption.none) {
           sheet.appendRow([TextCellValue('')]);
         }
-      });
+      }
 
       sheet.appendRow([TextCellValue('')]);
       sheet.appendRow([
@@ -894,7 +907,9 @@ class _StatsPageState extends State<StatsPage> {
 
             content.add(pw.SizedBox(height: 12));
 
-            grouped.forEach((groupName, rows) {
+            for (final group in grouped) {
+              final groupName = group.label;
+              final rows = group.rows;
               if (_groupBy != StatsGroupOption.none) {
                 content.add(
                   pw.Container(
@@ -912,7 +927,7 @@ class _StatsPageState extends State<StatsPage> {
                           ),
                         ),
                         pw.Text(
-                          'Υποσύνολο: ${CurrencyFormatter.format(subtotals[groupName]!.abs())}',
+                          'Υποσύνολο: ${CurrencyFormatter.format(subtotals[group.key]!.abs())}',
                           style: pw.TextStyle(
                             fontWeight: pw.FontWeight.bold,
                             fontSize: 11,
@@ -964,7 +979,7 @@ class _StatsPageState extends State<StatsPage> {
                   cellPadding: const pw.EdgeInsets.all(4),
                 ),
               );
-            });
+            }
 
             return content;
           },

@@ -27,8 +27,10 @@ import 'package:family_economy/core/utils/number_display.dart';
 
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/greek_collation_policy.dart';
 import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/subcategory_policy.dart';
+import 'package:family_economy/core/utils/transaction_reference_policy.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
@@ -774,8 +776,9 @@ class _Stats2AveragesPageState extends State<Stats2AveragesPage> {
           final catId = category.key;
           final catEntry = _CategoryAvg(
             id: catId,
+            // E153: κοινή ετικέτα ορφανού καταλόγου (ίδιο UI με τα reports).
             name: categoriesP.getCategoryByUuid(catId)?.name ??
-                'Άγνωστη Κατηγορία',
+                TransactionReferencePolicy.orphanCategoryLabel,
           )..totalAmountAbs = category.value.gross;
 
           final knownSubIds = categoriesP
@@ -799,11 +802,11 @@ class _Stats2AveragesPageState extends State<Stats2AveragesPage> {
               subName = 'Χωρίς υποκατηγορία';
             } else if (bucket ==
                 MovementSumPolicy.orphanSubcategoryBucketId) {
-              subName = 'Άγνωστη Υποκατηγορία';
+              subName = TransactionReferencePolicy.orphanSubcategoryLabel;
             } else {
               subName =
                   categoriesP.getSubcategoryByUuid(catId, bucket)?.name ??
-                      'Άγνωστη Υποκατηγορία';
+                      TransactionReferencePolicy.orphanSubcategoryLabel;
             }
 
             catEntry.subs[subKey] = _SubAvg(id: subKey, name: subName)
@@ -823,7 +826,7 @@ class _Stats2AveragesPageState extends State<Stats2AveragesPage> {
           });
         for (final c in sortedCats) {
           final subsList = c.subs.values.toList()
-            ..sort((a, b) => a.name.compareTo(b.name));
+            ..sort((a, b) => GreekCollationPolicy.compare(a.name, b.name));
           c._sortedSubs = subsList;
         }
 
