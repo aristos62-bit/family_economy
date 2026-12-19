@@ -7,16 +7,21 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
+import 'package:family_economy/core/utils/category_lifecycle_policy.dart';
 
 class CategoryActionsDialog extends StatelessWidget {
   final String title;
-  final bool canDelete;
+  final CategoryDeleteDecision deleteDecision;
 
   const CategoryActionsDialog({
     super.key,
     required this.title,
-    this.canDelete = true,
+    this.deleteDecision = CategoryDeleteDecision.allowed,
   });
+
+  String get _blockMessage =>
+      deleteDecision.message ??
+      'Δεν μπορεί να διαγραφεί - έχει συνδεδεμένες συναλλαγές';
 
   @override
   Widget build(BuildContext context) {
@@ -108,7 +113,7 @@ class CategoryActionsDialog extends StatelessWidget {
               const SizedBox(height: 12),
 
               // Διαγραφή Button (conditionally shown)
-              if (canDelete)
+              if (deleteDecision.canDelete)
                 AccessibilityService.accessibleButton(
                   label: 'Διαγραφή',
                   hint:
@@ -153,10 +158,10 @@ class CategoryActionsDialog extends StatelessWidget {
                   ),
                 ),
 
-              if (!canDelete)
+              if (!deleteDecision.canDelete)
                 Semantics(
                   liveRegion: true,
-                  label: 'Προειδοποίηση: Δεν μπορεί να διαγραφεί - έχει συνδεδεμένες συναλλαγές',
+                  label: 'Προειδοποίηση: $_blockMessage',
                   excludeSemantics: true,
                   child: Container(
                     width: double.infinity,
@@ -180,7 +185,7 @@ class CategoryActionsDialog extends StatelessWidget {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            'Δεν μπορεί να διαγραφεί - έχει συνδεδεμένες συναλλαγές',
+                            _blockMessage,
                             style: context.bodySm.copyWith(
                               color: ColorsUI.getWarning(context.brightness),
                             ),

@@ -1,0 +1,169 @@
+// ============================================================
+// FILE: category_lifecycle_policy_test.dart
+// Path: test/unit/core/utils/category_lifecycle_policy_test.dart
+// Ρόλος: E150 — καθαροί κανόνες ονόματος, σειράς εμφάνισης και
+// αποφάσεων διαγραφής κατηγοριών/υποκατηγοριών.
+// ============================================================
+
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:family_economy/core/utils/category_lifecycle_policy.dart';
+
+void main() {
+  group('CategoryNameValidation — E150', () {
+    test('κενό ή μόνο κενά → empty με ελληνικό μήνυμα', () {
+      for (final raw in <String?>[null, '', '   ', '\n\t']) {
+        final validation = CategoryNameValidation.validate(raw);
+        expect(validation.isValid, isFalse);
+        expect(validation.error, CategoryNameError.empty);
+        expect(validation.message, isNotEmpty);
+        expect(validation.normalizedName, isEmpty);
+      }
+    });
+
+    test('trim στο όνομα', () {
+      final validation = CategoryNameValidation.validate('  Σούπερ Μάρκετ  ');
+      expect(validation.isValid, isTrue);
+      expect(validation.error, isNull);
+      expect(validation.message, isNull);
+      expect(validation.normalizedName, 'Σούπερ Μάρκετ');
+    });
+
+    test('ακριβώς 200 χαρακτήρες → έγκυρο', () {
+      final validation = CategoryNameValidation.validate('α' * 200);
+      expect(validation.isValid, isTrue);
+      expect(validation.normalizedName.runes.length, 200);
+    });
+
+    test('201 χαρακτήρες → tooLong', () {
+      final validation = CategoryNameValidation.validate('α' * 201);
+      expect(validation.isValid, isFalse);
+      expect(validation.error, CategoryNameError.tooLong);
+      expect(validation.message, contains('$categoryMaxNameLength'));
+    });
+
+    test('200 emoji (surrogate pairs) → έγκυρο με βάση code points', () {
+      final emoji = '😀' * 200;
+      expect(emoji.length, 400); // UTF-16 units
+      final validation = CategoryNameValidation.validate(emoji);
+      expect(validation.isValid, isTrue);
+      expect(validation.normalizedName.runes.length, 200);
+    });
+
+    test('201 emoji → tooLong', () {
+      final validation = CategoryNameValidation.validate('😀' * 201);
+      expect(validation.isValid, isFalse);
+      expect(validation.error, CategoryNameError.tooLong);
+    });
+
+    test('trim πριν τον έλεγχο μήκους — 200 + κενά είναι έγκυρο', () {
+      final validation = CategoryNameValidation.validate(
+        '  ${'α' * 200}  ',
+      );
+      expect(validation.isValid, isTrue);
+      expect(validation.normalizedName, 'α' * 200);
+    });
+  });
+
+  group('CategoryLifecyclePolicy.nameKey — E150', () {
+    test('trim, σύμπτυξη κενών και lowercase', () {
+      expect(
+        CategoryLifecyclePolicy.nameKey('  Σούπερ   Μάρκετ  '),
+        'σούπερ μάρκετ',
+      );
+      expect(
+        CategoryLifecyclePolicy.nameKey('Σούπερ Μάρκετ'),
+        CategoryLifecyclePolicy.nameKey(' σούπερ   μάρκετ '),
+      );
+    });
+
+    test('ίδιο κλειδί για κενά/tabs/newlines', () {
+      expect(
+        CategoryLifecyclePolicy.nameKey('Χωρίς\n Υποκατηγορία'),
+        CategoryLifecyclePolicy.nameKey('χωρίς υποκατηγορία'),
+      );
+    });
+
+    test('ομογενοποίηση τελικού σίγμα (ΧΩΡΊΣ == χωρίς)', () {
+      expect(
+        CategoryLifecyclePolicy.nameKey('ΧΩΡΊΣ'),
+        CategoryLifecyclePolicy.nameKey('χωρίς'),
+      );
+      expect(
+        CategoryLifecyclePolicy.nameKey(' ΧΩΡΊΣ  ΥΠΟΚΑΤΗΓΟΡΊΑ '),
+        CategoryLifecyclePolicy.nameKey('Χωρίς Υποκατηγορία'),
+      );
+    });
+  });
+
+  group('CategoryLifecyclePolicy.nextDisplayOrder — E150', () {
+    test('κενή λίστα → 1', () {
+      expect(CategoryLifecyclePolicy.nextDisplayOrder(const <int>[]), 1);
+    });
+
+    test('max + 1 από raw τιμές', () {
+      expect(CategoryLifecyclePolicy.nextDisplayOrder([0, 3, 1]), 4);
+      expect(CategoryLifecyclePolicy.nextDisplayOrder([0]), 1);
+      expect(CategoryLifecyclePolicy.nextDisplayOrder([7, 2]), 8);
+    });
+  });
+
+  group('CategoryWriteRejection — E150', () {
+    test('κάθε rejection έχει μη κενό ελληνικό μήνυμα', () {
+      for (final rejection in CategoryWriteRejection.values) {
+        expect(rejection.message.trim(), isNotEmpty, reason: '$rejection');
+      }
+    });
+
+    test('τα policy μηνύματα διαγραφής είναι σαφή', () {
+      expect(
+        CategoryWriteRejection.blockedTransactions.message,
+        contains('συναλλαγές'),
+      );
+      expect(
+        CategoryWriteRejection.blockedBudgets.message,
+        contains('προϋπολογισμούς'),
+      );
+      expect(
+        CategoryWriteRejection.checkUnknown.message,
+        contains('έλεγχος διαγραφής'),
+      );
+    });
+  });
+
+  group('CategoryDeleteDecision — E150', () {
+    test('allowed → canDelete true και κανένα rejection', () {
+      expect(CategoryDeleteDecision.allowed.canDelete, isTrue);
+      expect(CategoryDeleteDecision.allowed.rejection, isNull);
+      expect(CategoryDeleteDecision.allowed.message, isNull);
+    });
+
+    test('blockedTransactions → typed rejection', () {
+      expect(CategoryDeleteDecision.blockedTransactions.canDelete, isFalse);
+      expect(
+        CategoryDeleteDecision.blockedTransactions.rejection,
+        CategoryWriteRejection.blockedTransactions,
+      );
+      expect(
+        CategoryDeleteDecision.blockedTransactions.message,
+        CategoryWriteRejection.blockedTransactions.message,
+      );
+    });
+
+    test('blockedBudgets → typed rejection', () {
+      expect(CategoryDeleteDecision.blockedBudgets.canDelete, isFalse);
+      expect(
+        CategoryDeleteDecision.blockedBudgets.rejection,
+        CategoryWriteRejection.blockedBudgets,
+      );
+    });
+
+    test('unknown → typed rejection checkUnknown', () {
+      expect(CategoryDeleteDecision.unknown.canDelete, isFalse);
+      expect(
+        CategoryDeleteDecision.unknown.rejection,
+        CategoryWriteRejection.checkUnknown,
+      );
+    });
+  });
+}

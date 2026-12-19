@@ -8,10 +8,19 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:family_economy/core/utils/category_budget_usage.dart';
+import 'package:family_economy/core/utils/category_lifecycle_policy.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/subcategory_policy.dart';
 import 'package:family_economy/core/utils/transaction_reference_policy.dart';
 import 'package:family_economy/core/utils/write_outcome.dart';
+
+/// Hook ανάγνωσης για tests: επιτρέπει προσομοίωση σφάλματος/timeout χωρίς
+/// να αλλάζει η παραγωγική διαδρομή (`Source.server` + όριο 5″).
+typedef CategoryReadQuery =
+    Future<QuerySnapshot<Map<String, dynamic>>> Function(
+      Query<Map<String, dynamic>> query,
+    );
 
 class CategoryModel {
   final String uuid;
@@ -180,8 +189,45 @@ class DefaultSubcategoryResult {
   bool get isSuccess => model != null;
 }
 
+/// Αποτέλεσμα εγγραφής κατηγορίας/υποκατηγορίας (E150).
+///
+/// Κρατά **είτε** πραγματική έκβαση εγγραφής **είτε** typed rejection
+/// policy. Το rejection δεν μετατρέπεται ποτέ σε `WriteOutcome.failed`: η UI
+/// εμφανίζει το ελληνικό μήνυμα και δεν καλεί `showWriteOutcome`.
+class CategoryWriteResult {
+  const CategoryWriteResult.written(WriteOutcome this.outcome)
+    : rejection = null;
+
+  const CategoryWriteResult.rejected(CategoryWriteRejection this.rejection)
+    : outcome = null;
+
+  final WriteOutcome? outcome;
+  final CategoryWriteRejection? rejection;
+
+  bool get hasWrite => outcome != null;
+
+  WriteOutcomeResult? get outcomeResult =>
+      outcome == null ? null : WriteOutcomeResult.single(outcome!);
+}
+
 class CategoriesProvider extends ChangeNotifier {
   final String userId;
+
+  final FirebaseFirestore? _injectedDb;
+  FirebaseFirestore? _dbInstance;
+
+  /// Όλα τα reads/writes περνούν από εδώ. Lazy ώστε ένας provider με κενό
+  /// `userId` (tests/placeholders) να μην αγγίζει το Firebase singleton.
+  FirebaseFirestore get _db =>
+      _injectedDb ?? (_dbInstance ??= FirebaseFirestore.instance);
+
+  /// Μόνο για tests: αντικαθιστά το `Source.server` read του ελέγχου
+  /// διαγραφής (προσομοίωση `unknown`/timeout). Οι listeners δεν το
+  /// χρησιμοποιούν.
+  final CategoryReadQuery? readQuery;
+
+  /// Όριο του server read στον έλεγχο διαγραφής (default 5″).
+  final Duration readTimeout;
 
   StreamSubscription<QuerySnapshot>? _categoriesSubscription;
   final Map<String, StreamSubscription<QuerySnapshot>>
@@ -224,7 +270,12 @@ class CategoriesProvider extends ChangeNotifier {
     }
   }
 
-  CategoriesProvider({required this.userId}) {
+  CategoriesProvider({
+    required this.userId,
+    FirebaseFirestore? db,
+    this.readQuery,
+    this.readTimeout = const Duration(seconds: 5),
+  }) : _injectedDb = db {
     _initListener();
   }
 
@@ -275,7 +326,7 @@ class CategoriesProvider extends ChangeNotifier {
       return;
     }
 
-    _categoriesSubscription = FirebaseFirestore.instance
+    _categoriesSubscription = _db
         .collection('users')
         .doc(uid)
         .collection('categories')
@@ -359,7 +410,7 @@ class CategoriesProvider extends ChangeNotifier {
 
     _subcategoriesSubscriptions[categoryUuid]?.cancel();
 
-    _subcategoriesSubscriptions[categoryUuid] = FirebaseFirestore.instance
+    _subcategoriesSubscriptions[categoryUuid] = _db
         .collection('users')
         .doc(uid)
         .collection('categories')
@@ -566,6 +617,402 @@ class CategoriesProvider extends ChangeNotifier {
   }
 
   // ============================================================
+  // E150 — κύκλος ζωής κατηγοριών/υποκατηγοριών
+  // ============================================================
+
+  DocumentReference<Map<String, dynamic>> _userDoc(String uid) =>
+      _db.collection('users').doc(uid);
+
+  CollectionReference<Map<String, dynamic>> _categoriesCollection(String uid) =>
+      _userDoc(uid).collection('categories');
+
+  CollectionReference<Map<String, dynamic>> _subcategoriesCollection(
+    String uid,
+    String categoryUuid,
+  ) =>
+      _categoriesCollection(uid)
+          .doc(categoryUuid)
+          .collection('subcategories');
+
+  /// Server read με όριο [readTimeout]. Χωρίς server επιβεβαίωση ο έλεγχος
+  /// διαγραφής γίνεται `unknown` και δεν επιτρέπει τη διαγραφή.
+  Future<QuerySnapshot<Map<String, dynamic>>> _readServer(
+    Query<Map<String, dynamic>> query,
+  ) {
+    final reader = readQuery;
+    final future = reader != null
+        ? reader(query)
+        : query.get(const GetOptions(source: Source.server));
+    return future.timeout(readTimeout);
+  }
+
+  CategoryWriteResult _rejectName(CategoryNameValidation validation) {
+    return CategoryWriteResult.rejected(
+      validation.error == CategoryNameError.empty
+          ? CategoryWriteRejection.emptyName
+          : CategoryWriteRejection.nameTooLong,
+    );
+  }
+
+  bool _hasDuplicateCategory(
+    String type,
+    String normalizedKey, {
+    String? exceptUuid,
+  }) {
+    for (final category in _categories) {
+      if (category.deleted || category.hidden) continue;
+      if (category.type != type) continue;
+      if (exceptUuid != null && category.uuid == exceptUuid) continue;
+      if (CategoryLifecyclePolicy.nameKey(category.name) == normalizedKey) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool _hasDuplicateSubcategory(
+    String categoryUuid,
+    String normalizedKey, {
+    String? exceptUuid,
+  }) {
+    final raw = _subcategoriesByCategory[categoryUuid];
+    if (raw == null) return false;
+    for (final sub in raw) {
+      if (sub.deleted || sub.hidden) continue;
+      if (exceptUuid != null && sub.uuid == exceptUuid) continue;
+      if (CategoryLifecyclePolicy.nameKey(sub.name) == normalizedKey) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Advisory έλεγχος πριν από τη διαγραφή (L51).
+  ///
+  /// - Κατηγορία: μπλοκάρει με **οποιαδήποτε** μη διαγραμμένη κίνηση ή
+  ///   ενεργό budget με `category_id` (άρα και subcategory budgets).
+  /// - Υποκατηγορία: απαιτεί **και** `category_id` **και** `subcategory_id`,
+  ///   γιατί τα ids `sub-1…n` επαναλαμβάνονται ανά κατηγορία.
+  /// - Budget gate: μόνο `deleted == false && is_active == true` (legacy ή
+  ///   ανενεργά δεν μπλοκάρουν).
+  /// - Offline/timeout/σφάλμα ανάγνωσης → `unknown` (καμία διαγραφή).
+  ///
+  /// Ο έλεγχος είναι **advisory**: μια κίνηση/budget που γράφεται από άλλη
+  /// συσκευή μετά τον έλεγχο μπορεί να περάσει (L51). Γι' αυτό η διαγραφή
+  /// επαναλαμβάνει τον έλεγχο μέσα της.
+  Future<CategoryDeleteDecision> checkCanDelete({
+    required String categoryUuid,
+    String? subcategoryUuid,
+  }) async {
+    final uid = userId.trim();
+    final categoryId = categoryUuid.trim();
+    final subcategoryId = subcategoryUuid?.trim();
+    final hasSubcategory =
+        subcategoryId != null && subcategoryId.isNotEmpty;
+
+    if (uid.isEmpty || categoryId.isEmpty) {
+      return CategoryDeleteDecision.unknown;
+    }
+
+    try {
+      final userRef = _userDoc(uid);
+
+      Query<Map<String, dynamic>> transactions = userRef
+          .collection('transactions')
+          .where('category_id', isEqualTo: categoryId)
+          .where('deleted', isEqualTo: false);
+      if (hasSubcategory) {
+        transactions = transactions.where(
+          'subcategory_id',
+          isEqualTo: subcategoryId,
+        );
+      }
+
+      final transactionsSnapshot = await _readServer(
+        transactions.limit(1),
+      );
+      if (transactionsSnapshot.docs.isNotEmpty) {
+        return CategoryDeleteDecision.blockedTransactions;
+      }
+
+      Query<Map<String, dynamic>> budgets = userRef
+          .collection('budgets')
+          .where('category_id', isEqualTo: categoryId)
+          .where('deleted', isEqualTo: false)
+          .where('is_active', isEqualTo: true);
+      if (hasSubcategory) {
+        budgets = budgets.where(
+          'subcategory_id',
+          isEqualTo: subcategoryId,
+        );
+      }
+
+      final budgetsSnapshot = await _readServer(budgets.limit(1));
+      final usage = CategoryBudgetUsage.count(
+        budgetsSnapshot.docs.map((doc) => doc.data()),
+        categoryId,
+        subcategoryUuid: hasSubcategory ? subcategoryId : null,
+      );
+      if (usage.hasAny) {
+        return CategoryDeleteDecision.blockedBudgets;
+      }
+
+      return CategoryDeleteDecision.allowed;
+    } catch (error) {
+      DebugConfig.print(
+        'Category delete check failed: ${error.runtimeType}',
+      );
+      return CategoryDeleteDecision.unknown;
+    }
+  }
+
+  Future<CategoryWriteResult> createCategory({
+    required String type,
+    required String name,
+    int? iconIndex,
+  }) async {
+    final uid = userId.trim();
+    if (uid.isEmpty) {
+      return const CategoryWriteResult.rejected(
+        CategoryWriteRejection.checkUnknown,
+      );
+    }
+
+    final validation = CategoryNameValidation.validate(name);
+    if (!validation.isValid) return _rejectName(validation);
+
+    final normalizedKey = CategoryLifecyclePolicy.nameKey(
+      validation.normalizedName,
+    );
+    if (_hasDuplicateCategory(type, normalizedKey)) {
+      return const CategoryWriteResult.rejected(
+        CategoryWriteRejection.duplicateCategoryName,
+      );
+    }
+
+    final collection = _categoriesCollection(uid);
+    final docRef = collection.doc();
+    final displayOrder = CategoryLifecyclePolicy.nextDisplayOrder(
+      _categories.map((category) => category.displayOrder),
+    );
+
+    final outcome = await awaitWriteOutcome(
+      docRef.set({
+        'uuid': docRef.id,
+        'user_id': uid,
+        'name': validation.normalizedName,
+        'type': type,
+        'icon_index': iconIndex,
+        'color': null,
+        'is_system': false,
+        'hidden': false,
+        'display_order': displayOrder,
+        'created_at': FieldValue.serverTimestamp(),
+        'updated_at': FieldValue.serverTimestamp(),
+        'deleted': false,
+      }),
+    );
+    return CategoryWriteResult.written(outcome);
+  }
+
+  Future<CategoryWriteResult> createSubcategory({
+    required String categoryUuid,
+    required String name,
+    int? iconIndex,
+  }) async {
+    final uid = userId.trim();
+    final categoryId = categoryUuid.trim();
+    if (uid.isEmpty || categoryId.isEmpty) {
+      return const CategoryWriteResult.rejected(
+        CategoryWriteRejection.checkUnknown,
+      );
+    }
+
+    final validation = CategoryNameValidation.validate(name);
+    if (!validation.isValid) return _rejectName(validation);
+
+    final normalizedKey = CategoryLifecyclePolicy.nameKey(
+      validation.normalizedName,
+    );
+    if (_hasDuplicateSubcategory(categoryId, normalizedKey)) {
+      return const CategoryWriteResult.rejected(
+        CategoryWriteRejection.duplicateSubcategoryName,
+      );
+    }
+
+    final collection = _subcategoriesCollection(uid, categoryId);
+    final docRef = collection.doc();
+    final raw =
+        _subcategoriesByCategory[categoryId] ?? const <SubcategoryModel>[];
+    final displayOrder = CategoryLifecyclePolicy.nextDisplayOrder(
+      raw.map((sub) => sub.displayOrder),
+    );
+
+    final outcome = await awaitWriteOutcome(
+      docRef.set({
+        'uuid': docRef.id,
+        'user_id': uid,
+        'category_id': categoryId,
+        'name': validation.normalizedName,
+        'icon_index': iconIndex,
+        'color': null,
+        'is_system': false,
+        'hidden': false,
+        'display_order': displayOrder,
+        'created_at': FieldValue.serverTimestamp(),
+        'updated_at': FieldValue.serverTimestamp(),
+        'deleted': false,
+      }),
+    );
+    return CategoryWriteResult.written(outcome);
+  }
+
+  Future<CategoryWriteResult> updateCategory({
+    required String categoryUuid,
+    required String name,
+    int? iconIndex,
+  }) async {
+    final uid = userId.trim();
+    final categoryId = categoryUuid.trim();
+    if (uid.isEmpty || categoryId.isEmpty) {
+      return const CategoryWriteResult.rejected(
+        CategoryWriteRejection.checkUnknown,
+      );
+    }
+
+    final validation = CategoryNameValidation.validate(name);
+    if (!validation.isValid) return _rejectName(validation);
+
+    final existing = findCategoryByUuid(categoryId);
+    if (existing != null) {
+      final normalizedKey = CategoryLifecyclePolicy.nameKey(
+        validation.normalizedName,
+      );
+      if (_hasDuplicateCategory(
+        existing.type,
+        normalizedKey,
+        exceptUuid: categoryId,
+      )) {
+        return const CategoryWriteResult.rejected(
+          CategoryWriteRejection.duplicateCategoryName,
+        );
+      }
+    }
+
+    final outcome = await awaitWriteOutcome(
+      _categoriesCollection(uid).doc(categoryId).update({
+        'name': validation.normalizedName,
+        'icon_index': iconIndex,
+        'updated_at': FieldValue.serverTimestamp(),
+      }),
+    );
+    return CategoryWriteResult.written(outcome);
+  }
+
+  Future<CategoryWriteResult> updateSubcategory({
+    required String categoryUuid,
+    required String subcategoryUuid,
+    required String name,
+    int? iconIndex,
+  }) async {
+    final uid = userId.trim();
+    final categoryId = categoryUuid.trim();
+    final subcategoryId = subcategoryUuid.trim();
+    if (uid.isEmpty || categoryId.isEmpty || subcategoryId.isEmpty) {
+      return const CategoryWriteResult.rejected(
+        CategoryWriteRejection.checkUnknown,
+      );
+    }
+
+    final validation = CategoryNameValidation.validate(name);
+    if (!validation.isValid) return _rejectName(validation);
+
+    final normalizedKey = CategoryLifecyclePolicy.nameKey(
+      validation.normalizedName,
+    );
+    if (_hasDuplicateSubcategory(
+      categoryId,
+      normalizedKey,
+      exceptUuid: subcategoryId,
+    )) {
+      return const CategoryWriteResult.rejected(
+        CategoryWriteRejection.duplicateSubcategoryName,
+      );
+    }
+
+    final outcome = await awaitWriteOutcome(
+      _subcategoriesCollection(uid, categoryId)
+          .doc(subcategoryId)
+          .update({
+            'name': validation.normalizedName,
+            'icon_index': iconIndex,
+            'updated_at': FieldValue.serverTimestamp(),
+          }),
+    );
+    return CategoryWriteResult.written(outcome);
+  }
+
+  Future<CategoryWriteResult> deleteCategory({
+    required String categoryUuid,
+  }) async {
+    final uid = userId.trim();
+    final categoryId = categoryUuid.trim();
+    if (uid.isEmpty || categoryId.isEmpty) {
+      return const CategoryWriteResult.rejected(
+        CategoryWriteRejection.checkUnknown,
+      );
+    }
+
+    // Επανέλεγχος μέσα στη διαγραφή: ο έλεγχος της UI είναι advisory (L51).
+    final decision = await checkCanDelete(categoryUuid: categoryId);
+    final rejection = decision.rejection;
+    if (rejection != null) {
+      return CategoryWriteResult.rejected(rejection);
+    }
+
+    final outcome = await awaitWriteOutcome(
+      _categoriesCollection(uid).doc(categoryId).update({
+        'deleted': true,
+        'updated_at': FieldValue.serverTimestamp(),
+      }),
+    );
+    return CategoryWriteResult.written(outcome);
+  }
+
+  Future<CategoryWriteResult> deleteSubcategory({
+    required String categoryUuid,
+    required String subcategoryUuid,
+  }) async {
+    final uid = userId.trim();
+    final categoryId = categoryUuid.trim();
+    final subcategoryId = subcategoryUuid.trim();
+    if (uid.isEmpty || categoryId.isEmpty || subcategoryId.isEmpty) {
+      return const CategoryWriteResult.rejected(
+        CategoryWriteRejection.checkUnknown,
+      );
+    }
+
+    final decision = await checkCanDelete(
+      categoryUuid: categoryId,
+      subcategoryUuid: subcategoryId,
+    );
+    final rejection = decision.rejection;
+    if (rejection != null) {
+      return CategoryWriteResult.rejected(rejection);
+    }
+
+    final outcome = await awaitWriteOutcome(
+      _subcategoriesCollection(uid, categoryId)
+          .doc(subcategoryId)
+          .update({
+            'deleted': true,
+            'updated_at': FieldValue.serverTimestamp(),
+          }),
+    );
+    return CategoryWriteResult.written(outcome);
+  }
+
+  // ============================================================
   // AUD-061 — πραγματική default υποκατηγορία
   // ============================================================
 
@@ -594,13 +1041,13 @@ class CategoriesProvider extends ChangeNotifier {
     }
 
     const name = SubcategoryPolicy.defaultSubcategoryName;
-    final normalizedName = name.trim().toLowerCase();
+    final normalizedName = CategoryLifecyclePolicy.nameKey(name);
     final fixedId = SubcategoryPolicy.defaultSubcategoryDocId;
     final raw =
         _subcategoriesByCategory[categoryUuid] ?? const <SubcategoryModel>[];
 
     bool matchesName(SubcategoryModel s) =>
-        s.name.trim().toLowerCase() == normalizedName;
+        CategoryLifecyclePolicy.nameKey(s.name) == normalizedName;
 
     final nameMatches = raw.where(matchesName).toList();
 
@@ -624,12 +1071,7 @@ class CategoriesProvider extends ChangeNotifier {
       fixedIdOccupied: fixedIdOccupied,
     );
 
-    final collection = FirebaseFirestore.instance
-        .collection('users')
-        .doc(uid)
-        .collection('categories')
-        .doc(categoryUuid)
-        .collection('subcategories');
+    final collection = _subcategoriesCollection(uid, categoryUuid);
 
     switch (plan) {
       case DefaultSubcategoryPlan.useActive:
@@ -758,7 +1200,7 @@ class CategoriesProvider extends ChangeNotifier {
     for (final sub in raw) {
       if (!sub.deleted &&
           !sub.hidden &&
-          sub.name.trim().toLowerCase() == normalizedName) {
+          CategoryLifecyclePolicy.nameKey(sub.name) == normalizedName) {
         return sub;
       }
     }

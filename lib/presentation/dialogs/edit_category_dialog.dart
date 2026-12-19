@@ -7,6 +7,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
+import 'package:family_economy/core/utils/category_lifecycle_policy.dart';
 import 'package:family_economy/core/utils/icon_mapper.dart';
 
 class EditCategoryDialog extends StatefulWidget {
@@ -129,6 +130,7 @@ class _EditCategoryDialogState extends State<EditCategoryDialog> {
                   child: TextField(
                     controller: _nameController,
                     autofocus: true,
+                    maxLength: CategoryLifecyclePolicy.maxNameLength,
                     onChanged: (_) {
                       if (_nameError != null) {
                         setState(() => _nameError = null);
@@ -340,17 +342,20 @@ class _EditCategoryDialogState extends State<EditCategoryDialog> {
                       flex: 2,
                       child: ElevatedButton(
                         onPressed: () {
-                          final newName = _nameController.text.trim();
+                          final validation =
+                              CategoryNameValidation.validate(
+                                _nameController.text,
+                              );
 
-                          if (newName.isEmpty) {
-                            const message = 'Το όνομα δεν μπορεί να είναι κενό';
+                          if (!validation.isValid) {
+                            final message = validation.message!;
                             setState(() => _nameError = message);
                             AccessibilityService.announceError(message);
                             return;
                           }
 
                           Navigator.of(context).pop({
-                            'name': newName,
+                            'name': validation.normalizedName,
                             'icon_index': _selectedIconIndex,
                           });
                         },

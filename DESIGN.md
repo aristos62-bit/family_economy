@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.4.20+60`** (`pubspec.yaml`) |
+| App version | **`2.4.21+61`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,17 +131,17 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.4.20+60)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.4.21+61)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
    ├── Windows   Runner.rc         FLUTTER_VERSION* (flutter_tools/cmake)   (auto)
    ├── Web       build/web/version.json                                     (auto)
    │
-   └── build_and_setup_final.bat  APP_VER=2.4.20 · BUILD_NO=60   (από pubspec, STEP 0)
-         ├── APK      FamilyBudget_v2.4.20.apk
+   └── build_and_setup_final.bat  APP_VER=2.4.21 · BUILD_NO=61   (από pubspec, STEP 0)
+         ├── APK      FamilyBudget_v2.4.21.apk
          └── ISCC /DMyAppVersion /DMyBuildNo /DMyOutputBase
-               └── FamilyBudgetSetup_v2.4.20.exe   (FileVersion 2.4.20.60)
+               └── FamilyBudgetSetup_v2.4.21.exe   (FileVersion 2.4.21.61)
 ```
 
 **Κανόνες παραγωγής (R1–R5):**
@@ -154,7 +154,7 @@ pubspec.yaml  (version: 2.4.20+60)       ← ΜΟΝΟ εδώ αλλάζει η �
 | **R4** | Κάθε παραδοτέο φέρει την έκδοση **στο όνομα** | `FamilyBudget_v2.1.2.apk`, `FamilyBudgetSetup_v2.1.2.exe` |
 | **R5** | Κάθε release = **tag** | `v2.1.0` στο commit του release |
 
-Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.20 (build 60)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
+Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.21 (build 61)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
 
 #### 1.5.3 Πίνακας απόφασης
 
@@ -323,6 +323,8 @@ lib/
       budget_edit_policy.dart                  # E106/E135–E138: prefill/plan/groupActionMembers/carryPreservedToGroup/totalUsed (καθαρό Dart)
       budget_spent_sync_policy.dart            # E101: fingerprint/range για τον μοναδικό δρόμο spent (καθαρό Dart)
       calendar_date_policy.dart                # E140/E141: dateOnly/dayAfter/addDays/startOfWeek/endOfWeek, χωρίς DST (καθαρό Dart)
+      category_budget_usage.dart               # E150: μέτρηση ενεργών budgets με strict gate + διπλό match (καθαρό Dart)
+      category_lifecycle_policy.dart           # E150: όριο ονόματος 200, nameKey, display order, typed απορρίψεις/απόφαση διαγραφής (καθαρό Dart)
       chart_helpers.dart
       currency_formatter.dart
       debug_config.dart                        # _debug = false (logs OFF)
@@ -359,7 +361,7 @@ lib/
   providers/                       # ChangeNotifier (6/7 με StreamSubscription· όχι το ThemeProvider)
     accounts_provider.dart         # AccountModel + AccountsProvider (local balance deltas)
     budgets_provider.dart          # Budgets + in-memory spent· E137/E139: κανένα auto cleanup, typed ενιαία ordered chunked batch writes
-    categories_provider.dart       # CategoryModel, SubcategoryModel + firstLoad flag
+    categories_provider.dart       # CategoryModel, SubcategoryModel + firstLoad flag· E150 typed lifecycle/delete-check
     notifications_provider.dart    # Notifications + offline-first scheduling + recurring engine
     tags_provider.dart             # TagModel, TagColorUtil + optimistic CRUD
     theme_provider.dart            # ThemeMode (SharedPreferences, χωρίς Firestore)
@@ -507,7 +509,7 @@ lib/
 | Provider | Ευθύνη | Ιδιαιτερότητα |
 |---|---|---|
 | `AccountsProvider` | Λίστα λογαριασμών + **εξαιρέσεις από το σύνολο** (E27) | `updateAccountBalance` **ενεργή** (εγγραφή E20)· οι εξαιρέσεις ζουν εδώ (getter/setter, prefs) ώστε Λογαριασμοί & `graf_4` να δείχνουν το ίδιο σύνολο· η νεκρή `applyLocalBalanceDelta` **αφαιρέθηκε** (E22) |
-| `CategoriesProvider` | Categories + subcategories | `firstLoad` flag για UI readiness· `ensureDefaultSubcategory` (AUD-061) γράφει πραγματική default υποκατηγορία «Χωρίς Υποκατηγορία» (E122 — κοινό όνομα για έσοδα/έξοδα· σταθερό id ή auto id, μόνο επιτρεπτά πεδία) |
+| `CategoriesProvider` | Categories + subcategories | `firstLoad` flag για UI readiness· `ensureDefaultSubcategory` (AUD-061) γράφει πραγματική default υποκατηγορία «Χωρίς Υποκατηγορία» (E122 — κοινό όνομα για έσοδα/έξοδα· σταθερό id ή auto id, μόνο επιτρεπτά πεδία, normalization με `nameKey`)· **E150:** typed lifecycle CRUD (`create/update/delete…`), `CategoryWriteResult` = written|rejected, `checkCanDelete` server-only (`Source.server` + 5″ → `unknown`) με re-check μέσα στη διαγραφή, lazy `_db` (προαιρετικό `db`), strict budget gate + διπλό match (βλ. §5.20) |
 | `TransactionsProvider` | Transactions ανά περίοδο | Cache + φίλτρα· E140: ημερολογιακά όρια ημερομηνιών (`CalendarDatePolicy`)· `getTransactionsForPeriod` επιστρέφει **μόνο εφαρμοσμένες** κινήσεις (E110, default· opt-in `includePendingScheduled`)· `isPeriodReady` (ενεργός listener + cache + εύρος) για spent· **E118:** listeners με lease ανά period key (`core/utils/period_lease_policy.dart`) — `retainPeriod`/`releasePeriod`· ο listener κλείνει μόνο όταν φύγει ο τελευταίος κάτοχος, το cache μένει· 9 σελίδες (Ημερολόγιο, stats3, Προϋπολογισμός, input budget, graf_1/2/3/5/7) |
 | `BudgetsProvider` | Budgets + spent | **Μία** διαδρομή: `syncSpentFromCache` + fingerprint (βλ. §5.6)· **E137:** κανένας αυτόματος καθαρισμός ορφανών· **E139:** typed `WriteOutcomeResult`, ενιαία σειρά saves→deletes σε chunks ≤499, optimistic rollback/denied banners (βλ. §8.9) |
 | `NotificationsProvider` | Ειδοποιήσεις + scheduling | Timer **2 λεπτών** για catch-up recurring |
@@ -790,6 +792,21 @@ machine-first, ώστε το `1.500` σε String του Firestore να σημα�
 
 **Φρουροί:** `test/unit/core/utils/report_selection_test.dart`, `stats4_policy_test.dart`, `stats4_budget_page_test.dart`.
 
+### 5.20 Κύκλος ζωής κατηγοριών/υποκατηγοριών (E150)
+
+| Στοιχείο | Ρόλος |
+|---|---|
+| `CategoryLifecyclePolicy` (`core/utils/category_lifecycle_policy.dart`, καθαρό Dart) | Ένα σημείο αλήθειας για όνομα/σειρά/απορρίψεις: `CategoryNameValidation` (trim, κενό, max **200 code points/runes** — ίδιο με `strMax(name, 200)`), `CategoryLifecyclePolicy.nameKey` (trim + σύμπτυξη κενών + lowercase + τελικό `ς`→`σ`), `nextDisplayOrder` (max+1 από raw docs· κενό → 1), typed `CategoryWriteRejection` (empty/tooLong/duplicate/blocked/unknown) και `CategoryDeleteDecision` (allowed/blockedTransactions/blockedBudgets/unknown) |
+| `CategoryBudgetUsage` (`core/utils/category_budget_usage.dart`, καθαρό Dart) | Μέτρηση **ενεργών** budgets για το gate διαγραφής: strict `deleted == false && is_active == true` (legacy χωρίς `is_active` ή ανενεργά δεν μπλοκάρουν)· match **πάντα** `category_id` και, για υποκατηγορία, **και** `subcategory_id` (τα `sub-1…n` επαναλαμβάνονται ανά κατηγορία) |
+| `CategoriesProvider` | Όλα τα reads/writes μέσω lazy `_db` (`FirebaseFirestore? db` προαιρετικό στον constructor). `checkCanDelete`: `Source.server` + timeout **5″**· transactions `category_id`+`deleted:false` (+`subcategory_id`), μετά budgets `category_id`+`deleted:false`+`is_active:true` (+`subcategory_id`), `limit(1)`· κάθε σφάλμα/timeout/offline → `unknown` (καμία διαγραφή). Τα `deleteCategory`/`deleteSubcategory` **επαναλαμβάνουν** τον έλεγχο πριν το write. Writes μόνο επιτρεπτά πεδία: update `name`/`icon_index`/`updated_at`, delete `deleted`/`updated_at`· create πλήρες doc με `display_order` από το policy· client-side μοναδικότητα ονομάτων (L52). `CategoryWriteResult` κρατά **είτε** `WriteOutcome` **είτε** typed rejection — ποτέ μετάφραση rejection σε `failed`. Tests-only hooks: `readQuery`/`readTimeout` |
+| `expense_categories_page.dart` / `income_categories_page.dart` | `Set<String> _checkingIds` ανά σελίδα (κλειδί `cat:<uuid>` / `sub:<cat>:<uuid>`): προσθήκη πριν το `checkCanDelete`, αφαίρεση σε `finally`, αγνόηση διπλού tap (χωρίς spinner/νέο widget). Το `CategoryActionsDialog` παίρνει `deleteDecision` και δείχνει πρώτα το ελληνικό policy μήνυμα· μετά από πραγματική εγγραφή καλείται `AppMessenger.showWriteOutcome`· σε rejection εμφανίζεται μόνο το μήνυμα χωρίς `showWriteOutcome` |
+| `edit_category_dialog.dart` / `category_actions_dialog.dart` | `EditCategoryDialog`: `maxLength: 200` + policy validation/trim, διατηρεί **ακριβώς** `errorText: _nameError` (E81 / `l11_guard_test.dart`). `CategoryActionsDialog`: δυναμικό policy μήνυμα για blocked/unknown, κρύβει το κουμπί διαγραφής όταν `!deleteDecision.canDelete` και δείχνει banner warning |
+| `category_writes_guard_test.dart` | Architecture guard: απαγορεύει απευθείας writes σε `categories`/`subcategories` εκτός allowlist (`onboarding_service`, `scheduled_transactions_service`, `database_cleanup_service`, `categories_provider`) και στενής εξαίρεσης μόνο στο chunk του `transactions_actions_service.dart` με `'type': 'transfer'` + `'is_system': true` + `SetOptions(merge: true)`· ελέγχει checklist markers σελίδων/dialog και απαγορεύει `FirebaseFirestore`/`ConnectivityService`/`MessagePolicy` στις σελίδες |
+
+**Φρουροί:** `test/unit/core/utils/category_lifecycle_policy_test.dart`, `category_budget_usage_test.dart`, `test/unit/providers/categories_provider_test.dart`, `test/unit/presentation/dialogs/category_dialogs_test.dart`, `category_writes_guard_test.dart`.
+
+> **Advisory (L51):** ο έλεγχος διαγραφής δεν είναι atomic guarantee· κίνηση/budget από άλλη συσκευή ή εκκρεμής offline εγγραφή μπορεί να περάσει μετά τον έλεγχο. Γι' αυτό ο έλεγχος επαναλαμβάνεται μέσα στη διαγραφή, αλλά το read→write παράθυρο παραμένει ανοιχτό. **L52:** μοναδικότητα ονόματος μόνο client-side (χωρίς server constraint). **L53:** stale ids σε `included_subcategory_ids` (διαγραμμένη/άγνωστη υποκατηγορία) μένουν ως έχουν· δεν ταιριάζουν σε καμία κίνηση.
+
 ---
 
 ## 6. Firestore μοντέλο
@@ -922,6 +939,8 @@ schema_version (int), schema_updated_at (Timestamp)
 
 Σύνολο: **7** composite indexes (**5 ενεργά + 2 legacy**), `fieldOverrides: []`, όλα `COLLECTION` / `SPARSE_ALL`.
 
+> **E150:** τα queries του `CategoriesProvider.checkCanDelete` είναι **equality-only** (transactions: `category_id`, `deleted`, προαιρετικά `subcategory_id`· budgets: `category_id`, `deleted`, `is_active`, προαιρετικά `subcategory_id`) → index merging· **κανένα νέο composite index** (D3 παραμένει legacy).
+
 > ⚠️ **Deploy:** το CLI διαγράφει indexes που λείπουν από το αρχείο. Ποτέ `--force` και ποτέ «Yes» σε prompt διαγραφής. Το αρχείο πρέπει να είναι **καθρέφτης** του deployed.
 > ✅ **Guard:** `test/unit/core/data/firestore_indexes_test.dart` απαιτεί τα 5 ενεργά signatures (D1, D2, D4, D5, D6).
 
@@ -983,6 +1002,8 @@ exists(/databases/$(database)/documents/users/$(userId))
 **AUD-045 — επαναπρογραμματισμός αποτυχημένης προγραμματισμένης:** στο `update` των `transactions`, το `execution_failed` μπορεί να γίνει `true` μόνο από `false`/απών· η μετάβαση `true→false` επιτρέπεται μόνο μέσω `isRescheduleFailureClear()`: όχι `executed`/`deleted`, `is_scheduled == true`, αύξηση `scheduled_for_date` και μελλοντική τιμή (`> request.time`), `execution_failed_reason == null` και `execution_failed_at == null`. Επιπλέον `execution_failed_reason` (null ή ≤128) και `execution_failed_at` (null ή timestamp) επικυρώνονται όταν αγγίζονται.
 
 **E120 — αναφορές κατηγορίας/υποκατηγορίας:** το `create` (πλήρες, όχι tombstone) και κάθε `update` που αλλάζει `category_id`/`subcategory_id` απαιτούν `categoryRefOk()`: αν υπάρχει `category_id`, πρέπει να υπάρχει το doc `categories/{category_id}` και `deleted != true`· αν υπάρχει `subcategory_id`, αντίστοιχα το nested `subcategories/{subcategory_id}` (ίδιοι έλεγχοι). Ελέγχεται **μόνο** το `deleted` — μια `hidden` αναφορά επιτρέπεται για παλιές κινήσεις· οι μεταφορές (`transaction_type == 'transfer'`) εξαιρούνται· αν το `category_id` λείπει/null, ο έλεγχος περνά (legacy). Το `categoryReferenceChanged()` περιορίζει τον έλεγχο στα updates που όντως αλλάζουν αναφορά, ώστε τα υπόλοιπα (π.χ. εκτέλεση scheduled) να μένουν φθηνά. Κόστος: 2 access calls ανά doc (έως 4 για κατηγορία+υποκατηγορία).
+
+**E150 — κατηγορίες/υποκατηγορίες (χωρίς αλλαγή rules):** `name` ≤ 200 code points (`strMax(name, 200)` — `String.size()`, ίδιο με τα client runes) σε create/update· explicit allowlists σε create/update (category update επιτρέπει μόνο `name`, `icon_index`, `color`, `is_system`, `hidden`, `display_order`, `updated_at`, `deleted`, `created_at` μόνο transfer, `last_modified_device_id`· subcategory update μόνο `name`, `icon_index`, `updated_at`, `deleted`) και `categoryActive(categoryId)` σε subcategory create/update. Δεν υπάρχει server-side name uniqueness (L52) ούτε server-side block διαγραφής (L51).
 
 Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rules` (αποτελέσματα και αναλυτικές περιπτώσεις: `oldsessions/`).
 
@@ -1105,6 +1126,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 - **E143:** αφαιρέθηκαν debug prints UUID/ποσών από `_moveGroupedBudget`.
 - **E148:** «Στόχος Εξοικονόμησης»: εξαιρέσεις λογαριασμών/κατηγοριών/υποκατηγοριών πριν από Μ.Ο./πρόταση (`ReportSelection` + `MovementSumPolicy.optionsFor(MovementSurface.stats4, ...)`), snapshot επιλογής/σημειώσεων στο `_CalcInput`, σημείωση «Εξαιρούνται: …» σε αποτελέσματα/διάλογο/εξαγωγές, loading guard και validation, προειδοποίηση για διαγραφή παλιών budgets εξαιρούμενων κατηγοριών.
 - **E149 (follow-up E148):** τα budgets του stats4 αποθηκεύουν προαιρετικό scope επιλογών (`included_account_ids` / `included_subcategory_ids`, βλ. §6.2): `Stats4Policy.budgetScope(...)` υπολογίζεται στο `_computeOutcome` από το snapshot επιλογής και τους καταλόγους (πλήρης επιλογή → `null`, μερική → ταξινομημένη λίστα, ανά κατηγορία subcategory scopes), φυλάσσεται στο `_CalcOutcome.scope`/`_lastScope` και περνά στον `_saveBudgets`· ο διάλογος εξηγεί ότι θα μετρά μόνο τις επιλεγμένες κινήσεις· το `matchesTransaction` εφαρμόζει τομή με `account_id` και, για category budgets, subcategory scope· στην επεξεργασία (`input_budget_page`, `BudgetEditPolicy.carryPreservedToGroup`) διατηρείται το scope του `existing` (account scope μόνο αν μείνει ίδιος ο λογαριασμός, αλλιώς καθαρίζεται· subcategory scope διατηρείται)· `_budgetKey` του `budget_spent_sync_policy` περιλαμβάνει το scope ώστε αλλαγή scope να επανυπολογίζει το Spent· `firestore.rules` ελέγχει προαιρετικά `optionalIdListOk` (list ≤ 100) στα budgets.
+- **E150/L53:** stale ids σε `included_subcategory_ids` (διαγραμμένη/άγνωστη υποκατηγορία) δεν καθαρίζονται αυτόματα· παραμένουν στο budget και απλώς δεν ταιριάζουν σε καμία κίνηση.
 - `BudgetsProvider` έχει `_disposed` guard σε listeners/`notifyListeners()`.
 
 ### 8.10 Accessibility
@@ -1246,6 +1268,9 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 | L48 | **AUD-047 «Κατάλαβα» = όλα:** καθαρίζει όλα τα rejected, όχι μόνο τα 3 που φαίνονται· η υπόδειξη το δηλώνει ρητά | §5.17 |
 | L49 | **Budget offline (E139):** δεν υπάρχει persistent budget journal· στο Web (memory-only cache) queued budget writes χάνονται με reload — μόνο μη-persistent warning 8″· σε Android/Windows μένουν στην τοπική ουρά Firestore | §8.3, §8.9 |
 | L50 | **Διάλογοι αποτυχημένων (AUD-046):** η ροή δεν ξεκινά όταν η εφαρμογή είναι background/locked/obscured/άλλη διαδρομή/άλλο tab — μένει εκκρεμής και ξαναδοκιμάζει σε resume/unlock/obscure-off/online/tab «Αρχική»/rebuild· το resume check έχει throttle 30″ (`shouldRunResumeCheck`)· offline το startup/resume ανοίγει τους διαλόγους (η διαγραφή και ο επαναπρογραμματισμός είναι online-only· offline εμφανίζεται μήνυμα σύνδεσης πριν το date picker)· σε mid-swipe ο timer μπορεί να δει `_selectedIndex == 0` πριν ολοκληρωθεί η αλλαγή· χωρίς widget tests HomePage (L46) | §5.11, §8.8 |
+| L51 | **Advisory delete check (E150):** ο έλεγχος διαγραφής κατηγορίας/υποκατηγορίας (`Source.server` + 5″ timeout) δεν είναι atomic με το write· κίνηση/budget από άλλη συσκευή ή εκκρεμής offline εγγραφή μπορεί να περάσει μετά τον έλεγχο (offline/timeout → `unknown`, καμία διαγραφή)· ο έλεγχος επαναλαμβάνεται μέσα στη διαγραφή αλλά το read→write παράθυρο μένει | §5.20, §8.9 |
+| L52 | **Name uniqueness client-side (E150):** η μοναδικότητα ονόματος κατηγορίας/υποκατηγορίας ελέγχεται μόνο στον client από τον τοπικό κατάλογο (`nameKey`: trim/κενά/lowercase/τελικό σίγμα)· δύο συσκευές offline μπορούν να δημιουργήσουν ίδιο όνομα — δεν υπάρχει server constraint | §5.20 |
+| L53 | **Stale `included_subcategory_ids` (E150):** ids υποκατηγοριών που διαγράφηκαν/λείπουν μένουν στα budgets χωρίς αυτόματο καθαρισμό· απλώς δεν ταιριάζουν σε καμία κίνηση | §8.9 |
 
 ---
 

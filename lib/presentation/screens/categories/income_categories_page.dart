@@ -6,19 +6,17 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/session/session_scope.dart';
-import 'package:family_economy/core/services/connectivity_service.dart';
+import 'package:family_economy/core/utils/category_lifecycle_policy.dart';
 import 'package:family_economy/core/utils/icon_mapper.dart';
 import 'package:family_economy/providers/categories_provider.dart';
 import 'package:family_economy/presentation/dialogs/category_actions_dialog.dart';
 import 'package:family_economy/presentation/dialogs/edit_category_dialog.dart';
 import 'package:family_economy/presentation/dialogs/create_type_selector_dialog.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
-import 'package:family_economy/core/utils/message_policy.dart';
 
 class IncomeCategoriesPage extends StatefulWidget {
   const IncomeCategoriesPage({super.key});
@@ -29,6 +27,10 @@ class IncomeCategoriesPage extends StatefulWidget {
 
 class _IncomeCategoriesPageState extends State<IncomeCategoriesPage> {
   final Set<String> _expandedCategories = {};
+
+  /// E150: κλειδιά ελέγχου διαγραφής που βρίσκονται σε εξέλιξη (αγνόηση
+  /// διπλού tap χωρίς spinner/νέο widget).
+  final Set<String> _checkingIds = {};
 
   @override
   void initState() {
@@ -42,7 +44,6 @@ class _IncomeCategoriesPageState extends State<IncomeCategoriesPage> {
   @override
   Widget build(BuildContext context) {
     final userId = context.session.userId;
-    final isOffline = context.watch<ConnectivityService>().isOffline;
 
     return ChangeNotifierProvider<CategoriesProvider>(
       create: (_) => CategoriesProvider(userId: userId),
@@ -74,7 +75,7 @@ class _IncomeCategoriesPageState extends State<IncomeCategoriesPage> {
                   return _buildEmptyState();
                 }
 
-                return _buildCategoriesList(categories, provider, isOffline);
+                return _buildCategoriesList(categories, provider);
               },
             ),
           ),
@@ -181,7 +182,6 @@ class _IncomeCategoriesPageState extends State<IncomeCategoriesPage> {
   Widget _buildCategoriesList(
     List<CategoryModel> categories,
     CategoriesProvider provider,
-    bool isOffline,
   ) {
     return ListView.builder(
       padding: EdgeInsets.fromLTRB(
@@ -202,7 +202,6 @@ class _IncomeCategoriesPageState extends State<IncomeCategoriesPage> {
           category: category,
           subcategories: subcategories,
           isExpanded: isExpanded,
-          isOffline: isOffline,
           onToggleExpand: () {
             setState(() {
               if (isExpanded) {
@@ -227,15 +226,23 @@ class _IncomeCategoriesPageState extends State<IncomeCategoriesPage> {
   }
 
   Future<void> _handleCategoryTap(CategoryModel category) async {
-    // Έλεγχος αν έχει συναλλαγές
-    final canDelete = await _canDeleteCategory(category.uuid);
+    final provider = context.read<CategoriesProvider>();
+    final key = 'cat:${category.uuid}';
+    if (!_checkingIds.add(key)) return;
+
+    CategoryDeleteDecision decision;
+    try {
+      decision = await provider.checkCanDelete(categoryUuid: category.uuid);
+    } finally {
+      _checkingIds.remove(key);
+    }
 
     if (!mounted) return;
 
     final action = await showDialog<String>(
       context: context,
       builder: (dialogContext) =>
-          CategoryActionsDialog(title: category.name, canDelete: canDelete),
+          CategoryActionsDialog(title: category.name, deleteDecision: decision),
     );
 
     if (!mounted || action == null || action == 'cancel') return;
@@ -251,14 +258,28 @@ class _IncomeCategoriesPageState extends State<IncomeCategoriesPage> {
     CategoryModel category,
     SubcategoryModel subcategory,
   ) async {
-    final canDelete = await _canDeleteSubcategory(subcategory.uuid);
+    final provider = context.read<CategoriesProvider>();
+    final key = 'sub:${category.uuid}:${subcategory.uuid}';
+    if (!_checkingIds.add(key)) return;
+
+    CategoryDeleteDecision decision;
+    try {
+      decision = await provider.checkCanDelete(
+        categoryUuid: category.uuid,
+        subcategoryUuid: subcategory.uuid,
+      );
+    } finally {
+      _checkingIds.remove(key);
+    }
 
     if (!mounted) return;
 
     final action = await showDialog<String>(
       context: context,
-      builder: (dialogContext) =>
-          CategoryActionsDialog(title: subcategory.name, canDelete: canDelete),
+      builder: (dialogContext) => CategoryActionsDialog(
+        title: subcategory.name,
+        deleteDecision: decision,
+      ),
     );
 
     if (!mounted || action == null || action == 'cancel') return;
@@ -268,6 +289,26 @@ class _IncomeCategoriesPageState extends State<IncomeCategoriesPage> {
     } else if (action == 'delete') {
       await _deleteSubcategory(category, subcategory);
     }
+  }
+
+  void _showWriteResult(
+    BuildContext ctx,
+    CategoryWriteResult result, {
+    required String successText,
+    required String failureAction,
+  }) {
+    if (!mounted) return;
+    final rejection = result.rejection;
+    if (rejection != null) {
+      AppMessenger.error(ctx, rejection.message);
+      return;
+    }
+    AppMessenger.showWriteOutcome(
+      ctx,
+      result.outcomeResult!,
+      successText: successText,
+      failureAction: failureAction,
+    );
   }
 
   Future<void> _editCategory(CategoryModel category) async {
@@ -283,29 +324,20 @@ class _IncomeCategoriesPageState extends State<IncomeCategoriesPage> {
 
     if (!mounted || result == null) return;
 
-    try {
-      final userId = context.session.userId;
+    final provider = context.read<CategoriesProvider>();
+    final writeResult = await provider.updateCategory(
+      categoryUuid: category.uuid,
+      name: result['name'] as String,
+      iconIndex: result['icon_index'] as int?,
+    );
 
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .collection('categories')
-          .doc(category.uuid)
-          .update({
-            'name': result['name'],
-            'icon_index': result['icon_index'],
-            'updated_at': FieldValue.serverTimestamp(),
-          });
-
-      if (!mounted) return;
-      AppMessenger.success(context, 'Η κατηγορία ενημερώθηκε επιτυχώς');
-    } catch (e) {
-      if (!mounted) return;
-      AppMessenger.error(
-        context,
-        MessagePolicy.fromError(e, action: 'ενημέρωσης κατηγορίας'),
-      );
-    }
+    if (!mounted) return;
+    _showWriteResult(
+      context,
+      writeResult,
+      successText: 'Η κατηγορία ενημερώθηκε επιτυχώς',
+      failureAction: 'ενημέρωσης κατηγορίας',
+    );
   }
 
   Future<void> _editSubcategory(
@@ -324,31 +356,21 @@ class _IncomeCategoriesPageState extends State<IncomeCategoriesPage> {
 
     if (!mounted || result == null) return;
 
-    try {
-      final userId = context.session.userId;
+    final provider = context.read<CategoriesProvider>();
+    final writeResult = await provider.updateSubcategory(
+      categoryUuid: category.uuid,
+      subcategoryUuid: subcategory.uuid,
+      name: result['name'] as String,
+      iconIndex: result['icon_index'] as int?,
+    );
 
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .collection('categories')
-          .doc(category.uuid)
-          .collection('subcategories')
-          .doc(subcategory.uuid)
-          .update({
-            'name': result['name'],
-            'icon_index': result['icon_index'],
-            'updated_at': FieldValue.serverTimestamp(),
-          });
-
-      if (!mounted) return;
-      AppMessenger.success(context, 'Η υποκατηγορία ενημερώθηκε επιτυχώς');
-    } catch (e) {
-      if (!mounted) return;
-      AppMessenger.error(
-        context,
-        MessagePolicy.fromError(e, action: 'ενημέρωσης υποκατηγορίας'),
-      );
-    }
+    if (!mounted) return;
+    _showWriteResult(
+      context,
+      writeResult,
+      successText: 'Η υποκατηγορία ενημερώθηκε επιτυχώς',
+      failureAction: 'ενημέρωσης υποκατηγορίας',
+    );
   }
 
   Future<void> _deleteCategory(CategoryModel category) async {
@@ -379,29 +401,18 @@ class _IncomeCategoriesPageState extends State<IncomeCategoriesPage> {
 
     if (!mounted || confirmed != true) return;
 
-    try {
-      final userId = context.session.userId;
+    final provider = context.read<CategoriesProvider>();
+    final writeResult = await provider.deleteCategory(
+      categoryUuid: category.uuid,
+    );
 
-      // Soft delete
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .collection('categories')
-          .doc(category.uuid)
-          .update({
-            'deleted': true,
-            'updated_at': FieldValue.serverTimestamp(),
-          });
-
-      if (!mounted) return;
-      AppMessenger.success(context, 'Η κατηγορία διαγράφηκε επιτυχώς');
-    } catch (e) {
-      if (!mounted) return;
-      AppMessenger.error(
-        context,
-        MessagePolicy.fromError(e, action: 'διαγραφής κατηγορίας'),
-      );
-    }
+    if (!mounted) return;
+    _showWriteResult(
+      context,
+      writeResult,
+      successText: 'Η κατηγορία διαγράφηκε επιτυχώς',
+      failureAction: 'διαγραφής κατηγορίας',
+    );
   }
 
   Future<void> _deleteSubcategory(
@@ -434,82 +445,25 @@ class _IncomeCategoriesPageState extends State<IncomeCategoriesPage> {
 
     if (!mounted || confirmed != true) return;
 
-    try {
-      final userId = context.session.userId;
+    final provider = context.read<CategoriesProvider>();
+    final writeResult = await provider.deleteSubcategory(
+      categoryUuid: category.uuid,
+      subcategoryUuid: subcategory.uuid,
+    );
 
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .collection('categories')
-          .doc(category.uuid)
-          .collection('subcategories')
-          .doc(subcategory.uuid)
-          .update({
-            'deleted': true,
-            'updated_at': FieldValue.serverTimestamp(),
-          });
-
-      if (!mounted) return;
-      AppMessenger.success(context, 'Η υποκατηγορία διαγράφηκε επιτυχώς');
-    } catch (e) {
-      if (!mounted) return;
-      AppMessenger.error(
-        context,
-        MessagePolicy.fromError(e, action: 'διαγραφής υποκατηγορίας'),
-      );
-    }
-  }
-
-  Future<bool> _canDeleteCategory(String categoryUuid) async {
-    try {
-      final userId = context.session.userId;
-
-      // Έλεγχος για συναλλαγές με αυτή την κατηγορία
-      final transactions = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .collection('transactions')
-          .where('category_id', isEqualTo: categoryUuid)
-          .where('deleted', isEqualTo: false)
-          .limit(1)
-          .get();
-
-      return transactions.docs.isEmpty;
-    } catch (e) {
-      return false;
-    }
-  }
-
-  Future<bool> _canDeleteSubcategory(String subcategoryUuid) async {
-    try {
-      final userId = context.session.userId;
-
-      final transactions = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .collection('transactions')
-          .where('subcategory_id', isEqualTo: subcategoryUuid)
-          .where('deleted', isEqualTo: false)
-          .limit(1)
-          .get();
-
-      return transactions.docs.isEmpty;
-    } catch (e) {
-      return false;
-    }
+    if (!mounted) return;
+    _showWriteResult(
+      context,
+      writeResult,
+      successText: 'Η υποκατηγορία διαγράφηκε επιτυχώς',
+      failureAction: 'διαγραφής υποκατηγορίας',
+    );
   }
   // ============================================================
   // CREATE (Category / Subcategory) - safe context κάτω από Provider
   // ============================================================
 
   Future<void> _handleCreate(BuildContext ctx) async {
-    // Προαιρετικά: αν θες να επιτρέπεις δημιουργία και offline (όπως λες ότι δουλεύει),
-    // ΔΕΝ μπλοκάρουμε εδώ. Απλά ενημερώνουμε.
-    final isOffline = ctx.read<ConnectivityService>().isOffline;
-    if (isOffline) {
-      _showInfo(ctx, 'Offline: θα συγχρονιστεί όταν επανέλθει η σύνδεση');
-    }
-
     final createType = await showDialog<String>(
       context: ctx,
       builder: (_) => const CreateTypeSelectorDialog(categoryType: 'income'),
@@ -541,55 +495,19 @@ class _IncomeCategoriesPageState extends State<IncomeCategoriesPage> {
 
     if (!mounted || result == null) return;
 
-    final newName = (result['name'] as String).trim();
-    if (newName.isEmpty) return;
+    final writeResult = await provider.createCategory(
+      type: 'income',
+      name: result['name'] as String,
+      iconIndex: result['icon_index'] as int?,
+    );
 
-    // Duplicate check (από provider list)
-    final existingNames = provider
-        .getCategoriesByType('income')
-        .map((c) => c.name.toLowerCase().trim())
-        .toList();
-
-    if (existingNames.contains(newName.toLowerCase())) {
-      if (!context.mounted) return;
-      _showError(ctx, 'Η κατηγορία υπάρχει ήδη');
-      return;
-    }
-
-    try {
-      if (!context.mounted) return;
-      final userId = ctx.session.userId;
-
-      // ✅ Καλύτερα από .add(): κρατάμε το id ως uuid για συνέπεια offline/online
-      final docRef = FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .collection('categories')
-          .doc();
-
-      await docRef.set({
-        'uuid': docRef.id,
-        'user_id': userId,
-        'name': newName,
-        'type': 'income',
-        'icon_index': result['icon_index'],
-        'color': null,
-        'is_system': false,
-        'hidden': false,
-        'display_order': existingNames.length,
-        'created_at': FieldValue.serverTimestamp(),
-        'updated_at': FieldValue.serverTimestamp(),
-        'deleted': false,
-      });
-      if (!context.mounted) return;
-      _showSuccess(ctx, 'Η κατηγορία δημιουργήθηκε');
-    } catch (e) {
-      if (!context.mounted) return;
-      _showError(
-        ctx,
-        MessagePolicy.fromError(e, action: 'δημιουργίας κατηγορίας'),
-      );
-    }
+    if (!mounted || !ctx.mounted) return;
+    _showWriteResult(
+      ctx,
+      writeResult,
+      successText: 'Η κατηγορία δημιουργήθηκε',
+      failureAction: 'δημιουργίας κατηγορίας',
+    );
   }
 
   Future<void> _createSubcategory(BuildContext ctx) async {
@@ -616,56 +534,19 @@ class _IncomeCategoriesPageState extends State<IncomeCategoriesPage> {
 
     if (!mounted || result == null) return;
 
-    final newName = (result['name'] as String).trim();
-    if (newName.isEmpty) return;
+    final writeResult = await provider.createSubcategory(
+      categoryUuid: selectedCategory.uuid,
+      name: result['name'] as String,
+      iconIndex: result['icon_index'] as int?,
+    );
 
-    final existingNames = provider
-        .getSubcategoriesForCategory(selectedCategory.uuid)
-        .map((s) => s.name.toLowerCase().trim())
-        .toList();
-
-    if (existingNames.contains(newName.toLowerCase())) {
-      if (!context.mounted) return;
-      _showError(ctx, 'Η υποκατηγορία υπάρχει ήδη σε αυτή την κατηγορία');
-      return;
-    }
-
-    try {
-      if (!context.mounted) return;
-      final userId = ctx.session.userId;
-
-      final docRef = FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .collection('categories')
-          .doc(selectedCategory.uuid)
-          .collection('subcategories')
-          .doc();
-
-      await docRef.set({
-        'uuid': docRef.id,
-        'user_id': userId,
-        'category_id': selectedCategory.uuid,
-        'name': newName,
-        'icon_index': result['icon_index'],
-        'color': null,
-        'is_system': false,
-        'hidden': false,
-        'display_order': existingNames.length,
-        'created_at': FieldValue.serverTimestamp(),
-        'updated_at': FieldValue.serverTimestamp(),
-        'deleted': false,
-      });
-
-      if (!context.mounted) return;
-      _showSuccess(ctx, 'Η υποκατηγορία δημιουργήθηκε');
-    } catch (e) {
-      if (!context.mounted) return;
-      _showError(
-        ctx,
-        MessagePolicy.fromError(e, action: 'δημιουργίας υποκατηγορίας'),
-      );
-    }
+    if (!mounted || !ctx.mounted) return;
+    _showWriteResult(
+      ctx,
+      writeResult,
+      successText: 'Η υποκατηγορία δημιουργήθηκε',
+      failureAction: 'δημιουργίας υποκατηγορίας',
+    );
   }
 
   Future<CategoryModel?> _showCategorySelector(
@@ -733,14 +614,6 @@ class _IncomeCategoriesPageState extends State<IncomeCategoriesPage> {
   // Snack helpers (χωρίς να αλλάξουμε τα δικά σου patterns)
   // ============================================================
 
-  void _showSuccess(BuildContext ctx, String message) {
-    AppMessenger.success(ctx, message);
-  }
-
-  void _showInfo(BuildContext ctx, String message) {
-    AppMessenger.warning(ctx, message);
-  }
-
   void _showError(BuildContext ctx, String message) {
     AppMessenger.error(ctx, message);
   }
@@ -754,7 +627,6 @@ class _CategoryCard extends StatelessWidget {
   final CategoryModel category;
   final List<SubcategoryModel> subcategories;
   final bool isExpanded;
-  final bool isOffline;
   final VoidCallback onToggleExpand;
   final VoidCallback onCategoryTap;
   final void Function(SubcategoryModel) onSubcategoryTap;
@@ -763,7 +635,6 @@ class _CategoryCard extends StatelessWidget {
     required this.category,
     required this.subcategories,
     required this.isExpanded,
-    required this.isOffline,
     required this.onToggleExpand,
     required this.onCategoryTap,
     required this.onSubcategoryTap,
