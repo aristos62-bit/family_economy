@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.4.19+59`** (`pubspec.yaml`) |
+| App version | **`2.4.20+60`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,17 +131,17 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.4.19+59)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.4.20+60)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
    ├── Windows   Runner.rc         FLUTTER_VERSION* (flutter_tools/cmake)   (auto)
    ├── Web       build/web/version.json                                     (auto)
    │
-   └── build_and_setup_final.bat  APP_VER=2.4.19 · BUILD_NO=59   (από pubspec, STEP 0)
-         ├── APK      FamilyBudget_v2.4.19.apk
+   └── build_and_setup_final.bat  APP_VER=2.4.20 · BUILD_NO=60   (από pubspec, STEP 0)
+         ├── APK      FamilyBudget_v2.4.20.apk
          └── ISCC /DMyAppVersion /DMyBuildNo /DMyOutputBase
-               └── FamilyBudgetSetup_v2.4.19.exe   (FileVersion 2.4.19.59)
+               └── FamilyBudgetSetup_v2.4.20.exe   (FileVersion 2.4.20.60)
 ```
 
 **Κανόνες παραγωγής (R1–R5):**
@@ -154,7 +154,7 @@ pubspec.yaml  (version: 2.4.19+59)       ← ΜΟΝΟ εδώ αλλάζει η �
 | **R4** | Κάθε παραδοτέο φέρει την έκδοση **στο όνομα** | `FamilyBudget_v2.1.2.apk`, `FamilyBudgetSetup_v2.1.2.exe` |
 | **R5** | Κάθε release = **tag** | `v2.1.0` στο commit του release |
 
-Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.19 (build 59)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
+Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.20 (build 60)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
 
 #### 1.5.3 Πίνακας απόφασης
 
