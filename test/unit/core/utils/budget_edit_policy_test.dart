@@ -9,6 +9,8 @@ BudgetModel _budget({
   String? categoryId,
   String? subcategoryId,
   String? accountId,
+  List<String>? includedAccountIds,
+  List<String>? includedSubcategoryIds,
   DateTime? startDate,
   DateTime? endDate,
   double amount = 0,
@@ -23,6 +25,8 @@ BudgetModel _budget({
     categoryId: categoryId,
     subcategoryId: subcategoryId,
     accountId: accountId,
+    includedAccountIds: includedAccountIds,
+    includedSubcategoryIds: includedSubcategoryIds,
     periodType: 'monthly',
     startDate: startDate ?? DateTime(2026, 11, 1),
     endDate: endDate ?? DateTime(2026, 11, 30),
@@ -584,6 +588,66 @@ void main() {
       expect(carried.single.uuid, 'b-old');
       expect(carried.single.name, isNull);
       expect(carried.single.accountId, isNull);
+    });
+
+    test('E149: carryPreservedToGroup διατηρεί scope όταν ο λογαριασμός μένει ίδιος',
+        () {
+      final old = _budget(
+        uuid: 'b-old',
+        budgetType: 'category',
+        categoryId: 'c1',
+        name: 'Παλιό',
+        accountId: 'a1',
+        includedAccountIds: const ['a1', 'a2'],
+        includedSubcategoryIds: const ['s1'],
+      );
+      final identity = BudgetEditGroupIdentity(
+        name: 'Νέο Όνομα',
+        accountId: 'a1',
+        periodType: 'yearly',
+        startDate: DateTime(2027, 1, 1),
+        endDate: DateTime(2027, 12, 31),
+      );
+
+      final carried = BudgetEditPolicy.carryPreservedToGroup(
+        preserved: [old],
+        identity: identity,
+        updatedAt: DateTime(2026, 12, 19),
+      );
+
+      expect(carried, hasLength(1));
+      expect(carried.single.includedAccountIds, ['a1', 'a2']);
+      expect(carried.single.includedSubcategoryIds, ['s1']);
+    });
+
+    test('E149: carryPreservedToGroup καθαρίζει account scope όταν αλλάζει λογαριασμός',
+        () {
+      final old = _budget(
+        uuid: 'b-old',
+        budgetType: 'category',
+        categoryId: 'c1',
+        name: 'Παλιό',
+        accountId: 'a1',
+        includedAccountIds: const ['a1', 'a2'],
+        includedSubcategoryIds: const ['s1'],
+      );
+      final identity = BudgetEditGroupIdentity(
+        name: 'Νέο Όνομα',
+        accountId: 'a2',
+        periodType: 'yearly',
+        startDate: DateTime(2027, 1, 1),
+        endDate: DateTime(2027, 12, 31),
+      );
+
+      final carried = BudgetEditPolicy.carryPreservedToGroup(
+        preserved: [old],
+        identity: identity,
+        updatedAt: DateTime(2026, 12, 19),
+      );
+
+      expect(carried, hasLength(1));
+      expect(carried.single.includedAccountIds, isNull);
+      expect(carried.single.includedSubcategoryIds, ['s1']);
     });
   });
 

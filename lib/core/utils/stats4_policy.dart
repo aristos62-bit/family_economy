@@ -6,10 +6,12 @@
 // - Ημέρες συμπεριλαμβανομένων, ανεξάρτητες από αλλαγή ώρας (DST).
 // - Προτεινόμενο όριο με στρογγυλοποίηση λεπτών (CurrencyFormatter).
 // - Αντικατάσταση της ίδιας ομάδας προϋπολογισμού (χωρίς διπλότυπα).
+// - E149: scope αποθήκευσης από την επιλογή λογαριασμών/υποκατηγοριών.
 // - Καμία κλήση Flutter/Firebase: μόνο καθαρές συναρτήσεις.
 // ============================================================
 
 import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/report_selection.dart';
 import 'package:family_economy/models/budget_model.dart';
 
 /// Ποιο ιστορικό διάστημα χρησιμοποιείται για τον ημερήσιο μέσο όρο.
@@ -37,6 +39,23 @@ class Stats4WindowResult {
 
   final Stats4Window? window;
   final Stats4WindowIssue? issue;
+}
+
+/// E149: scope που αποθηκεύεται στα budgets του stats4, ώστε το «Spent» τους
+/// να ακολουθεί την επιλογή λογαριασμών/υποκατηγοριών του υπολογισμού.
+class Stats4BudgetScope {
+  const Stats4BudgetScope({
+    this.includedAccountIds,
+    this.includedSubcategoryIdsByCategory =
+        const <String, List<String>?>{},
+  });
+
+  /// `null` = όλοι οι λογαριασμοί (χωρίς περιορισμό).
+  final List<String>? includedAccountIds;
+
+  /// Ανά κατηγορία: `null` = όλες οι ενεργές υποκατηγορίες (χωρίς
+  /// περιορισμό, μαζί με «χωρίς υποκατηγορία»/ορφανές).
+  final Map<String, List<String>?> includedSubcategoryIdsByCategory;
 }
 
 class Stats4Policy {
@@ -169,6 +188,54 @@ class Stats4Policy {
     return remaining > 0
         ? 'Εξαιρούνται: $shown +$remaining ακόμη'
         : 'Εξαιρούνται: $shown';
+  }
+
+  /// E149: scope αποθήκευσης budget από το snapshot επιλογής και τους
+  /// καταλόγους της ίδιας στιγμής.
+  ///
+  /// - Λογαριασμοί: όλοι οι ορατοί επιλεγμένοι → `null` (χωρίς περιορισμό,
+  ///   ώστε νέοι λογαριασμοί να μετράνε), αλλιώς ταξινομημένη λίστα επιλογών.
+  /// - Υποκατηγορίες ανά επιλεγμένη κατηγορία: όλες οι ενεργές επιλεγμένες
+  ///   → `null` (περιλαμβάνει «χωρίς υποκατηγορία»/ορφανές όπως σήμερα),
+  ///   αλλιώς λίστα μόνο των επιλεγμένων ενεργών.
+  static Stats4BudgetScope budgetScope({
+    required ReportSelection selection,
+    required Iterable<String> visibleAccountIds,
+    required Iterable<String> visibleCategoryIds,
+    required Map<String, List<String>> activeSubcategoryIdsByCategory,
+  }) {
+    final accountList = visibleAccountIds.toList();
+    final allAccountsSelected = accountList.isNotEmpty &&
+        accountList.every((id) => selection.selectedAccounts[id] == true);
+    final includedAccountIds = allAccountsSelected
+        ? null
+        : BudgetModel.normalizeIdList(<String>[
+            for (final id in accountList)
+              if (selection.selectedAccounts[id] == true) id,
+          ]);
+
+    final subcategoryScopes = <String, List<String>?>{};
+    for (final catId in visibleCategoryIds) {
+      if (selection.selectedCategories[catId] != true) continue;
+      final activeSubs =
+          activeSubcategoryIdsByCategory[catId] ?? const <String>[];
+      final subMap =
+          selection.selectedSubcategories[catId] ?? const <String, bool>{};
+      final allSubsSelected =
+          activeSubs.every((id) => subMap[id] == true);
+      subcategoryScopes[catId] = allSubsSelected
+          ? null
+          : BudgetModel.normalizeIdList(<String>[
+              for (final id in activeSubs)
+                if (subMap[id] == true) id,
+            ]);
+    }
+
+    return Stats4BudgetScope(
+      includedAccountIds: includedAccountIds,
+      includedSubcategoryIdsByCategory:
+          Map<String, List<String>?>.unmodifiable(subcategoryScopes),
+    );
   }
 
   /// UUID υπαρχόντων budgets της ίδιας ομάδας (όνομα + όλοι οι λογαριασμοί +

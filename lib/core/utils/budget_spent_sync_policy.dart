@@ -79,6 +79,9 @@ class BudgetSpentSyncPolicy {
       budget.startDate.toIso8601String(),
       budget.endDate.toIso8601String(),
       budget.accountId ?? '',
+      // E149: αλλαγή scope αλλάζει το τι μετράει το Spent → νέο fingerprint.
+      budget.includedAccountIds?.join(',') ?? '',
+      budget.includedSubcategoryIds?.join(',') ?? '',
       budget.categoryId ?? '',
       budget.subcategoryId ?? '',
       budget.budgetType,

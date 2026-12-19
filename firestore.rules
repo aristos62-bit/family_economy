@@ -83,6 +83,12 @@ service cloud.firestore {
         return request.resource.data.keys().size() <= 60;
       }
 
+      // E149: προαιρετική λίστα ids (max 100 στοιχεία)· τα budgets τη γράφουν
+      // μόνο όταν υπάρχει scope.
+      function optionalIdListOk(value) {
+        return value == null || (value is list && value.size() <= 100);
+      }
+
       // Μόνο σε update: το πεδίο προστέθηκε, άλλαξε ή αφαιρέθηκε.
       function touched(name) {
         return name in request.resource.data.diff(resource.data).affectedKeys();
@@ -271,7 +277,11 @@ service cloud.firestore {
           && request.resource.data.updated_at is timestamp
           && 'user_id' in request.resource.data
           && request.resource.data.user_id is string
-          && request.resource.data.user_id == userId;
+          && request.resource.data.user_id == userId
+          && (!('included_account_ids' in request.resource.data)
+              || optionalIdListOk(request.resource.data.included_account_ids))
+          && (!('included_subcategory_ids' in request.resource.data)
+              || optionalIdListOk(request.resource.data.included_subcategory_ids));
         allow update: if isOwner() && subUpdateOk()
           && (!touched('amount')
               || numInRange(request.resource.data.amount, 0, 1000000000))
@@ -283,7 +293,13 @@ service cloud.firestore {
           && (!touched('created_at')
               || request.resource.data.created_at is timestamp)
           && (!touched('updated_at')
-              || request.resource.data.updated_at is timestamp);
+              || request.resource.data.updated_at is timestamp)
+          && (!touched('included_account_ids')
+              || optionalIdListOk(
+                  request.resource.data.get('included_account_ids', null)))
+          && (!touched('included_subcategory_ids')
+              || optionalIdListOk(
+                  request.resource.data.get('included_subcategory_ids', null)));
       }
 
       // ✅ ACCOUNTS

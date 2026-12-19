@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.4.18+58`** (`pubspec.yaml`) |
+| App version | **`2.4.19+59`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,17 +131,17 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.4.18+58)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.4.19+59)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
    ├── Windows   Runner.rc         FLUTTER_VERSION* (flutter_tools/cmake)   (auto)
    ├── Web       build/web/version.json                                     (auto)
    │
-   └── build_and_setup_final.bat  APP_VER=2.4.18 · BUILD_NO=58   (από pubspec, STEP 0)
-         ├── APK      FamilyBudget_v2.4.18.apk
+   └── build_and_setup_final.bat  APP_VER=2.4.19 · BUILD_NO=59   (από pubspec, STEP 0)
+         ├── APK      FamilyBudget_v2.4.19.apk
          └── ISCC /DMyAppVersion /DMyBuildNo /DMyOutputBase
-               └── FamilyBudgetSetup_v2.4.18.exe   (FileVersion 2.4.18.58)
+               └── FamilyBudgetSetup_v2.4.19.exe   (FileVersion 2.4.19.59)
 ```
 
 **Κανόνες παραγωγής (R1–R5):**
@@ -154,7 +154,7 @@ pubspec.yaml  (version: 2.4.18+58)       ← ΜΟΝΟ εδώ αλλάζει η �
 | **R4** | Κάθε παραδοτέο φέρει την έκδοση **στο όνομα** | `FamilyBudget_v2.1.2.apk`, `FamilyBudgetSetup_v2.1.2.exe` |
 | **R5** | Κάθε release = **tag** | `v2.1.0` στο commit του release |
 
-Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.18 (build 58)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
+Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.19 (build 59)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
 
 #### 1.5.3 Πίνακας απόφασης
 
@@ -859,10 +859,12 @@ uuid, user_id, name, budget_type (total|category|subcategory),
 category_id, subcategory_id, account_id, period_type,
 start_date / end_date (YYYY-MM-DD strings), amount, currency,
 alert_threshold, allow_overspend, is_active,
+included_account_ids (string[], nullable — E149), included_subcategory_ids (string[], nullable — E149),
 created_at, updated_at, last_modified_device_id, deleted
 ```
 
 > **E135:** `budget_type: 'total'` παραμένει μόνο για legacy docs· η εφαρμογή δεν δημιουργεί πλέον τέτοια και τα κρύβει από λίστα/ενέργειες/αθροίσματα (§8.9).
+> **E149:** `included_account_ids` / `included_subcategory_ids` = προαιρετικό scope επιλογής από το stats4 (`null` = χωρίς περιορισμό — και legacy docs χωρίς τα πεδία). `BudgetModel` κανονικοποιεί (ταξινόμηση, κενή → `null`, αφαίρεση `__none__`) και το `matchesTransaction` εφαρμόζει τομή με `account_id` και, για `category` budget, scope υποκατηγοριών μόνο με πραγματικό `subcategory_id` (νέα υποκατηγορία μετά την αποθήκευση δεν μετρά). `toMap` γράφει τα πεδία μόνο όταν δεν είναι `null`· λόγω `merge: true` + omit-null + `copyWith ??`, παλιό doc κρατά το scope του όταν δεν αλλάζει· στην επεξεργασία (`input_budget_page`/`BudgetEditPolicy`) το account scope διατηρείται μόνο αν μείνει ίδιος ο `account_id` και σβήνεται σε αλλαγή λογαριασμού (subcategory scope διατηρείται)· αλλαγή scope αλλάζει το fingerprint του `BudgetsProvider.syncSpentFromCache`. Το `AccountBudgetUsage` μετρά μόνο `account_id == uuid` — stale id σε scope είναι αθώο.
 
 **notifications**
 
@@ -1102,6 +1104,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 - **E142:** theme-aware χρώματα στις σελίδες budget (chart/legend, διάλογοι, error banner, κουμπιά, progress, borders/shadows).
 - **E143:** αφαιρέθηκαν debug prints UUID/ποσών από `_moveGroupedBudget`.
 - **E148:** «Στόχος Εξοικονόμησης»: εξαιρέσεις λογαριασμών/κατηγοριών/υποκατηγοριών πριν από Μ.Ο./πρόταση (`ReportSelection` + `MovementSumPolicy.optionsFor(MovementSurface.stats4, ...)`), snapshot επιλογής/σημειώσεων στο `_CalcInput`, σημείωση «Εξαιρούνται: …» σε αποτελέσματα/διάλογο/εξαγωγές, loading guard και validation, προειδοποίηση για διαγραφή παλιών budgets εξαιρούμενων κατηγοριών.
+- **E149 (follow-up E148):** τα budgets του stats4 αποθηκεύουν προαιρετικό scope επιλογών (`included_account_ids` / `included_subcategory_ids`, βλ. §6.2): `Stats4Policy.budgetScope(...)` υπολογίζεται στο `_computeOutcome` από το snapshot επιλογής και τους καταλόγους (πλήρης επιλογή → `null`, μερική → ταξινομημένη λίστα, ανά κατηγορία subcategory scopes), φυλάσσεται στο `_CalcOutcome.scope`/`_lastScope` και περνά στον `_saveBudgets`· ο διάλογος εξηγεί ότι θα μετρά μόνο τις επιλεγμένες κινήσεις· το `matchesTransaction` εφαρμόζει τομή με `account_id` και, για category budgets, subcategory scope· στην επεξεργασία (`input_budget_page`, `BudgetEditPolicy.carryPreservedToGroup`) διατηρείται το scope του `existing` (account scope μόνο αν μείνει ίδιος ο λογαριασμός, αλλιώς καθαρίζεται· subcategory scope διατηρείται)· `_budgetKey` του `budget_spent_sync_policy` περιλαμβάνει το scope ώστε αλλαγή scope να επανυπολογίζει το Spent· `firestore.rules` ελέγχει προαιρετικά `optionalIdListOk` (list ≤ 100) στα budgets.
 - `BudgetsProvider` έχει `_disposed` guard σε listeners/`notifyListeners()`.
 
 ### 8.10 Accessibility

@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:family_economy/models/budget_model.dart';
 import 'package:family_economy/providers/transactions_provider.dart';
@@ -8,6 +9,8 @@ BudgetModel _budget({
   String? categoryId,
   String? subcategoryId,
   String? accountId,
+  List<String>? includedAccountIds,
+  List<String>? includedSubcategoryIds,
   DateTime? startDate,
   DateTime? endDate,
 }) {
@@ -18,6 +21,8 @@ BudgetModel _budget({
     categoryId: categoryId,
     subcategoryId: subcategoryId,
     accountId: accountId,
+    includedAccountIds: includedAccountIds,
+    includedSubcategoryIds: includedSubcategoryIds,
     periodType: 'monthly',
     startDate: startDate ?? DateTime(2026, 5, 1),
     endDate: endDate ?? DateTime(2026, 5, 31),
@@ -202,6 +207,185 @@ void main() {
       expect(moved.updatedAt, DateTime(2026, 12, 16));
       expect(moved.lastModifiedDeviceId, 'dev-1');
       expect(moved.deleted, isFalse);
+    });
+  });
+
+  group('E149 — scope λογαριασμών/υποκατηγοριών', () {
+    test('normalizeIdList: κενή/null/whitespace/__none__ → null', () {
+      expect(BudgetModel.normalizeIdList(null), isNull);
+      expect(BudgetModel.normalizeIdList(const <String>[]), isNull);
+      expect(
+        BudgetModel.normalizeIdList(const <String>['  ', '', '__none__']),
+        isNull,
+      );
+      expect(
+        BudgetModel.normalizeIdList(
+          const <String>['b', 'a', 'a', ' ', '__none__'],
+        ),
+        <String>['a', 'b'],
+      );
+    });
+
+    test('constructor κανονικοποιεί τα scope πεδία', () {
+      final b = _budget(
+        budgetType: 'category',
+        categoryId: 'c1',
+        includedAccountIds: const <String>['a2', 'a1', 'a1'],
+        includedSubcategoryIds: const <String>['s2', '__none__'],
+      );
+      expect(b.includedAccountIds, <String>['a1', 'a2']);
+      expect(b.includedSubcategoryIds, <String>['s2']);
+    });
+
+    test('toMap γράφει τα scope πεδία μόνο όταν υπάρχουν', () {
+      final plain = _budget(
+        budgetType: 'category',
+        categoryId: 'c1',
+        includedAccountIds: const <String>[],
+      ).toMap();
+      expect(plain.containsKey('included_account_ids'), isFalse);
+      expect(plain.containsKey('included_subcategory_ids'), isFalse);
+
+      final scoped = _budget(
+        budgetType: 'category',
+        categoryId: 'c1',
+        includedAccountIds: const <String>['a1'],
+        includedSubcategoryIds: const <String>['s1'],
+      ).toMap();
+      expect(scoped['included_account_ids'], <String>['a1']);
+      expect(scoped['included_subcategory_ids'], <String>['s1']);
+    });
+
+    test('fromFirestore διαβάζει scope και αγνοεί μη-string στοιχεία', () async {
+      final db = FakeFirebaseFirestore();
+      final ref = db
+          .collection('users')
+          .doc('u1')
+          .collection('budgets')
+          .doc('b1');
+      await ref.set(<String, dynamic>{
+        'user_id': 'u1',
+        'budget_type': 'category',
+        'category_id': 'c1',
+        'included_account_ids': <dynamic>['a1', 7, 'a2'],
+        'included_subcategory_ids': <dynamic>['s1'],
+        'period_type': 'monthly',
+        'start_date': '2026-05-01',
+        'end_date': '2026-05-31',
+        'amount': 100,
+      });
+      final b = BudgetModel.fromFirestore(await ref.get());
+      expect(b.includedAccountIds, <String>['a1', 'a2']);
+      expect(b.includedSubcategoryIds, <String>['s1']);
+    });
+
+    test('copyWith και withGroupIdentity διατηρούν scope', () {
+      final b = _budget(
+        budgetType: 'category',
+        categoryId: 'c1',
+        includedAccountIds: const <String>['a1'],
+        includedSubcategoryIds: const <String>['s1'],
+      );
+      final copied = b.copyWith(amount: 999);
+      expect(copied.includedAccountIds, <String>['a1']);
+      expect(copied.includedSubcategoryIds, <String>['s1']);
+
+      final moved = b.withGroupIdentity(
+        name: 'Νέο',
+        accountId: 'a1',
+        periodType: 'yearly',
+        startDate: DateTime(2027, 1, 1),
+        endDate: DateTime(2027, 12, 31),
+        updatedAt: DateTime(2026, 12, 19),
+      );
+      expect(moved.includedAccountIds, <String>['a1']);
+      expect(moved.includedSubcategoryIds, <String>['s1']);
+
+      final cleared = b.withGroupIdentity(
+        name: 'Νέο',
+        accountId: 'a2',
+        periodType: 'yearly',
+        startDate: DateTime(2027, 1, 1),
+        endDate: DateTime(2027, 12, 31),
+        updatedAt: DateTime(2026, 12, 19),
+        clearAccountScope: true,
+      );
+      expect(cleared.includedAccountIds, isNull);
+      expect(cleared.includedSubcategoryIds, <String>['s1']);
+    });
+
+    test('account scope: ταιριάζει μόνο επιλεγμένους λογαριασμούς', () {
+      final b = _budget(
+        budgetType: 'total',
+        includedAccountIds: const <String>['a1', 'a3'],
+      );
+      expect(b.matchesTransaction(_tx(accountId: 'a1')), isTrue);
+      expect(b.matchesTransaction(_tx(accountId: 'a3')), isTrue);
+      expect(b.matchesTransaction(_tx(accountId: 'a2')), isFalse);
+    });
+
+    test('accountId + includedAccountIds = τομή', () {
+      final b = _budget(
+        budgetType: 'total',
+        accountId: 'a1',
+        includedAccountIds: const <String>['a1', 'a2'],
+      );
+      expect(b.matchesTransaction(_tx(accountId: 'a1')), isTrue);
+      expect(b.matchesTransaction(_tx(accountId: 'a2')), isFalse);
+    });
+
+    test('category subcategory scope: μόνο επιλεγμένες, χωρίς «χωρίς υποκ.»',
+        () {
+      final b = _budget(
+        budgetType: 'category',
+        categoryId: 'c1',
+        includedSubcategoryIds: const <String>['s1', 's2'],
+      );
+      expect(
+        b.matchesTransaction(_tx(categoryId: 'c1', subcategoryId: 's1')),
+        isTrue,
+      );
+      expect(
+        b.matchesTransaction(_tx(categoryId: 'c1', subcategoryId: 's3')),
+        isFalse,
+      );
+      expect(b.matchesTransaction(_tx(categoryId: 'c1')), isFalse);
+      expect(
+        b.matchesTransaction(_tx(categoryId: 'c2', subcategoryId: 's1')),
+        isFalse,
+      );
+    });
+
+    test('category χωρίς subcategory scope μετρά και χωρίς υποκατηγορία', () {
+      final b = _budget(budgetType: 'category', categoryId: 'c1');
+      expect(b.matchesTransaction(_tx(categoryId: 'c1')), isTrue);
+      expect(
+        b.matchesTransaction(_tx(categoryId: 'c1', subcategoryId: 's1')),
+        isTrue,
+      );
+    });
+
+    test('subcategory budget αγνοεί includedSubcategoryIds αλλά σέβεται account scope',
+        () {
+      final b = _budget(
+        budgetType: 'subcategory',
+        categoryId: 'c1',
+        subcategoryId: 's1',
+        includedAccountIds: const <String>['a1'],
+        includedSubcategoryIds: const <String>['s2'],
+      );
+      expect(
+        b.matchesTransaction(
+          _tx(accountId: 'a1', categoryId: 'c1', subcategoryId: 's1'),
+        ),
+        isTrue,
+      );
+      expect(
+        b.matchesTransaction(
+          _tx(accountId: 'a2', categoryId: 'c1', subcategoryId: 's1'),
+        ),
+        isFalse,
+      );
     });
   });
 }

@@ -155,14 +155,15 @@
 | 120 | 2026-12-18 | — | [E147: ενοποίηση contrast/χρωμάτων εκτός `presentation`](oldsessions/120-e147-contrast-spot-unification.md) | `OfflineAppBarChip` tokens/contrast· `TagSelectorWidget` αφαίρεση `_contrastColor` + opaque blends/`getAccessibleTextColor` (chips, palette check/ring, preview)· `MessagePolicy.foregroundFor` με `ColorsUI.contrastRatio` (pure black/white)· `StartupErrorView`/`ErrorApp` themes/tokens + `ThemeMode.system` χωρίς Provider· +8 tests· analyze 0/0/0, **1057/1057 → 1065/1065**· E147 ✅ FIXED (χωρίς bump, `2.4.16+56`) |
 | 121 | 2026-12-18 | — | [E148: Εξαιρέσεις στον «Στόχο Εξοικονόμησης» (stats4) & κοινό `ReportSelection`](oldsessions/121-e148-stats4-exclusions.md) | Νέο `ReportSelection` (sync/defaults/followCategory/wasFullySelected, validation, collapse φίλτρων SPoT, signature/snapshot, exclusion labels)· stats4: checkboxes λογαριασμών/κατηγοριών/υποκατηγοριών, loading guard, snapshot `_CalcInput`, φιλτράρισμα πριν `firstExpense`/`resolveWindow`, σημείωση «Εξαιρούνται: …» σε αποτελέσματα/διάλογο/Excel/PDF, προειδοποίηση διαγραφής παλιών budgets εξαιρούμενων κατηγοριών· stats_page refactor μέσω `ReportSelection` (AUD-060 `wasFullySelected`)· analyze 0/0/0, **1065/1065 → 1091/1091**· E148 ✅ FIXED (`2.4.17+57`) |
 | 122 | 2026-12-18 | — | [AUD-045: Online-only επαναπρογραμματισμός αποτυχημένης προγραμματισμένης κίνησης](oldsessions/122-aud045-reschedule-online.md) | `rescheduleFailedTransaction` σε `runTransaction` με typed `ScheduledRescheduleOutcome` + `rescheduleDecision`· offline guard πριν το date picker, `awaitOnlineOutcome` timeout, μηνύματα `MessagePolicy`· rules `isRescheduleFailureClear()` (execution_failed true→false μόνο με μελλοντική αύξηση ημερομηνίας)· analyze 0/0/0, **1091/1091 → 1115/1115** (+24), rules **141→147**· AUD-045 ✅ FIXED (`2.4.18+58`) |
+| 123 | 2026-12-19 | — | [E149: scope επιλογών στα αποθηκευμένα budgets stats4 & Spent](oldsessions/123-e149-budget-scope.md) | `BudgetModel` `includedAccountIds`/`includedSubcategoryIds` + normalization + `matchesTransaction` scope· `Stats4Policy.budgetScope` + `Stats4BudgetScope`· stats4 `_CalcOutcome.scope`/snapshot αποθήκευσης/διάλογος· `BudgetEditPolicy.carryPreservedToGroup`/`input_budget_page` preservation· `budget_spent_sync_policy` scope στο fingerprint· rules `optionalIdListOk`· analyze 0/0/0, **1115/1115 → 1134/1134** (+19), rules **147→150**· E149 ✅ FIXED (`2.4.19+59`) |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **122** (01–122) |
+| Κεφάλαια στον φάκελο | **123** (01–123) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **7345** |
+| Σύνολο γραμμών κεφαλαίων | **5484** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

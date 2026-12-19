@@ -9,6 +9,8 @@ BudgetModel _budget({
   String? categoryId = 'c1',
   String? subcategoryId,
   String? accountId,
+  List<String>? includedAccountIds,
+  List<String>? includedSubcategoryIds,
   DateTime? startDate,
   DateTime? endDate,
   bool isActive = true,
@@ -21,6 +23,8 @@ BudgetModel _budget({
     categoryId: categoryId,
     subcategoryId: subcategoryId,
     accountId: accountId,
+    includedAccountIds: includedAccountIds,
+    includedSubcategoryIds: includedSubcategoryIds,
     periodType: 'monthly',
     startDate: startDate ?? DateTime(2026, 5, 1),
     endDate: endDate ?? DateTime(2026, 5, 31),
@@ -117,6 +121,41 @@ void main() {
       final executed = _tx(isScheduled: true, isExecuted: true);
 
       expect(_fingerprint([pending]), isNot(_fingerprint([executed])));
+    });
+
+    test('E149: αλλάζει όταν αλλάζει μόνο το scope του budget', () {
+      final base = _fingerprint([_tx()]);
+      final accountScoped = _fingerprint(
+        [_tx()],
+        budgets: [_budget(includedAccountIds: const ['a1'])],
+      );
+
+      expect(accountScoped, isNot(base));
+      expect(
+        _fingerprint(
+          [_tx()],
+          budgets: [_budget(includedSubcategoryIds: const ['s1'])],
+        ),
+        isNot(base),
+      );
+      expect(
+        _fingerprint(
+          [_tx()],
+          budgets: [_budget(includedAccountIds: const ['a1', 'a2'])],
+        ),
+        isNot(accountScoped),
+      );
+      // Κανονικοποιημένη σειρά → ίδιο fingerprint.
+      expect(
+        _fingerprint(
+          [_tx()],
+          budgets: [_budget(includedAccountIds: const ['a2', 'a1'])],
+        ),
+        _fingerprint(
+          [_tx()],
+          budgets: [_budget(includedAccountIds: const ['a1', 'a2'])],
+        ),
+      );
     });
   });
 

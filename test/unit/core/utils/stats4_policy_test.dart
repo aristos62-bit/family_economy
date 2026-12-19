@@ -7,6 +7,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:family_economy/core/utils/report_selection.dart';
 import 'package:family_economy/core/utils/stats4_policy.dart';
 import 'package:family_economy/models/budget_model.dart';
 import 'package:family_economy/providers/transactions_provider.dart';
@@ -292,6 +293,94 @@ void main() {
         ),
         'Εξαιρούνται: Λογαριασμός: Α, Λογαριασμός: Β',
       );
+    });
+  });
+
+  group('E149 — budgetScope από επιλογή stats4', () {
+    ReportSelection selectionAll() {
+      return ReportSelection(
+        selectedAccounts: {'a1': true, 'a2': true},
+        selectedCategories: {'c1': true, 'c2': true},
+        selectedSubcategories: {
+          'c1': {'s1': true, 's2': true},
+          'c2': {'s3': true},
+        },
+      );
+    }
+
+    final activeSubs = <String, List<String>>{
+      'c1': ['s1', 's2'],
+      'c2': ['s3'],
+    };
+
+    Stats4BudgetScope scopeFor(ReportSelection s) => Stats4Policy.budgetScope(
+          selection: s,
+          visibleAccountIds: ['a1', 'a2'],
+          visibleCategoryIds: ['c1', 'c2'],
+          activeSubcategoryIdsByCategory: activeSubs,
+        );
+
+    test('πλήρης επιλογή → null scope (χωρίς περιορισμό)', () {
+      final scope = scopeFor(selectionAll());
+      expect(scope.includedAccountIds, isNull);
+      expect(scope.includedSubcategoryIdsByCategory['c1'], isNull);
+      expect(scope.includedSubcategoryIdsByCategory['c2'], isNull);
+    });
+
+    test('μερική επιλογή λογαριασμών → ταξινομημένη λίστα μόνο επιλεγμένων',
+        () {
+      final s = selectionAll();
+      s.setAccountSelection('a1', false);
+      final scope = scopeFor(s);
+      expect(scope.includedAccountIds, ['a2']);
+    });
+
+    test('μερική επιλογή υποκατηγορίας → λίστα μόνο επιλεγμένων ενεργών', () {
+      final s = selectionAll();
+      s.setSubcategorySelection('c1', 's1', false);
+      final scope = scopeFor(s);
+      expect(scope.includedSubcategoryIdsByCategory['c1'], ['s2']);
+      expect(scope.includedSubcategoryIdsByCategory['c2'], isNull);
+    });
+
+    test('νέα ενεργή υποκατηγορία εκτός snapshot → δεν γίνεται null', () {
+      final s = selectionAll();
+      final scope = Stats4Policy.budgetScope(
+        selection: s,
+        visibleAccountIds: ['a1', 'a2'],
+        visibleCategoryIds: ['c1', 'c2'],
+        activeSubcategoryIdsByCategory: {
+          'c1': ['s1', 's2', 's-new'],
+          'c2': ['s3'],
+        },
+      );
+      expect(scope.includedSubcategoryIdsByCategory['c1'], ['s1', 's2']);
+    });
+
+    test('ανεπιλεγμένη κατηγορία δεν μπαίνει στο map', () {
+      final s = selectionAll();
+      s.setCategorySelection('c2', false, const ['s3']);
+      final scope = scopeFor(s);
+      expect(
+        scope.includedSubcategoryIdsByCategory.containsKey('c2'),
+        isFalse,
+      );
+      expect(scope.includedSubcategoryIdsByCategory['c1'], isNull);
+    });
+
+    test('κατηγορία χωρίς ενεργές υποκατηγορίες → null', () {
+      final s = ReportSelection(
+        selectedAccounts: {'a1': true},
+        selectedCategories: {'c1': true},
+        selectedSubcategories: {'c1': <String, bool>{}},
+      );
+      final scope = Stats4Policy.budgetScope(
+        selection: s,
+        visibleAccountIds: ['a1'],
+        visibleCategoryIds: ['c1'],
+        activeSubcategoryIdsByCategory: const {'c1': <String>[]},
+      );
+      expect(scope.includedSubcategoryIdsByCategory['c1'], isNull);
     });
   });
 

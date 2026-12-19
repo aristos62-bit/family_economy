@@ -602,7 +602,9 @@ class _HomePageState extends State<HomePage> with WidgetsBindingObserver {
           switch (result) {
             case ScheduledRescheduleOutcome.rescheduled:
               final newDateStr =
-                  '${picked.day}/${picked.month}/${picked.year}';
+                  '${picked.day.toString().padLeft(2, '0')}/'
+                  '${picked.month.toString().padLeft(2, '0')}/'
+                  '${picked.year}';
               AppMessenger.success(
                 context,
                 MessagePolicy.scheduledRescheduledFor(newDateStr),

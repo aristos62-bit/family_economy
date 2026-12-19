@@ -6,6 +6,7 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:family_economy/core/utils/calendar_date_policy.dart';
+import 'package:family_economy/core/utils/subcategory_policy.dart';
 import 'package:family_economy/providers/transactions_provider.dart';
 
 class BudgetModel {
@@ -16,6 +17,12 @@ class BudgetModel {
   final String? categoryId; // nullable for total budgets
   final String? subcategoryId; // nullable for category-level budgets
   final String? accountId; // nullable = all accounts
+  // E149: scope που αποτυπώνει την επιλογή του stats4 (null = χωρίς περιορισμό).
+  // `includedAccountIds`: μόνο κινήσεις αυτών των λογαριασμών.
+  // `includedSubcategoryIds`: μόνο για budget κατηγορίας· μόνο αυτές οι
+  // υποκατηγορίες (εξαιρεί και «χωρίς υποκατηγορία»). Κενή λίστα → null.
+  final List<String>? includedAccountIds;
+  final List<String>? includedSubcategoryIds;
   final String periodType; // 'monthly' | 'weekly' | 'yearly' | 'custom'
   final DateTime startDate;
   final DateTime endDate;
@@ -37,6 +44,8 @@ class BudgetModel {
     this.categoryId,
     this.subcategoryId,
     this.accountId,
+    List<String>? includedAccountIds,
+    List<String>? includedSubcategoryIds,
     required this.periodType,
     required this.startDate,
     required this.endDate,
@@ -49,7 +58,27 @@ class BudgetModel {
     required this.updatedAt,
     this.lastModifiedDeviceId = '',
     this.deleted = false,
-  });
+  })  : includedAccountIds = normalizeIdList(includedAccountIds),
+        includedSubcategoryIds = normalizeIdList(includedSubcategoryIds);
+
+  /// E149: καθαρισμός λίστας ids· κενή (ή null) → null = «χωρίς περιορισμό».
+  ///
+  /// Αφαιρεί κενά/whitespace, διπλότυπα και το εσωτερικό κλειδί «χωρίς
+  /// υποκατηγορία» (`__none__`), και ταξινομεί για ντετερμινιστικό
+  /// fingerprint/σύγκριση.
+  static List<String>? normalizeIdList(Iterable<String>? ids) {
+    if (ids == null) return null;
+    final cleaned = ids
+        .map((id) => id.trim())
+        .where(
+          (id) =>
+              id.isNotEmpty && id != SubcategoryPolicy.withoutSubcategoryKey,
+        )
+        .toSet()
+        .toList()
+      ..sort();
+    return cleaned.isEmpty ? null : cleaned;
+  }
 
   // ============================================================
   // GETTERS
@@ -75,6 +104,8 @@ class BudgetModel {
       categoryId: data['category_id'] as String?,
       subcategoryId: data['subcategory_id'] as String?,
       accountId: data['account_id'] as String?,
+      includedAccountIds: _parseIdList(data['included_account_ids']),
+      includedSubcategoryIds: _parseIdList(data['included_subcategory_ids']),
       periodType: data['period_type'] as String? ?? 'monthly',
       startDate: _parseDate(data['start_date']),
       endDate: _parseDate(data['end_date']),
@@ -88,6 +119,11 @@ class BudgetModel {
       lastModifiedDeviceId: data['last_modified_device_id'] as String? ?? '',
       deleted: data['deleted'] as bool? ?? false,
     );
+  }
+
+  static List<String>? _parseIdList(dynamic value) {
+    if (value is! List) return null;
+    return value.whereType<String>().toList();
   }
 
   static DateTime _parseDate(dynamic value) {
@@ -127,6 +163,11 @@ class BudgetModel {
       'category_id': categoryId,
       'subcategory_id': subcategoryId,
       'account_id': accountId,
+      // E149: μόνο όταν υπάρχει scope (merge-safe για παλιά docs).
+      if (includedAccountIds != null)
+        'included_account_ids': includedAccountIds,
+      if (includedSubcategoryIds != null)
+        'included_subcategory_ids': includedSubcategoryIds,
       'period_type': periodType,
       'start_date': startDate.toIso8601String().split('T')[0], // YYYY-MM-DD
       'end_date': endDate.toIso8601String().split('T')[0],
@@ -154,6 +195,8 @@ class BudgetModel {
     String? categoryId,
     String? subcategoryId,
     String? accountId,
+    List<String>? includedAccountIds,
+    List<String>? includedSubcategoryIds,
     String? periodType,
     DateTime? startDate,
     DateTime? endDate,
@@ -175,6 +218,9 @@ class BudgetModel {
       categoryId: categoryId ?? this.categoryId,
       subcategoryId: subcategoryId ?? this.subcategoryId,
       accountId: accountId ?? this.accountId,
+      includedAccountIds: includedAccountIds ?? this.includedAccountIds,
+      includedSubcategoryIds:
+          includedSubcategoryIds ?? this.includedSubcategoryIds,
       periodType: periodType ?? this.periodType,
       startDate: startDate ?? this.startDate,
       endDate: endDate ?? this.endDate,
@@ -194,7 +240,11 @@ class BudgetModel {
   ///
   /// Σε αντίθεση με το [copyWith], επιτρέπει ρητό `null` σε `name`/`accountId`
   /// και κανονικοποιεί τις ημερομηνίες σε ημερολογιακή ημέρα (χωρίς ώρα).
-  /// Διατηρεί uuid, τύπο/ποσό, κατηγορία/υποκατηγορία, createdAt και flags.
+  /// Διατηρεί uuid, τύπο/ποσό, κατηγορία/υποκατηγορία, scope (E149),
+  /// createdAt και flags.
+  ///
+  /// Με [clearAccountScope] αφαιρείται το scope λογαριασμών (π.χ. όταν η
+  /// ομάδα αλλάζει ρητά λογαριασμό στην επεξεργασία).
   BudgetModel withGroupIdentity({
     required String? name,
     required String? accountId,
@@ -202,6 +252,7 @@ class BudgetModel {
     required DateTime startDate,
     required DateTime endDate,
     required DateTime updatedAt,
+    bool clearAccountScope = false,
   }) {
     return BudgetModel(
       uuid: uuid,
@@ -211,6 +262,8 @@ class BudgetModel {
       categoryId: categoryId,
       subcategoryId: subcategoryId,
       accountId: accountId,
+      includedAccountIds: clearAccountScope ? null : includedAccountIds,
+      includedSubcategoryIds: includedSubcategoryIds,
       periodType: periodType,
       startDate: CalendarDatePolicy.dateOnly(startDate),
       endDate: CalendarDatePolicy.dateOnly(endDate),
@@ -227,7 +280,7 @@ class BudgetModel {
   }
 
   /// Ελέγχει αν μια συναλλαγή αντιστοιχεί σε αυτόν τον προϋπολογισμό
-  /// (ημερομηνία, λογαριασμός, budget type).
+  /// (ημερομηνία, λογαριασμός, budget type, scope E149).
   /// ΔΕΝ ελέγχει income/expense/transfer — o caller κάνει skip.
   bool matchesTransaction(TransactionModel tx) {
     // E101: το άνω όριο ακολουθεί το Firestore query
@@ -238,9 +291,22 @@ class BudgetModel {
       return false;
     }
     if (accountId != null && tx.accountId != accountId) return false;
+    // E149: scope λογαριασμών (τομή με το accountId αν υπάρχουν και τα δύο).
+    final accountScope = includedAccountIds;
+    if (accountScope != null && !accountScope.contains(tx.accountId)) {
+      return false;
+    }
     if (isTotalBudget) return true;
     if (isSubcategoryBudget) return tx.categoryId == categoryId && tx.subcategoryId == subcategoryId;
-    if (isCategoryBudget) return tx.categoryId == categoryId;
+    if (isCategoryBudget) {
+      if (tx.categoryId != categoryId) return false;
+      // E149: scope υποκατηγοριών — εξαιρεί και «χωρίς υποκατηγορία»
+      // (συνεπές με E114/AUD-060 για μερική επιλογή).
+      final subScope = includedSubcategoryIds;
+      if (subScope == null) return true;
+      final subId = tx.subcategoryId;
+      return subId != null && subScope.contains(subId);
+    }
     return false;
   }
 }

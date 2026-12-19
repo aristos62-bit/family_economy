@@ -195,6 +195,10 @@ class BudgetEditPolicy {
       if (budget.deleted || budget.uuid.isEmpty) continue;
       if (budget.isTotalBudget) continue; // E135: legacy total μένει άθικτο
       if (identity.matches(budget)) continue;
+      // E149: αν η ομάδα αλλάζει ρητά λογαριασμό, το παλιό scope
+      // λογαριασμών δεν ισχύει πια· αλλιώς διατηρείται μαζί με το scope
+      // υποκατηγοριών.
+      final accountChanged = budget.accountId != identity.accountId;
       carried.add(
         budget.withGroupIdentity(
           name: identity.name,
@@ -203,6 +207,7 @@ class BudgetEditPolicy {
           startDate: identity.startDate,
           endDate: identity.endDate,
           updatedAt: updatedAt,
+          clearAccountScope: accountChanged,
         ),
       );
     }

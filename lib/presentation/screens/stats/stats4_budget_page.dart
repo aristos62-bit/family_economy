@@ -117,12 +117,15 @@ class _CalcInput {
 class _CalcOutcome {
   final List<_CategoryBudget>? results;
   final Stats4Window? window;
+  final Stats4BudgetScope? scope;
   final String? errorMsg;
 
-  const _CalcOutcome.ok(this.results, this.window) : errorMsg = null;
+  const _CalcOutcome.ok(this.results, this.window, this.scope)
+      : errorMsg = null;
   const _CalcOutcome.failed(this.errorMsg)
       : results = null,
-        window = null;
+        window = null,
+        scope = null;
 }
 
 // ─────────────────────────────────────────────
@@ -161,6 +164,9 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
   String _lastPeriodLabel = '';
   double _lastGoalPct = 0;
   List<String> _lastExclusionLabels = const <String>[];
+
+  // E149: scope αποθήκευσης από τον ίδιο υπολογισμό/καταλόγους με τα αποτελέσματα.
+  Stats4BudgetScope? _lastScope;
 
   // E148: επιλογή λογαριασμών/κατηγοριών/υποκατηγοριών (προσωρινή ανά ζωή σελίδας)
   final ReportSelection _selection = ReportSelection();
@@ -608,6 +614,7 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
         _hasCalculated = false;
         _errorMsg = outcome.errorMsg;
         _lastExclusionLabels = const <String>[];
+        _lastScope = null;
       } else {
         final fmt = DateFormat('dd/MM/yyyy');
         _hasCalculated = true;
@@ -619,6 +626,7 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
         _lastPeriodLabel = input.periodLabel;
         _lastGoalPct = input.goal;
         _lastExclusionLabels = List.unmodifiable(input.exclusionLabels);
+        _lastScope = outcome.scope;
         _savingsGoalPct = input.goal;
         _totalHistoricalDays = window.days;
         _windowLabel = '${fmt.format(window.start)} - ${fmt.format(window.end)}';
@@ -659,6 +667,13 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
             .toList(),
     };
     final selectionFilters = input.selection.filterSets(
+      visibleAccountIds: accounts.map((a) => a.uuid),
+      visibleCategoryIds: expenseCategories.map((c) => c.uuid),
+      activeSubcategoryIdsByCategory: activeSubsByCategory,
+    );
+    // E149: scope από το ίδιο snapshot επιλογής + ίδιους καταλόγους.
+    final budgetScope = Stats4Policy.budgetScope(
+      selection: input.selection,
       visibleAccountIds: accounts.map((a) => a.uuid),
       visibleCategoryIds: expenseCategories.map((c) => c.uuid),
       activeSubcategoryIdsByCategory: activeSubsByCategory,
@@ -819,7 +834,7 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
     }
 
     results.sort((a, b) => b.suggestedBudget.compareTo(a.suggestedBudget));
-    return _CalcOutcome.ok(results, window);
+    return _CalcOutcome.ok(results, window, budgetScope);
   }
 
   // ── Save as Budget ──────────────────────────
@@ -838,6 +853,7 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
     // Snapshot: τα αποτελέσματα ανανεώνονται live· το dialog και η αποθήκευση
     // δουλεύουν πάντα πάνω στο ίδιο αντίγραφο.
     final results = List<_CategoryBudget>.of(_lastResults);
+    final scope = _lastScope ?? const Stats4BudgetScope();
     final totalSuggested = results.fold(0.0, (s, r) => s + r.suggestedBudget);
     final exclusionsLabel = _exclusionsLabel;
 
@@ -897,7 +913,8 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
                   border: Border.all(color: primary.withValues(alpha: 0.25)),
                 ),
                 child: Text(
-                  'Θέλετε να δημιουργηθεί αυτόματα ο παρακάτω προϋπολογισμός στη σελίδα Προϋπολογισμών;',
+                  'Θέλετε να δημιουργηθεί αυτόματα ο παρακάτω προϋπολογισμός στη σελίδα Προϋπολογισμών; '
+                  'Θα μετρά μόνο τις επιλεγμένες κινήσεις (λογαριασμοί/κατηγορίες/υποκατηγορίες).',
                   style: TextStyle(
                     color: textSecondary,
                     fontSize: 13,
@@ -1118,6 +1135,7 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
     if (confirmed == true && mounted) {
       await _saveBudgets(
         results: results,
+        scope: scope,
         startDate: startDate,
         endDate: endDate,
       );
@@ -1126,6 +1144,7 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
 
   Future<void> _saveBudgets({
     required List<_CategoryBudget> results,
+    required Stats4BudgetScope scope,
     required DateTime startDate,
     required DateTime endDate,
   }) async {
@@ -1156,6 +1175,7 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
         required String budgetType,
         String? categoryId,
         String? subcategoryId,
+        List<String>? includedSubcategoryIds,
         required double amount,
       }) {
         final uuid = FirebaseFirestore.instance
@@ -1173,6 +1193,8 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
           categoryId: categoryId,
           subcategoryId: subcategoryId,
           accountId: null,
+          includedAccountIds: scope.includedAccountIds,
+          includedSubcategoryIds: includedSubcategoryIds,
           periodType: periodType,
           startDate: startDate,
           endDate: endDate,
@@ -1193,6 +1215,8 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
         toSave.add(make(
           budgetType: 'category',
           categoryId: cat.categoryId,
+          includedSubcategoryIds:
+              scope.includedSubcategoryIdsByCategory[cat.categoryId],
           amount: cat.suggestedBudget,
         ));
 

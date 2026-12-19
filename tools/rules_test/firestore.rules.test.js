@@ -576,6 +576,49 @@ async function main() {
       );
     });
 
+    await check('E149 scoped budget payload -> allow', async () => {
+      await seed(UID, { deleted: false });
+      await assertSucceeds(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('budgets')
+          .doc('b-scope')
+          .set(
+            budgetPayload({
+              account_id: null,
+              included_account_ids: ['acc1', 'acc2'],
+              included_subcategory_ids: ['sub1'],
+            }),
+          ),
+      );
+    });
+
+    await check('E149 included_account_ids >100 -> deny', async () => {
+      await seed(UID, { deleted: false });
+      const ids = Array.from({ length: 101 }, (_, i) => `acc${i}`);
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('budgets')
+          .doc('b-scope-bad')
+          .set(budgetPayload({ included_account_ids: ids })),
+      );
+    });
+
+    await check('E149 included_subcategory_ids not list -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('budgets')
+          .doc('b-scope-bad2')
+          .set(budgetPayload({ included_subcategory_ids: 'sub1' })),
+      );
+    });
+
     await check('notes 600 χαρακτήρες -> deny', async () => {
       await seed(UID, { deleted: false });
       await assertFails(

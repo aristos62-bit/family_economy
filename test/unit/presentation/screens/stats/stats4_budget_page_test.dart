@@ -440,6 +440,11 @@ void main() {
       await tester.tap(find.text('Δημιουργία'));
       await tester.pumpAndSettle();
       expect(budgetsProvider.budgets, hasLength(4));
+      // E149: πλήρης επιλογή → null scope (χωρίς περιορισμό).
+      for (final b in budgetsProvider.budgets) {
+        expect(b.includedAccountIds, isNull);
+        expect(b.includedSubcategoryIds, isNull);
+      }
 
       // Περίμενε να κλείσει το snackbar επιτυχίας πριν το επόμενο tap.
       await tester.pump(const Duration(seconds: 10));
@@ -519,6 +524,12 @@ void main() {
         budgetsProvider.budgets.where((b) => b.subcategoryId == 's1'),
         hasLength(1),
       );
+      // E149: μόνο a1 επιλεγμένος → scope λογαριασμών· c1 με όλη την
+      // υποκατηγορία του → null subcategory scope.
+      for (final b in budgetsProvider.budgets) {
+        expect(b.includedAccountIds, ['a1']);
+        expect(b.includedSubcategoryIds, isNull);
+      }
     },
   );
 

@@ -695,8 +695,19 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
       final toSave = <BudgetModel>[];
       final createUuids = <String>{};
       for (final row in plan.rows) {
+        final existing = row.existing;
         final uuid = row.existingUuid ?? _newBudgetDocId(userId);
-        if (row.existing == null) createUuids.add(uuid);
+        if (existing == null) createUuids.add(uuid);
+        // E149: διατήρηση scope στην επεξεργασία. Το scope λογαριασμών ισχύει
+        // μόνο όταν ο λογαριασμός της ομάδας δεν άλλαξε ρητά· το scope
+        // υποκατηγοριών αφορά μόνο budget κατηγορίας.
+        final keepAccountScope =
+            existing != null && _selectedAccountId == existing.accountId;
+        final includedAccountIds =
+            keepAccountScope ? existing.includedAccountIds : null;
+        final includedSubcategoryIds = row.subcategoryId == null
+            ? existing?.includedSubcategoryIds
+            : null;
         toSave.add(
           BudgetModel(
             uuid: uuid,
@@ -706,6 +717,8 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
             categoryId: row.categoryId,
             subcategoryId: row.subcategoryId,
             accountId: _selectedAccountId,
+            includedAccountIds: includedAccountIds,
+            includedSubcategoryIds: includedSubcategoryIds,
             periodType: periodType,
             startDate: _startDate!,
             endDate: _endDate!,
