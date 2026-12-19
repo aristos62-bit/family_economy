@@ -54,8 +54,8 @@ git ls-files | Measure-Object      # τι είναι tracked
 
 | Στοιχείο | Τιμή |
 |---|---|
-| Flutter | **3.50.1** — channel stable, framework `ae9b586f34` (18/11/2026), engine `51379e6df48ea8ee7205623b90fe66491cad8df3` |
-| Dart | **3.14.0** |
+| Flutter | **3.50.3** — channel stable, framework `493b58a7f9` (10/12/2026), engine `c2f14115add05f48beb96e5b5fbd13086b6e8dd7` |
+| Dart | **3.14.3** |
 | DevTools | 2.61.0 |
 | JDK (CLI) | **21.0.2** (default) · **22.0.1** εναλλακτικά (`flutter config --jdk-dir`) — και τα δύο δουλεύουν με Gradle 9.5.0 / AGP 9.3.1 |
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
