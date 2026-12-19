@@ -278,7 +278,7 @@ lib/
       auth_service.dart                        # Firebase Auth API + E64 ensure user document
       biometric_auth_service.dart              # LocalAuth API
       biometric_settings_service.dart          # Ενεργό βιομετρικό ανά χρήστη (AUD-009: χωρίς mode)
-      connectivity_service.dart                # Online/offline, 2s debounce + onConfirmedOnline hook (E120)
+      connectivity_service.dart                # Online/offline, 2s debounce + AUD-048 pending-online guard + onConfirmedOnline hook (E120)
       database_cleanup_service.dart            # Καθαρισμός παλιών / soft-deleted (chunked, E34)
       deletion_guard_service.dart              # SEC-006a: server-confirmed listener στο root doc → lock/αποσύνδεση
       offline_transaction_journal_service.dart # E120: persistent journal κινήσεων σε SharedPreferences ανά χρήστη
@@ -604,7 +604,7 @@ lib/
 
 ### 5.9 Connectivity & accessibility
 
-- `ConnectivityService`: μία φορά ανά διεργασία από `prepareStartup` (`main.dart:103-104`)· 2s debounce πριν επιβεβαιώσει επανασύνδεση· ενημερώνει τις οθόνες με `notifyListeners()` (`isOnline`/`isOffline`/`isConfirmedOffline`). Το `dispose()` δεν καλείται (`.value` provider — L36). Το `onConfirmedOnline` (E120) καλεί τον reconciler του journal μόνο στην επιβεβαιωμένη μετάβαση offline→online.
+- `ConnectivityService`: μία φορά ανά διεργασία από `prepareStartup` (`main.dart:103-104`)· 2s debounce πριν επιβεβαιώσει επανασύνδεση· ενημερώνει τις οθόνες με `notifyListeners()` (`isOnline`/`isOffline`/`isConfirmedOffline`). **AUD-048:** `isConfirmedOffline` είναι false όσο εκκρεμεί η επιβεβαίωση online (`_isConfirmingOnline`), με generation guard για stale confirm και guard μετά το `dispose()`. Το `dispose()` δεν καλείται (`.value` provider — L36). Το `onConfirmedOnline` (E120) καλεί τον reconciler του journal μόνο στην επιβεβαιωμένη μετάβαση offline→online.
 - **E146:** κάθε διαδρομή που χρειάζεται το `ConnectivityService` παίρνει το global instance μέσω `ChangeNotifierProvider<ConnectivityService>.value(value: context.read<ConnectivityService>())` — όχι νέο `ConnectivityService()` (ξεκινά `_isOnline=false` και χρειάζεται async check + 2s debounce → ψευδές offline banner), π.χ. στο `options_page.dart` για «Στατιστικά από Tags»/«Στόχο Εξοικονόμησης».
 - `AccessibilityService`: χρησιμοποιείται σε **57** αρχεία (semantics/ανακοινώσεις).
 - `AnnouncementOverlay` στο `MaterialApp.builder` (μαζί με `TextScaler` clamp 0.85–1.45).
@@ -667,7 +667,7 @@ lib/
 | Σημασιολογία | Ολοκληρωμένο ζεύγος → **2 legs** + αντιστροφή **και των δύο** υπολοίπων· εκκρεμές (`is_scheduled && !is_executed`) → 2 legs, 0 deltas· μερικό/άγνωστο → μόνο το ενεργό leg, 0 deltas, **χωρίς** marker |
 | Marker | `annulled_by_account_deleted: <uuid>` σε **κάθε** ακυρωμένο leg· καθαρισμός με `FieldValue.delete()` στην επαναφορά |
 | Εγγραφή | `≤499` writes: **ένα** batch· `>499`: απλά legs → ζεύγη (ποτέ split, deltas **ανά chunk**) → λογαριασμός **τελευταίος** |
-| Offline E24 | Φραγή όταν `ConnectivityService.isConfirmedOffline` (`isInitialized && isOffline`) — ατελής cache → ορφανές κινήσεις |
+| Offline E24 | Φραγή όταν `ConnectivityService.isConfirmedOffline` (`isInitialized && !isOnline && !isConfirmingOnline` — AUD-048) — ατελής cache → ορφανές κινήσεις |
 | Executor guard | `_isTransferPairIntact` πριν την εκτέλεση: 2 ενεργά legs, έγκυρο σχήμα, χωρίς marker, σωστοί peer δείκτες → αλλιώς skip + log (**όχι** `execution_failed`, γιατί ο διάλογος `home_page` είναι blocking) |
 | Επαναφορά (E19/E14) | `core/services/account_restore_service.dart` (I/O) + `core/utils/account_restore_policy.dart` (κανόνας). `buildRestoreUnits`: ζεύγος επανέρχεται μόνο με 2 legs, **και τα δύο** marked για αυτόν τον λογαριασμό, έγκυρο σχήμα, **υπαρκτούς** λογαριασμούς (και διαγραμμένο peer επιτρέπεται) |
 | Κανόνας E19 | Επιστρέφει **μόνο** ό,τι ακύρωσε η διαγραφή· κίνηση χωρίς marker ή **εκκρεμές** ζεύγος μένει κρυφή (με αιτία) |
@@ -1231,7 +1231,7 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 | L32 | Καθαρισμός (E34): hard delete κατηγορίας → μόνο το `ScheduledTransactionsService.getCategoryName/getSubcategoryName` δείχνει «Άγνωστη Κατηγορία/Υποκατηγορία» (οι κινήσεις δείχνουν ήδη «Χωρίς κατηγορία») | §5.14 |
 | L33 | **Windows build:** με VS 2022 17.10.1 + Windows SDK 10.0.22621.0 το link αποτυγχάνει (LNK2019/LNK1120: `__std_*`, `_Cnd_timedwait_for_unchecked`, `_Avx2WmemEnabled` από Firebase C++ SDK 13.13.1). Απαιτείται VS 2026 18.1.1 + SDK 10.0.26100 (flutterfire #17270) | §2.5 |
 | L34 | **KGP:** `file_picker`, `firebase_auth`, `firebase_core`, `package_info_plus`, `shared_preferences_android` εφαρμόζουν ακόμα Kotlin Gradle Plugin· μελλοντική Flutter θα αποτύχει μέχρι να υιοθετήσουν Built-in Kotlin | §2.1 |
-| L36 | `ConnectivityService`: το `dispose()` (ακύρωση debounce timer + stream subscription, `connectivity_service.dart:122-126`) **δεν καλείται** πουθενά — ο provider χρησιμοποιεί `.value` (`main.dart:302-313`) και το `MyApp` είναι πλέον `StatelessWidget` (χωρίς `dispose`). Σκόπιμο singleton που ζει όσο η διεργασία· επίπτωση μόνο σε hot-restart, καμία στη λειτουργία | §4.1, §5.9 |
+| L36 | `ConnectivityService`: το `dispose()` (ακύρωση debounce timer + stream subscription, `connectivity_service.dart:167-173`) **δεν καλείται** πουθενά — ο provider χρησιμοποιεί `.value` (`main.dart:302-313`) και το `MyApp` είναι πλέον `StatelessWidget` (χωρίς `dispose`). Σκόπιμο singleton που ζει όσο η διεργασία· επίπτωση μόνο σε hot-restart, καμία στη λειτουργία | §4.1, §5.9 |
 | L37 | **Κάλυμμα ιδιωτικότητας (AUD-017):** Android `FLAG_SECURE` σε όλα τα builds → screenshots, screen recording και «Πρόσφατα» χωρίς περιεχόμενο· Windows `SetWindowDisplayAffinity` (`WDA_EXCLUDEFROMCAPTURE`, fallback `WDA_MONITOR`, αλλιώς μόνο debug log)· Dart `PrivacyShield` με `obscured` (`hidden`/`paused`). **Δεν** αποτρέπεται φωτογράφιση με δεύτερη συσκευή ούτε OS-level screenshot στο Web (χωρίς API)· σε Windows minimized η εγγύηση είναι το affinity, όχι το frame | §8.7 |
 | L38 | **Offline + κενό cache (E109):** αν στο login το `ensureUserDocument` δεν επιστρέψει `data`, δεν γίνεται `SessionLockService.attach` → κανένα κλείδωμα σε resume μέχρι την επόμενη εκκίνηση (ίδια φιλοσοφία με E65· καταγράφεται, δεν μπλοκάρει την είσοδο) | §4.3, §8.7 |
 | L39 | **Windows at-rest (AUD-014, AUD-016):** το Firestore cache είναι unencrypted at rest· προστασία μόνο με BitLocker/Device Encryption. Το cache καθαρίζεται στην επόμενη ψυχρή εκκίνηση (deferred) και το `clearPersistence()` δεν είναι secure erase | §7.3 |

@@ -27,7 +27,7 @@
 | Έκδοση | **2.4.20+60** |
 | Τελευταίο κεφάλαιο | **124** — AUD-048: Online επιβεβαίωση & ψευδές confirmed offline στην εκκίνηση |
 | Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1142/1142** · rules emulator ✅ **150/150** (2.4.19+59) · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.18+58) · apk release ✅ (2.4.20+60) · apk debug ✅ (2.4.20+60) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.14+54) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.20+60) |
-| Επόμενη εκκρεμότητα | καμία ενεργή προτεραιότητα audit · απομένουν **E111**, **E125/E126**, **E128** (P3) και **AUD-006-R4** (Low) · σύνολο **13 ανοιχτά** (8 από τα 33 του audit + **AUD-006-R4** + **E111** + **E125/E126** + **E128**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Επόμενη εκκρεμότητα | καμία ενεργή προτεραιότητα audit · απομένουν **E125/E126**, **E128** (P3), **E111** (χωρίς προτεραιότητα) και **AUD-006-R4** (Low) · σύνολο **13 ανοιχτά** (8 από τα 33 του audit + **AUD-006-R4** + **E111** + **E125/E126** + **E128**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
