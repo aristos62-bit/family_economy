@@ -60,10 +60,12 @@
 - `flutter test` ✅ **1134/1134** (από **1115/1115**, +19 tests).
 - `npm run test:rules` ✅ **150 checks passed** (από 147, +3 E149 cases).
 - Ενημερώθηκαν docs: `DESIGN.md` (§1.1/§1.5.2/§6.2/§8.9), `error_list.md`, `oldsessions.md`.
+- Device test: POCO X3 ✅ (build 2.4.19+59).
 
 ## Backups
 
 - `backups/E149_20261219/` — πριν τις αλλαγές κώδικα/tests/rules/docs/pubspec (17 αρχεία).
+- `backups/2026-12-19-e149-device-docs/` — πριν την προσθήκη device test/docs.
 
 ## Εκκρεμότητες
 
