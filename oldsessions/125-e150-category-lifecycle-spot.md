@@ -67,7 +67,7 @@
 
 ## Backups
 
-- `backups/2026-12-19-e150-category-lifecycle/` — πριν από αλλαγές κώδικα/tests/docs/pubspec (10 αρχεία).
+- `backups/2026-12-19-e150-category-lifecycle/` — πριν από αλλαγές κώδικα/tests/docs/pubspec (9 αρχεία).
 - `backups/2026-12-19-e150-fix/` — πριν από τα fixes του device test (κώδικας/tests/docs).
 - `backups/2026-12-19-e150-fix-docs/` — πριν από το docs sync (4 αρχεία).
 

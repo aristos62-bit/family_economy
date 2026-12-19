@@ -248,7 +248,7 @@ pubspec.yaml  (version: 2.4.21+61)       ← ΜΟΝΟ εδώ αλλάζει η �
 
 | Στοιχείο | Πλήθος |
 |---|---|
-| Dart αρχεία στο `lib/` | **150** (0 tracked `*.backup`· τα τοπικά είναι ignored) |
+| Dart αρχεία στο `lib/` | **152** (0 tracked `*.backup`· τα τοπικά είναι ignored) |
 | Σελίδες (`*_page.dart`) | 32 |
 | Αρχεία Oil module | 13 (`oil_page.dart` + `oil/`) |
 | Providers | 7 |
@@ -494,12 +494,12 @@ lib/
 | Firestore | `users/{userId}/...` | ✅ |
 
 **Κανόνας που ισχύει ως πρόθεση, όχι ως πραγματικότητα:** «Firestore μόνο από Providers/Services».
-Μετρημένο: **71 άμεσες κλήσεις `FirebaseFirestore.instance` σε 31 αρχεία**
+Μετρημένο: **53 άμεσες κλήσεις `FirebaseFirestore.instance` σε 29 αρχεία**
 
 | Στρώμα | Κλήσεις |
 |---|---|
-| `presentation/` | **31** (σε 11 αρχεία) |
-| `providers/` | 25 (σε 6 αρχεία) |
+| `presentation/` | **15** (σε 9 αρχεία) |
+| `providers/` | 23 (σε 6 αρχεία) |
 | `services/` | 3 (σε 3 αρχεία) |
 | `core/` | 10 (σε 10 αρχεία) |
 | `main.dart` | 2 (σε 1 αρχείο) |
@@ -796,7 +796,7 @@ machine-first, ώστε το `1.500` σε String του Firestore να σημα�
 
 | Στοιχείο | Ρόλος |
 |---|---|
-| `CategoryLifecyclePolicy` (`core/utils/category_lifecycle_policy.dart`, καθαρό Dart) | Ένα σημείο αλήθειας για όνομα/σειρά/απορρίψεις: `CategoryNameValidation` (trim, κενό, max **200 UTF-16 code units** (`.length`) — ίδιο με `strMax(name, 200)`), `CategoryLifecyclePolicy.nameKey` (trim + σύμπτυξη κενών + lowercase + τελικό `ς`→`σ`), `nextDisplayOrder` (max+1 από raw docs· κενό → 1), typed `CategoryWriteRejection` (empty/tooLong/duplicate/blocked/unknown) και `CategoryDeleteDecision` (allowed/blockedTransactions/blockedBudgets/unknown) |
+| `CategoryLifecyclePolicy` (`core/utils/category_lifecycle_policy.dart`, καθαρό Dart) | Ένα σημείο αλήθειας για όνομα/σειρά/απορρίψεις: `CategoryNameValidation` (trim, κενό, max **200 UTF-16 code units** (`.length`) — ίδιο με `strMax(name, 200)`), `CategoryLifecyclePolicy.nameKey` (trim + σύμπτυξη κενών + lowercase + τελικό `ς`→`σ`), `nextDisplayOrder` (max+1 από raw docs· κενό → 1), typed `CategoryWriteRejection` (`emptyName`/`nameTooLong`/`duplicateCategoryName`/`duplicateSubcategoryName`/`blockedTransactions`/`blockedBudgets`/`checkUnknown`) και `CategoryDeleteDecision` (`CategoryDeleteOutcome`: `allowed`/`blockedTransactions`/`blockedBudgets`/`unknown`· `canDelete`/`message`/`rejection`) |
 | `CategoryBudgetUsage` (`core/utils/category_budget_usage.dart`, καθαρό Dart) | Μέτρηση **ενεργών** budgets για το gate διαγραφής: strict `deleted == false && is_active == true` (legacy χωρίς `is_active` ή ανενεργά δεν μπλοκάρουν)· match **πάντα** `category_id` και, για υποκατηγορία, **και** `subcategory_id` (τα `sub-1…n` επαναλαμβάνονται ανά κατηγορία) |
 | `CategoriesProvider` | Όλα τα reads/writes μέσω lazy `_db` (`FirebaseFirestore? db` προαιρετικό στον constructor). `checkCanDelete`: `Source.server` + timeout **5″**· transactions `category_id`+`deleted:false` (+`subcategory_id`), μετά budgets `category_id`+`deleted:false`+`is_active:true` (+`subcategory_id`), `limit(1)`· κάθε σφάλμα/timeout/offline → `unknown` (καμία διαγραφή). Τα `deleteCategory`/`deleteSubcategory` **επαναλαμβάνουν** τον έλεγχο πριν το write. Writes μόνο επιτρεπτά πεδία: update `name`/`icon_index`/`updated_at`, delete `deleted`/`updated_at`· create πλήρες doc με `display_order` από το policy· client-side μοναδικότητα ονομάτων (L52). `CategoryWriteResult` κρατά **είτε** `WriteOutcome` **είτε** typed rejection — ποτέ μετάφραση rejection σε `failed`. Tests-only hooks: `readQuery`/`readTimeout` |
 | `expense_categories_page.dart` / `income_categories_page.dart` | `Set<String> _checkingIds` ανά σελίδα (κλειδί `cat:<uuid>` / `sub:<cat>:<uuid>`): προσθήκη πριν το `checkCanDelete`, αφαίρεση σε `finally`, αγνόηση διπλού tap (χωρίς spinner/νέο widget). Οι handlers παίρνουν τον provider από το `Consumer` (όχι `context.read<CategoriesProvider>()` — το `State.context` είναι πάνω από το `ChangeNotifierProvider` της σελίδας). Το `CategoryActionsDialog` παίρνει `deleteDecision` και δείχνει πρώτα το ελληνικό policy μήνυμα· μετά από πραγματική εγγραφή καλείται `AppMessenger.showWriteOutcome`· σε rejection εμφανίζεται μόνο το μήνυμα χωρίς `showWriteOutcome` |
@@ -1231,7 +1231,7 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 
 | # | Περιορισμός | Στοιχείο |
 |---|---|---|
-| L1 | Το layering δεν επιβάλλεται: 71 άμεσες κλήσεις Firestore σε 31 αρχεία (31 σε UI) | §5.1 |
+| L1 | Το layering δεν επιβάλλεται: 53 άμεσες κλήσεις Firestore σε 29 αρχεία (15 σε UI) | §5.1 |
 | L2 | Τα υπόλοιπα γράφονται από **6** διαφορετικά αρχεία | §5.4 |
 | L3 | 5 συλλογές υπάρχουν στους κανόνες αλλά δεν χρησιμοποιούνται | §6.1 |
 | L4 | Validation πεδίων **μερική** (Tier A/B, SEC-007) — όχι πλήρης σε όλα τα πεδία | §7.2 |
