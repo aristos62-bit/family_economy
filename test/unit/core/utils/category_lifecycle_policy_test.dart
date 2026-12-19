@@ -32,7 +32,7 @@ void main() {
     test('ακριβώς 200 χαρακτήρες → έγκυρο', () {
       final validation = CategoryNameValidation.validate('α' * 200);
       expect(validation.isValid, isTrue);
-      expect(validation.normalizedName.runes.length, 200);
+      expect(validation.normalizedName.length, 200);
     });
 
     test('201 χαρακτήρες → tooLong', () {
@@ -42,18 +42,25 @@ void main() {
       expect(validation.message, contains('$categoryMaxNameLength'));
     });
 
-    test('200 emoji (surrogate pairs) → έγκυρο με βάση code points', () {
-      final emoji = '😀' * 200;
-      expect(emoji.length, 400); // UTF-16 units
+    test('100 emoji = 200 UTF-16 units → έγκυρο (ίδιο με τα rules)', () {
+      final emoji = '😀' * 100;
+      expect(emoji.length, 200); // UTF-16 units
       final validation = CategoryNameValidation.validate(emoji);
       expect(validation.isValid, isTrue);
-      expect(validation.normalizedName.runes.length, 200);
+      expect(validation.normalizedName, emoji);
     });
 
-    test('201 emoji → tooLong', () {
-      final validation = CategoryNameValidation.validate('😀' * 201);
+    test('101 emoji = 202 UTF-16 units → tooLong (ίδιο με τα rules)', () {
+      final validation = CategoryNameValidation.validate('😀' * 101);
       expect(validation.isValid, isFalse);
       expect(validation.error, CategoryNameError.tooLong);
+    });
+
+    test('200 emoji = 400 UTF-16 units → tooLong (πριν το server)', () {
+      final validation = CategoryNameValidation.validate('😀' * 200);
+      expect(validation.isValid, isFalse);
+      expect(validation.error, CategoryNameError.tooLong);
+      expect(validation.message, contains('$categoryMaxNameLength'));
     });
 
     test('trim πριν τον έλεγχο μήκους — 200 + κενά είναι έγκυρο', () {

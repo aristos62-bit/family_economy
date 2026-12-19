@@ -4,7 +4,9 @@
 // Ρόλος: Ένα σημείο αλήθειας για το όνομα και τον κύκλο ζωής
 // κατηγοριών/υποκατηγοριών (E150).
 // - Καθαρό Dart, 0 Flutter/Firebase: ελέγξιμο χωρίς emulator.
-// - Το όνομα ελέγχεται σε code points (runes), όπως το `size()` των rules.
+// - Το όνομα ελέγχεται σε UTF-16 code units (`.length`), όπως το `size()`
+//   των Firestore rules: 100 emoji = 200 units δεκτά, 101 emoji = 202
+//   απορρίπτονται (device test E150).
 // - Οι απορρίψεις διαγραφής/εγγραφής είναι typed και δεν μετατρέπονται
 //   ποτέ σε `WriteOutcome.failed` από την UI.
 // ============================================================
@@ -51,9 +53,9 @@ class CategoryNameValidation {
         error: CategoryNameError.empty,
       );
     }
-    // `runes.length` = Unicode code points. Το `String.length` μετρά UTF-16
-    // units και θα απέρριπτε λάθος emoji (surrogate pairs).
-    if (normalized.runes.length > categoryMaxNameLength) {
+    // Το `String.length` μετρά UTF-16 code units — ίδια μέτρηση με το
+    // `size()` των Firestore rules (device test E150: 100 emoji OK, 101 όχι).
+    if (normalized.length > categoryMaxNameLength) {
       return CategoryNameValidation._(
         normalizedName: normalized,
         error: CategoryNameError.tooLong,
@@ -144,7 +146,7 @@ class CategoryDeleteDecision {
 class CategoryLifecyclePolicy {
   CategoryLifecyclePolicy._();
 
-  /// Μέγιστο μήκος ονόματος (code points).
+  /// Μέγιστο μήκος ονόματος (UTF-16 code units, ίδιο με τα rules).
   static const int maxNameLength = categoryMaxNameLength;
 
   static final RegExp _whitespace = RegExp(r'\s+');

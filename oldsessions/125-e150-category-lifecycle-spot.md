@@ -27,9 +27,14 @@
   διαγραφή, αλλά το read→write παράθυρο παραμένει.
 - **Διπλό tap:** `Set<String> _checkingIds` ανά σελίδα (κλειδί uuid) — προσθήκη πριν το
   `checkCanDelete`, αφαίρεση σε `finally`, αγνόηση δεύτερου tap, χωρίς spinner/νέο widget.
-- **Όριο ονόματος/σειρά:** max **200 code points** (runes, ίδιο με `strMax`), `nameKey`
+- **Όριο ονόματος/σειρά:** max **200 UTF-16 code units** (`.length`, ίδιο με το `size()`
+  των rules — όχι runes), `nameKey`
   trim + σύμπτυξη κενών + lowercase + τελικό `ς`→`σ`, `nextDisplayOrder` max+1 (κενό → 1),
   client-side μοναδικότητα (L52), stale ids σε `included_subcategory_ids` (L53).
+- **Συμφωνία client/rules & provider scope:** το `strMax` των rules μετρά `size()`
+  (UTF-16 units), γι' αυτό το policy/`maxLength` ακολουθεί την ίδια μέτρηση· οι σελίδες
+  περνούν τον provider από το `Consumer` στους handlers (κανένα
+  `context.read<CategoriesProvider>()` πάνω από το `ChangeNotifierProvider` της σελίδας).
 - **Architecture guard:** allowlist εγγραφών `categories`/`subcategories` + στενή εξαίρεση
   μόνο στο system-transfer chunk του `transactions_actions_service.dart` (με `SetOptions(merge: true)`).
 - **Indexes:** τα queries του `checkCanDelete` είναι equality-only → index merging· κανένα
@@ -44,24 +49,27 @@
 | `lib/providers/categories_provider.dart` | Lazy `_db`, typed CRUD κατηγορίας/υποκατηγορίας, `checkCanDelete` server-only/re-check, μοναδικότητα/όρια/display order, normalization `ensureDefaultSubcategory` με `nameKey`. |
 | `lib/presentation/dialogs/edit_category_dialog.dart` | `maxLength: 200` + policy validation/trim, διατήρηση `errorText: _nameError`. |
 | `lib/presentation/dialogs/category_actions_dialog.dart` | `deleteDecision` + δυναμικά policy μηνύματα blocked/unknown. |
-| `lib/presentation/screens/categories/expense_categories_page.dart` | Provider migration, `_checkingIds`, typed rejection/write outcome, αφαίρεση direct Firestore. |
-| `lib/presentation/screens/categories/income_categories_page.dart` | Ίδια ροή με expense (provider, `_checkingIds`, typed results). |
-| `test/unit/core/utils/category_lifecycle_policy_test.dart` | Νέο (18 tests): validation/runes, nameKey/final sigma, display order, Typed decisions. |
+| `lib/presentation/screens/categories/expense_categories_page.dart` | Provider migration (handlers μέσω `Consumer`), `_checkingIds`, typed rejection/write outcome, αφαίρεση direct Firestore. |
+| `lib/presentation/screens/categories/income_categories_page.dart` | Ίδια ροή με expense (provider μέσω `Consumer`, `_checkingIds`, typed results). |
+| `test/unit/core/utils/category_lifecycle_policy_test.dart` | Νέο (19 tests): validation/UTF-16 length, nameKey/final sigma, display order, Typed decisions. |
 | `test/unit/core/utils/category_budget_usage_test.dart` | Νέο (8 tests): strict gate + διπλό match. |
 | `test/unit/providers/categories_provider_test.dart` | Νέο (29 tests): CRUD/validation/duplicates/order, `checkCanDelete`, offline/timeout, re-check χωρίς write, `ensureDefaultSubcategory`. |
-| `test/unit/presentation/dialogs/category_dialogs_test.dart` | Νέο (11 tests): inline errors, trim, maxLength, emoji 200/201, actions allowed/blocked/unknown. |
-| `test/unit/architecture/category_writes_guard_test.dart` | Νέο (8 tests): allowlist, system-transfer εξαίρεση, checklist markers σελίδων/dialog. |
+| `test/unit/presentation/dialogs/category_dialogs_test.dart` | Νέο (12 tests): inline errors, trim, maxLength, emoji 100/101 (UTF-16), actions allowed/blocked/unknown. |
+| `test/unit/architecture/category_writes_guard_test.dart` | Νέο (8 tests): allowlist, system-transfer εξαίρεση, απαγόρευση `context.read<CategoriesProvider>`, checklist markers σελίδων/dialog. |
 | `pubspec.yaml` | `2.4.20+60` → `2.4.21+61` (PATCH + build). |
 
 ## Quality gates
 
 - `flutter analyze` ✅ **No issues found** (0 errors / 0 warnings / 0 info).
-- `flutter test` ✅ **1216/1216** (από **1142/1142**, +74 tests).
+- `flutter test` ✅ **1218/1218** (από **1142/1142**, +76 tests).
 - Ενημερώθηκαν docs: `DESIGN.md` (§1.1/§1.5.2/§3/§5.2/§5.20/§6.3/§7.1/§8.9/§11 L51–L53), `error_list.md`, `oldsessions.md`.
+- Device test: POCO X3 ✅ (build 2.4.21+61)
 
 ## Backups
 
 - `backups/2026-12-19-e150-category-lifecycle/` — πριν από αλλαγές κώδικα/tests/docs/pubspec (10 αρχεία).
+- `backups/2026-12-19-e150-fix/` — πριν από τα fixes του device test (κώδικας/tests/docs).
+- `backups/2026-12-19-e150-fix-docs/` — πριν από το docs sync (4 αρχεία).
 
 ## Εκκρεμότητες
 

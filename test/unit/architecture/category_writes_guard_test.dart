@@ -201,6 +201,9 @@ void main() {
         'FirebaseFirestore',
         'ConnectivityService',
         'MessagePolicy',
+        // E150 fix: το State.context είναι πάνω από το ChangeNotifierProvider
+        // της σελίδας — οι handlers παίρνουν provider από το Consumer.
+        'context.read<CategoriesProvider>',
       ]) {
         expect(
           source.contains(forbidden),

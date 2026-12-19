@@ -218,16 +218,18 @@ class _ExpenseCategoriesPageState extends State<ExpenseCategoriesPage> {
               }
             });
           },
-          onCategoryTap: () => _handleCategoryTap(category),
+          onCategoryTap: () => _handleCategoryTap(provider, category),
           onSubcategoryTap: (subcategory) =>
-              _handleSubcategoryTap(category, subcategory),
+              _handleSubcategoryTap(provider, category, subcategory),
         );
       },
     );
   }
 
-  Future<void> _handleCategoryTap(CategoryModel category) async {
-    final provider = context.read<CategoriesProvider>();
+  Future<void> _handleCategoryTap(
+    CategoriesProvider provider,
+    CategoryModel category,
+  ) async {
     final key = 'cat:${category.uuid}';
     if (!_checkingIds.add(key)) return;
 
@@ -249,17 +251,17 @@ class _ExpenseCategoriesPageState extends State<ExpenseCategoriesPage> {
     if (!mounted || action == null || action == 'cancel') return;
 
     if (action == 'edit') {
-      await _editCategory(category);
+      await _editCategory(provider, category);
     } else if (action == 'delete') {
-      await _deleteCategory(category);
+      await _deleteCategory(provider, category);
     }
   }
 
   Future<void> _handleSubcategoryTap(
+    CategoriesProvider provider,
     CategoryModel category,
     SubcategoryModel subcategory,
   ) async {
-    final provider = context.read<CategoriesProvider>();
     final key = 'sub:${category.uuid}:${subcategory.uuid}';
     if (!_checkingIds.add(key)) return;
 
@@ -286,9 +288,9 @@ class _ExpenseCategoriesPageState extends State<ExpenseCategoriesPage> {
     if (!mounted || action == null || action == 'cancel') return;
 
     if (action == 'edit') {
-      await _editSubcategory(category, subcategory);
+      await _editSubcategory(provider, category, subcategory);
     } else if (action == 'delete') {
-      await _deleteSubcategory(category, subcategory);
+      await _deleteSubcategory(provider, category, subcategory);
     }
   }
 
@@ -312,7 +314,10 @@ class _ExpenseCategoriesPageState extends State<ExpenseCategoriesPage> {
     );
   }
 
-  Future<void> _editCategory(CategoryModel category) async {
+  Future<void> _editCategory(
+    CategoriesProvider provider,
+    CategoryModel category,
+  ) async {
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
       builder: (dialogContext) => EditCategoryDialog(
@@ -325,7 +330,6 @@ class _ExpenseCategoriesPageState extends State<ExpenseCategoriesPage> {
 
     if (!mounted || result == null) return;
 
-    final provider = context.read<CategoriesProvider>();
     final writeResult = await provider.updateCategory(
       categoryUuid: category.uuid,
       name: result['name'] as String,
@@ -342,6 +346,7 @@ class _ExpenseCategoriesPageState extends State<ExpenseCategoriesPage> {
   }
 
   Future<void> _editSubcategory(
+    CategoriesProvider provider,
     CategoryModel category,
     SubcategoryModel subcategory,
   ) async {
@@ -357,7 +362,6 @@ class _ExpenseCategoriesPageState extends State<ExpenseCategoriesPage> {
 
     if (!mounted || result == null) return;
 
-    final provider = context.read<CategoriesProvider>();
     final writeResult = await provider.updateSubcategory(
       categoryUuid: category.uuid,
       subcategoryUuid: subcategory.uuid,
@@ -374,7 +378,10 @@ class _ExpenseCategoriesPageState extends State<ExpenseCategoriesPage> {
     );
   }
 
-  Future<void> _deleteCategory(CategoryModel category) async {
+  Future<void> _deleteCategory(
+    CategoriesProvider provider,
+    CategoryModel category,
+  ) async {
     // Confirmation dialog
     final confirmed = await showDialog<bool>(
       context: context,
@@ -402,7 +409,6 @@ class _ExpenseCategoriesPageState extends State<ExpenseCategoriesPage> {
 
     if (!mounted || confirmed != true) return;
 
-    final provider = context.read<CategoriesProvider>();
     final writeResult = await provider.deleteCategory(
       categoryUuid: category.uuid,
     );
@@ -417,6 +423,7 @@ class _ExpenseCategoriesPageState extends State<ExpenseCategoriesPage> {
   }
 
   Future<void> _deleteSubcategory(
+    CategoriesProvider provider,
     CategoryModel category,
     SubcategoryModel subcategory,
   ) async {
@@ -446,7 +453,6 @@ class _ExpenseCategoriesPageState extends State<ExpenseCategoriesPage> {
 
     if (!mounted || confirmed != true) return;
 
-    final provider = context.read<CategoriesProvider>();
     final writeResult = await provider.deleteSubcategory(
       categoryUuid: category.uuid,
       subcategoryUuid: subcategory.uuid,

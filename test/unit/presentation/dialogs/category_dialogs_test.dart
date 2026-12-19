@@ -2,7 +2,7 @@
 // FILE: category_dialogs_test.dart
 // Path: test/unit/presentation/dialogs/category_dialogs_test.dart
 // Ρόλος: Widget tests των EditCategoryDialog και CategoryActionsDialog (E150):
-// - inline validation / maxLength 200 σε code points (emoji),
+// - inline validation / maxLength 200 σε UTF-16 code units (ίδιο με rules),
 // - ελληνικό μήνυμα policy ανά απόφαση διαγραφής,
 // - κρυφό κουμπί διαγραφής όταν δεν επιτρέπεται.
 // ============================================================
@@ -124,11 +124,9 @@ void main() {
       expect(find.byType(EditCategoryDialog), findsNothing);
     });
 
-    testWidgets('200 emoji γίνονται δεκτά (code points, όχι UTF-16 units)', (
-      tester,
-    ) async {
+    testWidgets('100 emoji (200 UTF-16 units) γίνονται δεκτά', (tester) async {
       final result = await openEditDialog(tester);
-      final emoji = '😀' * 200;
+      final emoji = '😀' * 100;
 
       await tester.enterText(find.byType(TextField), emoji);
       await tester.pump();
@@ -136,8 +134,29 @@ void main() {
 
       expect(result(), isNotNull);
       final saved = result()!['name'] as String;
-      expect(saved.runes.length, 200);
+      expect(saved.length, 200);
       expect(find.byType(EditCategoryDialog), findsNothing);
+    });
+
+    testWidgets('101 emoji απορρίπτονται inline πριν το write (ίδιο με rules)', (
+      tester,
+    ) async {
+      final result = await openEditDialog(tester);
+      final emoji = '😀' * 101;
+
+      await tester.enterText(find.byType(TextField), emoji);
+      await tester.pump();
+      await tapSave(tester);
+
+      expect(result(), isNull);
+      expect(
+        find.text(
+          'Το όνομα δεν μπορεί να υπερβαίνει τους '
+          '$categoryMaxNameLength χαρακτήρες',
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(EditCategoryDialog), findsOneWidget);
     });
 
     testWidgets('Ακύρωση → null', (tester) async {

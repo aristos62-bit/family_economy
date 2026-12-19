@@ -26,7 +26,7 @@
 |---|---|
 | Έκδοση | **2.4.21+61** |
 | Τελευταίο κεφάλαιο | **125** — E150: SPoT κύκλου ζωής κατηγοριών/υποκατηγοριών |
-| Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1216/1216** · rules emulator ✅ **150/150** (2.4.19+59) · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.18+58) · apk release ✅ (2.4.20+60) · apk debug ✅ (2.4.20+60) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.14+54) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.20+60) |
+| Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1218/1218** · rules emulator ✅ **150/150** (2.4.19+59) · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.18+58) · apk release ✅ (2.4.21+61) · apk debug ✅ (2.4.21+61) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.14+54) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.21+61) |
 | Επόμενη εκκρεμότητα | καμία ενεργή προτεραιότητα audit · απομένουν **E125/E126**, **E128** (P3), **E111** (χωρίς προτεραιότητα) και **AUD-006-R4** (Low) · σύνολο **13 ανοιχτά** (8 από τα 33 του audit + **AUD-006-R4** + **E111** + **E125/E126** + **E128**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
@@ -157,7 +157,7 @@
 | 122 | 2026-12-18 | — | [AUD-045: Online-only επαναπρογραμματισμός αποτυχημένης προγραμματισμένης κίνησης](oldsessions/122-aud045-reschedule-online.md) | `rescheduleFailedTransaction` σε `runTransaction` με typed `ScheduledRescheduleOutcome` + `rescheduleDecision`· offline guard πριν το date picker, `awaitOnlineOutcome` timeout, μηνύματα `MessagePolicy`· rules `isRescheduleFailureClear()` (execution_failed true→false μόνο με μελλοντική αύξηση ημερομηνίας)· analyze 0/0/0, **1091/1091 → 1115/1115** (+24), rules **141→147**· AUD-045 ✅ FIXED (`2.4.18+58`) |
 | 123 | 2026-12-19 | — | [E149: scope επιλογών στα αποθηκευμένα budgets stats4 & Spent](oldsessions/123-e149-budget-scope.md) | `BudgetModel` `includedAccountIds`/`includedSubcategoryIds` + normalization + `matchesTransaction` scope· `Stats4Policy.budgetScope` + `Stats4BudgetScope`· stats4 `_CalcOutcome.scope`/snapshot αποθήκευσης/διάλογος· `BudgetEditPolicy.carryPreservedToGroup`/`input_budget_page` preservation· `budget_spent_sync_policy` scope στο fingerprint· rules `optionalIdListOk`· analyze 0/0/0, **1115/1115 → 1134/1134** (+19), rules **147→150**· E149 ✅ FIXED (`2.4.19+59`) |
 | 124 | 2026-12-19 | — | [AUD-048: Online επιβεβαίωση & ψευδές confirmed offline στην εκκίνηση](oldsessions/124-aud048-connectivity-confirm.md) | `_isConfirmingOnline` + `_statusRevision` generation guard + `_isDisposed` guard· `isConfirmedOffline` false όσο εκκρεμεί 2s confirm· προαιρετική ένεση `Connectivity`· +8 tests· analyze 0/0/0, **1134/1134 → 1142/1142**· AUD-048 ✅ FIXED (`2.4.20+60`) |
-| 125 | 2026-12-19 | — | [E150: SPoT κύκλου ζωής κατηγοριών/υποκατηγοριών](oldsessions/125-e150-category-lifecycle-spot.md) | Νέο `CategoryLifecyclePolicy`/`CategoryBudgetUsage` (όριο 200 code points, nameKey/final sigma, display order, typed rejection/delete decision, strict budget gate + διπλό match)· `CategoriesProvider`: lazy `_db`, typed CRUD/`checkCanDelete` server-only 5″ + re-check, μόνο επιτρεπτά πεδία, normalization default· σελίδες `_checkingIds`/typed outcome (χωρίς direct Firestore)· dialogs `maxLength: 200`/`errorText: _nameError`/policy μήνυμα· architecture guard allowlist + system-transfer εξαίρεση· κανένα νέο index (equality-only index merging)· analyze 0/0/0, **1142/1142 → 1216/1216** (+74)· E150 ✅ FIXED (`2.4.21+61`) |
+| 125 | 2026-12-19 | — | [E150: SPoT κύκλου ζωής κατηγοριών/υποκατηγοριών](oldsessions/125-e150-category-lifecycle-spot.md) | Νέο `CategoryLifecyclePolicy`/`CategoryBudgetUsage` (όριο 200 UTF-16 units, nameKey/final sigma, display order, typed rejection/delete decision, strict budget gate + διπλό match)· `CategoriesProvider`: lazy `_db`, typed CRUD/`checkCanDelete` server-only 5″ + re-check, μόνο επιτρεπτά πεδία, normalization default· σελίδες provider μέσω `Consumer` + `_checkingIds`/typed outcome (χωρίς direct Firestore)· dialogs `maxLength: 200`/`errorText: _nameError`/policy μήνυμα· architecture guard allowlist + system-transfer εξαίρεση + απαγόρευση `context.read`· κανένα νέο index (equality-only index merging)· analyze 0/0/0, **1142/1142 → 1218/1218** (+76)· E150 ✅ FIXED (`2.4.21+61`) |
 
 ## Έλεγχος συνέπειας
 
@@ -165,7 +165,7 @@
 |---|---|
 | Κεφάλαια στον φάκελο | **125** (01–125) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **7540** |
+| Σύνολο γραμμών κεφαλαίων | **7548** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

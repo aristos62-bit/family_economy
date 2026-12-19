@@ -270,7 +270,7 @@ void main() {
       expect(snapshot.docs, isEmpty);
     });
 
-    test('201 χαρακτήρες/emoji → rejected nameTooLong χωρίς write', () async {
+    test('101 χαρακτήρες/emoji πάνω από UTF-16 units → rejected χωρίς write', () async {
       final provider = await loadedProvider();
 
       final tooLong = await provider.createCategory(
@@ -279,22 +279,24 @@ void main() {
       );
       expect(tooLong.rejection, CategoryWriteRejection.nameTooLong);
 
-      final tooLongEmoji = await provider.createCategory(
+      final emoji101 = await provider.createCategory(
         type: 'expense',
-        name: '😀' * 201,
+        name: '😀' * 101,
       );
-      expect(tooLongEmoji.rejection, CategoryWriteRejection.nameTooLong);
+      expect(emoji101.rejection, CategoryWriteRejection.nameTooLong);
+      expect(emoji101.hasWrite, isFalse);
 
-      final emoji200 = await provider.createCategory(
+      // 100 emoji = 200 UTF-16 units (όριο rules) → δεκτό.
+      final emoji100 = await provider.createCategory(
         type: 'expense',
-        name: '😀' * 200,
+        name: '😀' * 100,
       );
-      expect(emoji200.rejection, isNull);
-      expect(emoji200.outcome, WriteOutcome.confirmed);
+      expect(emoji100.rejection, isNull);
+      expect(emoji100.outcome, WriteOutcome.confirmed);
 
       final snapshot = await categoriesRef().get();
       expect(snapshot.docs, hasLength(1));
-      expect((snapshot.docs.single.data()['name'] as String).runes.length, 200);
+      expect((snapshot.docs.single.data()['name'] as String).length, 200);
     });
 
     test('διπλότυπο με κενά/case → rejected duplicateCategoryName χωρίς write', () async {
