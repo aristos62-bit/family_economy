@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.4.21+61`** (`pubspec.yaml`) |
+| App version | **`2.4.22+62`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,7 +131,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.4.21+61)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.4.22+62)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
@@ -248,7 +248,7 @@ pubspec.yaml  (version: 2.4.21+61)       ← ΜΟΝΟ εδώ αλλάζει η �
 
 | Στοιχείο | Πλήθος |
 |---|---|
-| Dart αρχεία στο `lib/` | **152** (0 tracked `*.backup`· τα τοπικά είναι ignored) |
+| Dart αρχεία στο `lib/` | **153** (0 tracked `*.backup`· τα τοπικά είναι ignored) |
 | Σελίδες (`*_page.dart`) | 32 |
 | Αρχεία Oil module | 13 (`oil_page.dart` + `oil/`) |
 | Providers | 7 |
@@ -309,7 +309,8 @@ lib/
       subcategory_policy.dart                  # AUD-059/AUD-061: κλειδί/κείμενο/κενό, επιλογή «χωρίς υποκατηγορία» + default id/όνομα (E122, καθαρό Dart)
       stats3_policy.dart                       # E115: ημερολογιακή σύγκριση ημέρας & κλειστοί μήνες (καθαρό Dart)
       stats4_policy.dart                       # E121/E148: περίοδοι μέσων όρων, DST-safe ημέρες, replaceable UUIDs, exclusionsLabel (καθαρό Dart)
-      stats_report_policy.dart                 # E123/E124: γραμμές/ταξινόμηση/ομαδοποίηση/σύνολα αναφοράς stats_page, without/ορφανά (καθαρό Dart)
+      greek_collation_policy.dart              # E125: ενιαία ελληνική collation (trim/κενά/lowercase/ς→σ/τόνοι, raw tie-break, decorate-sort-undecorate — καθαρό Dart)
+      stats_report_policy.dart                 # E123/E124/E125/E126/E152: γραμμές/ταξινόμηση/ομαδοποίηση/σύνολα αναφοράς stats_page & tag report (StatsReportGroup, IDs/flags, StatsTagRef), without/ορφανά (καθαρό Dart)
       report_selection.dart                    # E148: ενιαία επιλογή λογαριασμών/κατηγοριών/υποκατηγοριών, sync/defaults, φίλτρα SPoT, validation, signature/snapshot, σημειώσεις εξαιρέσεων (καθαρό Dart)
       transaction_write_policy.dart            # AUD-039: κανόνας delete/edit online (καθαρό Dart)
       write_outcome.dart                       # AUD-021/E139: WriteOutcome/WriteOutcomeResult + awaitWriteOutcome (καθαρό Dart)
@@ -806,6 +807,18 @@ machine-first, ώστε το `1.500` σε String του Firestore να σημα�
 **Φρουροί:** `test/unit/core/utils/category_lifecycle_policy_test.dart`, `category_budget_usage_test.dart`, `test/unit/providers/categories_provider_test.dart`, `test/unit/presentation/dialogs/category_dialogs_test.dart`, `category_writes_guard_test.dart`.
 
 > **Advisory (L51):** ο έλεγχος διαγραφής δεν είναι atomic guarantee· κίνηση/budget από άλλη συσκευή ή εκκρεμής offline εγγραφή μπορεί να περάσει μετά τον έλεγχο. Γι' αυτό ο έλεγχος επαναλαμβάνεται μέσα στη διαγραφή, αλλά το read→write παράθυρο παραμένει ανοιχτό. **L52:** μοναδικότητα ονόματος μόνο client-side (χωρίς server constraint). **L53:** stale ids σε `included_subcategory_ids` (διαγραμμένη/άγνωστη υποκατηγορία) μένουν ως έχουν· δεν ταιριάζουν σε καμία κίνηση.
+
+### 5.21 Αναφορές & Στατιστικά από Tags — collation/ομαδοποίηση (E125, E126, E152, E153)
+
+| Στοιχείο | Ρόλος |
+|---|---|
+| `GreekCollationPolicy` (`core/utils/greek_collation_policy.dart`, καθαρό Dart, 0 deps) | `sortKey`: trim + σύμπτυξη κενών (`\s+`, συμπ. NBSP) + lowercase + τελικό `ς`→`σ` + αφαίρεση τόνων/διαλυτικών (precomposed χάρτης + combining marks U+0300–U+036F)· `comparePrepared`/`compare` με raw tie-break. Γνωστό όριο: τα πολυτονικά (U+1F00–U+1FFF) δεν αποσυντίθενται. Χρήση: `StatsReportPolicy.sortRows`, `StatsTagReportPolicy.sortRows`, `TagsProvider.tags`, `stats2_averages_page` ταξινόμηση υποκατηγοριών· decorate-sort-undecorate με προϋπολογισμένα κλειδιά. Το `CategoryLifecyclePolicy.nameKey` μένει ανεξάρτητο/αναλλοίωτο |
+| `StatsReportPolicy` (`core/utils/stats_report_policy.dart`, καθαρό Dart) | `StatsReportRow` φέρει `accountId`/`categoryId`/`subcategoryId` + flags `categoryOrphan`/`subcategoryOrphan`· `StatsReportGroup<T>{key,label,rows}`· `groupRows` → `List<StatsReportGroup>` σε σειρά πρώτης εμφάνισης με σταθερά κλειδιά: category → `categoryId` / `orphanGroupKey` (`__orphan__`) / `noneGroupKey` (`SubcategoryPolicy.withoutSubcategoryKey`), subcategory → `categoryKey\u0000subKey`, account → `accountId` / `__orphan__`, day/month → label, none → `allMovementsGroupLabel` (`Όλες οι Κινήσεις`)· `subtotals(List<StatsReportGroup>)` ανά `group.key`. Ομώνυμες οντότητες με διαφορετικά IDs μένουν ξεχωριστές ομάδες (ίδιες ετικέτες)· ορφανά ίδιου τύπου ενώνονται σε κοινή ομάδα· κενή κατηγορία → κενή ετικέτα. Δημόσιο `sortRows(List<StatsReportRow>, StatsSortOption)` αναλλοίωτο |
+| `StatsTagReportPolicy` (στο ίδιο policy) | `StatsTagReportRow` με `List<StatsTagRef>{id,name,color}` (χωρίς split σε `, `) + IDs/flags, `StatsTagSortOption`/`StatsTagGroupOption` (ίδια labels/order με τα πρώην private enums του `tag_stats_page`)· grouping tag με ταξινομημένα unique tag IDs (dedupe, ομώνυμα tags ξεχωριστά)· χωρίς tags → `__none__`/`Χωρίς Tag`· `total`/`subtotals`/`groupRows` όπως το report |
+| `stats_page.dart` / `tag_stats_page.dart` | Rows με IDs/flags (ορφανά από τους καταλόγους· `tag_stats_page` χρησιμοποιεί `findSubcategoryByUuid` + `deleted/hidden` → `TransactionReferencePolicy.orphanCategoryLabel`/`orphanSubcategoryLabel`)· preview/DataTable/Excel/PDF ανά `StatsReportGroup` με `subtotals[group.key]`· chips από `row.tags` (E152)· guards `_groupBy != none` διατηρούνται |
+| `stats2_averages_page.dart` | E153: κοινές ετικέτες `TransactionReferencePolicy.orphanCategoryLabel`/`orphanSubcategoryLabel` αντί hardcoded «Άγνωστη …»· E125: ταξινόμηση υποκαταστηριών με `GreekCollationPolicy` |
+
+**Φρουροί:** `test/unit/core/utils/greek_collation_policy_test.dart`, `stats_report_policy_test.dart`.
 
 ---
 

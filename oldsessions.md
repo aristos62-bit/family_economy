@@ -158,14 +158,15 @@
 | 123 | 2026-12-19 | — | [E149: scope επιλογών στα αποθηκευμένα budgets stats4 & Spent](oldsessions/123-e149-budget-scope.md) | `BudgetModel` `includedAccountIds`/`includedSubcategoryIds` + normalization + `matchesTransaction` scope· `Stats4Policy.budgetScope` + `Stats4BudgetScope`· stats4 `_CalcOutcome.scope`/snapshot αποθήκευσης/διάλογος· `BudgetEditPolicy.carryPreservedToGroup`/`input_budget_page` preservation· `budget_spent_sync_policy` scope στο fingerprint· rules `optionalIdListOk`· analyze 0/0/0, **1115/1115 → 1134/1134** (+19), rules **147→150**· E149 ✅ FIXED (`2.4.19+59`) |
 | 124 | 2026-12-19 | — | [AUD-048: Online επιβεβαίωση & ψευδές confirmed offline στην εκκίνηση](oldsessions/124-aud048-connectivity-confirm.md) | `_isConfirmingOnline` + `_statusRevision` generation guard + `_isDisposed` guard· `isConfirmedOffline` false όσο εκκρεμεί 2s confirm· προαιρετική ένεση `Connectivity`· +8 tests· analyze 0/0/0, **1134/1134 → 1142/1142**· AUD-048 ✅ FIXED (`2.4.20+60`) |
 | 125 | 2026-12-19 | — | [E150: SPoT κύκλου ζωής κατηγοριών/υποκατηγοριών](oldsessions/125-e150-category-lifecycle-spot.md) | Νέο `CategoryLifecyclePolicy`/`CategoryBudgetUsage` (όριο 200 UTF-16 units, nameKey/final sigma, display order, typed rejection/delete decision, strict budget gate + διπλό match)· `CategoriesProvider`: lazy `_db`, typed CRUD/`checkCanDelete` server-only 5″ + re-check, μόνο επιτρεπτά πεδία, normalization default· σελίδες provider μέσω `Consumer` + `_checkingIds`/typed outcome (χωρίς direct Firestore)· dialogs `maxLength: 200`/`errorText: _nameError`/policy μήνυμα· architecture guard allowlist + system-transfer εξαίρεση + απαγόρευση `context.read`· κανένα νέο index (equality-only index merging)· analyze 0/0/0, **1142/1142 → 1218/1218** (+76)· E150 ✅ FIXED (`2.4.21+61`) |
+| 126 | 2026-12-19 | — | [E125/E126: ελληνική collation & grouping με IDs στις αναφορές (με E152/E153)](oldsessions/126-e125-e126-stats-report-collation-groups.md) | Νέο `GreekCollationPolicy` (trim/κενά/lowercase/ς→σ/τόνοι, raw tie-break, decorate-sort-undecorate· όριο polytonic)· `StatsReportRow` IDs/flags + `StatsReportGroup` + `groupRows`/`subtotals` σε groups με σταθερά keys (IDs/`__orphan__`/`__none__`/tag IDs)· `StatsTagReportRow`/`StatsTagRef`/`StatsTagReportPolicy` + policy enums (ίδια labels/order)· `stats_page`/`tag_stats_page` preview/DataTable/Excel/PDF ανά groups· E152 chips από refs χωρίς split· E153 κοινές orphan ετικέτες σε `tag_stats_page`/`stats2`· collation σε `TagsProvider.tags` & `stats2` subs· E151/E154 OPEN χωρίς κώδικα· analyze 0/0/0, **1218/1218 → 1248/1248** (+30)· E125/E126/E152/E153 ✅ FIXED (`2.4.22+62`) |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **125** (01–125) |
+| Κεφάλαια στον φάκελο | **126** (01–126) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **7548** |
+| Σύνολο γραμμών κεφαλαίων | **7592** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 
