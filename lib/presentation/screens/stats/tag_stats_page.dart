@@ -26,7 +26,6 @@ import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/stats_report_policy.dart';
-import 'package:family_economy/core/utils/transaction_reference_policy.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/services/connectivity_service.dart';
@@ -36,6 +35,8 @@ import 'package:family_economy/providers/accounts_provider.dart';
 import 'package:family_economy/providers/categories_provider.dart';
 import 'package:family_economy/providers/transactions_provider.dart';
 import 'package:family_economy/providers/tags_provider.dart';
+
+import 'report_reference_lookups.dart';
 
 class TagStatsPage extends StatefulWidget {
   const TagStatsPage({super.key});
@@ -351,31 +352,15 @@ class _TagStatsPageState extends State<TagStatsPage> {
 
       // ── Δημιουργία γραμμών report ─────────────────────────
       final rows = <StatsTagReportRow>[];
-      ({String id, String name})? accountLookup(String id) {
-        final acc = accountsP.getAccountByUuid(id);
-        return acc == null ? null : (id: acc.uuid, name: acc.name);
-      }
-
-      String? categoryNameLookup(String id) =>
-          categoriesP.getCategoryByUuid(id)?.name;
-
-      ({String name, bool deleted, bool hidden})? subcategoryLookup(
-        String catId,
-        String subId,
-      ) {
-        final sub = categoriesP.findSubcategoryByUuid(catId, subId);
-        return sub == null
-            ? null
-            : (name: sub.name, deleted: sub.deleted, hidden: sub.hidden);
-      }
+      final resolveReportReferences = buildReportReferenceResolver(
+        accounts: accountsP,
+        categories: categoriesP,
+      );
       for (final t in filtered) {
-        final refs = TransactionReferencePolicy.resolveReportReferences(
+        final refs = resolveReportReferences(
           rawAccountId: t.accountId,
           rawCategoryId: t.categoryId,
           rawSubcategoryId: t.subcategoryId,
-          accountLookup: accountLookup,
-          categoryNameLookup: categoryNameLookup,
-          subcategoryLookup: subcategoryLookup,
         );
 
         final tagModels = tagsP.getTagsByIds(t.tagIds);

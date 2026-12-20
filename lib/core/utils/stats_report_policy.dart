@@ -10,6 +10,9 @@
 // - E125: ελληνική collation στους sorters.
 // - E126: grouping keys από IDs/ορφανά flags, όχι εμφανιζόμενα ονόματα.
 // - E152: tag report rows με refs (όχι split σε string), tag sort/group εδώ.
+// - E155/E156: ενιαία μορφοποίηση tagNames (`formatTagNames`, μία φορά ανά
+//   γραμμή) για sort/ετικέτα/exports και στις δύο αναφορές.
+// - E158: ετικέτα ομάδας υποκατηγορίας χωρίς κενά μέρη/βέλη.
 // - Χωρίς Flutter/Firebase/intl: μόνο καθαρές συναρτήσεις.
 // ============================================================
 
@@ -405,9 +408,8 @@ class StatsTagReportRow {
 
   /// Κείμενο για Excel/PDF και sort (τα chips χρησιμοποιούν απευθείας το
   /// [tags]): μοναδικά tags ταξινομημένα με ελληνική collation — ίδια σειρά
-  /// με την ετικέτα ομάδας.
-  String get tagNames =>
-      _sortedUniqueTagRefs(tags).map((tag) => tag.name).join(', ');
+  /// με την ετικέτα ομάδας. Υπολογίζεται μία φορά ανά γραμμή.
+  late final String tagNames = StatsTagReportPolicy.formatTagNames(tags);
 }
 
 enum StatsTagSortOption {
@@ -442,6 +444,11 @@ class StatsTagReportPolicy {
   /// Άθροισμα ποσών (με πρόσημο) — μέσω του SPoT.
   static double total(Iterable<StatsTagReportRow> rows) =>
       MovementSumPolicy.sumAmounts(rows.map((row) => row.amount));
+
+  /// Ενιαία μορφοποίηση tag names (sort, ετικέτα ομάδας, Excel/PDF και
+  /// `stats_page`): μοναδικά, ταξινομημένα με ελληνική collation.
+  static String formatTagNames(Iterable<StatsTagRef> tags) =>
+      _sortedUniqueTagRefs(tags).map((tag) => tag.name).join(', ');
 
   /// Ταξινόμηση in-place (ελληνική collation με προϋπολογισμένα κλειδιά).
   static void sortRows(List<StatsTagReportRow> rows, StatsTagSortOption sortBy) {
@@ -509,19 +516,21 @@ class StatsTagReportPolicy {
         }
         break;
       case StatsTagSortOption.tag:
-        final decorated = [
-          for (final row in rows)
-            (
-              row: row,
-              key: GreekCollationPolicy.sortKey(row.tagNames),
-            ),
-        ];
+        final decorated = <({StatsTagReportRow row, String names, String key})>[];
+        for (final row in rows) {
+          final names = row.tagNames;
+          decorated.add((
+            row: row,
+            names: names,
+            key: GreekCollationPolicy.sortKey(names),
+          ));
+        }
         decorated.sort(
           (a, b) => GreekCollationPolicy.comparePrepared(
             a.key,
-            a.row.tagNames,
+            a.names,
             b.key,
-            b.row.tagNames,
+            b.names,
           ),
         );
         for (var i = 0; i < rows.length; i++) {

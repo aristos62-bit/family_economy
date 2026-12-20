@@ -478,6 +478,18 @@ void main() {
       expect(groups.single.label, row.tagNames);
     });
 
+    test('formatTagNames dedupes and sorts refs (shared formatting)', () {
+      final refs = [
+        _tag('t2', 'Βήτα'),
+        _tag('t1', 'Άλφα'),
+        _tag('t1', 'Άλφα'),
+        _tag('t3', 'ώρα'),
+        _tag('  ', 'κενό'),
+      ];
+      expect(StatsTagReportPolicy.formatTagNames(refs), 'Άλφα, Βήτα, ώρα');
+      expect(StatsTagReportPolicy.formatTagNames(const []), '');
+    });
+
     test('sortRows: tag sorts with Greek collation', () {
       final omega = _tagRow(tags: [_tag('t1', 'ώρα')]);
       final elato = _tagRow(tags: [_tag('t2', 'έλατο')]);

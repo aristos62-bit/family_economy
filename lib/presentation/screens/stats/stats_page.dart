@@ -25,7 +25,6 @@ import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/report_selection.dart';
 import 'package:family_economy/core/utils/stats_report_policy.dart';
-import 'package:family_economy/core/utils/transaction_reference_policy.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
@@ -34,6 +33,8 @@ import 'package:family_economy/providers/accounts_provider.dart';
 import 'package:family_economy/providers/categories_provider.dart';
 import 'package:family_economy/providers/transactions_provider.dart';
 import 'package:family_economy/providers/tags_provider.dart';
+
+import 'report_reference_lookups.dart';
 
 class StatsPage extends StatefulWidget {
   const StatsPage({super.key});
@@ -367,36 +368,23 @@ class _StatsPageState extends State<StatsPage> {
       // Build report rows with provider lookups
       final rows = <StatsReportRow>[];
       final tagsProvider = context.read<TagsProvider>();
-      ({String id, String name})? accountLookup(String id) {
-        final acc = accountsP.getAccountByUuid(id);
-        return acc == null ? null : (id: acc.uuid, name: acc.name);
-      }
-
-      String? categoryNameLookup(String id) =>
-          categoriesP.getCategoryByUuid(id)?.name;
-
-      ({String name, bool deleted, bool hidden})? subcategoryLookup(
-        String catId,
-        String subId,
-      ) {
-        final sub = categoriesP.findSubcategoryByUuid(catId, subId);
-        return sub == null
-            ? null
-            : (name: sub.name, deleted: sub.deleted, hidden: sub.hidden);
-      }
+      final resolveReportReferences = buildReportReferenceResolver(
+        accounts: accountsP,
+        categories: categoriesP,
+      );
       for (final t in filtered) {
-        final refs = TransactionReferencePolicy.resolveReportReferences(
+        final refs = resolveReportReferences(
           rawAccountId: t.accountId,
           rawCategoryId: t.categoryId,
           rawSubcategoryId: t.subcategoryId,
-          accountLookup: accountLookup,
-          categoryNameLookup: categoryNameLookup,
-          subcategoryLookup: subcategoryLookup,
         );
 
-        // ✅ ΝΕΟ: Tags
         final tagModels = tagsProvider.getTagsByIds(t.tagIds);
-        final tagNames = tagModels.map((t) => t.name).join(', ');
+        final tagNames = StatsTagReportPolicy.formatTagNames(
+          tagModels.map(
+            (tg) => StatsTagRef(id: tg.uuid, name: tg.name, color: tg.color),
+          ),
+        );
 
         rows.add(
           StatsReportRow(
