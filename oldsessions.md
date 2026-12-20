@@ -24,10 +24,10 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.4.21+61** |
-| Τελευταίο κεφάλαιο | **125** — E150: SPoT κύκλου ζωής κατηγοριών/υποκατηγοριών |
-| Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1218/1218** · rules emulator ✅ **150/150** (2.4.19+59) · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.18+58) · apk release ✅ (2.4.21+61) · apk debug ✅ (2.4.21+61) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.14+54) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.21+61) |
-| Επόμενη εκκρεμότητα | καμία ενεργή προτεραιότητα audit · απομένουν **E125/E126**, **E128** (P3), **E111** (χωρίς προτεραιότητα) και **AUD-006-R4** (Low) · σύνολο **13 ανοιχτά** (8 από τα 33 του audit + **AUD-006-R4** + **E111** + **E125/E126** + **E128**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Έκδοση | **2.4.22+62** |
+| Τελευταίο κεφάλαιο | **126** — E125/E126: ελληνική collation & grouping με IDs στις αναφορές (με E152/E153) |
+| Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1248/1248** · rules emulator ✅ **150/150** (2.4.19+59) · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.18+58) · apk release ✅ (2.4.21+61) · apk debug ✅ (2.4.22+62) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.14+54) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.22+62) |
+| Επόμενη εκκρεμότητα | καμία ενεργή προτεραιότητα audit · απομένουν **E151**, **E154** (νέα ευρήματα εκτός audit), **E128** (P3), **E111** (χωρίς προτεραιότητα) και **AUD-006-R4** (Low) · σύνολο **13 ανοιχτά** (8 από τα 33 του audit + **AUD-006-R4** + **E111** + **E128** + **E151** + **E154**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
