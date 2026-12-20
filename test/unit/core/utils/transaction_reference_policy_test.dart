@@ -6,6 +6,7 @@
 
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:family_economy/core/utils/subcategory_policy.dart';
 import 'package:family_economy/core/utils/transaction_reference_policy.dart';
 
 TransactionReferenceCheck _check({
@@ -198,6 +199,104 @@ void main() {
         TransactionReferencePolicy.failureMessage('other'),
         contains('δεν υπάρχει'),
       );
+    });
+  });
+
+  group('TransactionReferencePolicy.resolveReportReferences', () {
+    TransactionReportReferenceFields resolve({
+      String accountId = 'acc-1',
+      String? categoryId = 'cat-1',
+      String? subcategoryId = 'sub-1',
+      ({String name, bool deleted, bool hidden})? sub,
+    }) => TransactionReferencePolicy.resolveReportReferences(
+      rawAccountId: accountId,
+      rawCategoryId: categoryId,
+      rawSubcategoryId: subcategoryId,
+      accountLookup: (id) =>
+          id == 'acc-1' ? (id: 'acc-1', name: 'Alfa') : null,
+      categoryNameLookup: (id) => id == 'cat-1' ? 'Διατροφή' : null,
+      subcategoryLookup: (catId, subId) => sub,
+    );
+
+    test('valid references resolve normalized ids/names and clear flags', () {
+      final refs = resolve(
+        categoryId: ' cat-1 ',
+        subcategoryId: ' sub-1 ',
+        sub: (name: 'Σούπερ Μάρκετ', deleted: false, hidden: false),
+      );
+      expect(refs.accountId, 'acc-1');
+      expect(refs.accountName, 'Alfa');
+      expect(refs.categoryId, 'cat-1');
+      expect(refs.categoryName, 'Διατροφή');
+      expect(refs.categoryOrphan, isFalse);
+      expect(refs.subcategoryId, 'sub-1');
+      expect(refs.subcategoryName, 'Σούπερ Μάρκετ');
+      expect(refs.subcategoryOrphan, isFalse);
+    });
+
+    test('missing account/category/subcategory use orphan flags and labels',
+        () {
+      final refs = resolve(
+        accountId: 'gone-acc',
+        categoryId: 'gone-cat',
+        subcategoryId: 'sub-1',
+      );
+      expect(refs.accountId, isNull);
+      expect(refs.accountName, '');
+      expect(refs.categoryId, 'gone-cat');
+      expect(refs.categoryOrphan, isTrue);
+      expect(refs.categoryName, TransactionReferencePolicy.orphanCategoryLabel);
+      expect(refs.subcategoryId, 'sub-1');
+      expect(refs.subcategoryOrphan, isTrue);
+      expect(
+        refs.subcategoryName,
+        TransactionReferencePolicy.orphanSubcategoryLabel,
+      );
+    });
+
+    test('deleted or hidden subcategory is orphan', () {
+      final deleted = resolve(
+        sub: (name: 'Παλιά', deleted: true, hidden: false),
+      );
+      expect(deleted.subcategoryOrphan, isTrue);
+      expect(
+        deleted.subcategoryName,
+        TransactionReferencePolicy.orphanSubcategoryLabel,
+      );
+
+      final hidden = resolve(
+        sub: (name: 'Κρυφή', deleted: false, hidden: true),
+      );
+      expect(hidden.subcategoryOrphan, isTrue);
+      expect(
+        hidden.subcategoryName,
+        TransactionReferencePolicy.orphanSubcategoryLabel,
+      );
+    });
+
+    test('null subcategory uses without-subcategory label; null category empty',
+        () {
+      final noSub = resolve(subcategoryId: null, sub: null);
+      expect(noSub.subcategoryId, isNull);
+      expect(noSub.subcategoryOrphan, isFalse);
+      expect(
+        noSub.subcategoryName,
+        SubcategoryPolicy.withoutSubcategoryLabel,
+      );
+
+      final noCat = resolve(categoryId: null, subcategoryId: null, sub: null);
+      expect(noCat.categoryId, isNull);
+      expect(noCat.categoryName, '');
+      expect(noCat.categoryOrphan, isFalse);
+      expect(
+        noCat.subcategoryName,
+        SubcategoryPolicy.withoutSubcategoryLabel,
+      );
+
+      final noCatWithSub = resolve(categoryId: null, sub: null);
+      expect(noCatWithSub.categoryId, isNull);
+      expect(noCatWithSub.subcategoryOrphan, isTrue);
+      expect(noCatWithSub.subcategoryName, '');
     });
   });
 }

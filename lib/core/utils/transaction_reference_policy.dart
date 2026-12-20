@@ -8,6 +8,8 @@
 // - Ο reconciler χρησιμοποιεί τα ίδια labels/μηνύματα.
 // ============================================================
 
+import 'package:family_economy/core/utils/subcategory_policy.dart';
+
 /// Αποτέλεσμα ελέγχου αναφοράς κατηγορίας/υποκατηγορίας.
 enum TransactionReferenceStatus {
   ok,
@@ -61,6 +63,29 @@ class TransactionReferenceCheck {
   }
 }
 
+/// Πεδία αναφοράς μιας γραμμής report (SPoT για stats_page/tag_stats_page).
+class TransactionReportReferenceFields {
+  const TransactionReportReferenceFields({
+    required this.accountId,
+    required this.accountName,
+    required this.categoryId,
+    required this.categoryName,
+    required this.categoryOrphan,
+    required this.subcategoryId,
+    required this.subcategoryName,
+    required this.subcategoryOrphan,
+  });
+
+  final String? accountId;
+  final String accountName;
+  final String? categoryId;
+  final String categoryName;
+  final bool categoryOrphan;
+  final String? subcategoryId;
+  final String subcategoryName;
+  final bool subcategoryOrphan;
+}
+
 /// Κανόνες αναφορών κίνησης (E120).
 class TransactionReferencePolicy {
   TransactionReferencePolicy._();
@@ -82,6 +107,55 @@ class TransactionReferencePolicy {
   static String? normalizeId(String? id) {
     final value = id?.trim() ?? '';
     return value.isEmpty ? null : value;
+  }
+
+  /// Ενιαία επίλυση αναφορών για γραμμές report (stats_page/tag_stats_page):
+  /// normalized ids, ετικέτες ορφανών + flags. Τα lookups έρχονται από τους
+  /// providers (καθαρή συνάρτηση, χωρίς provider deps).
+  static TransactionReportReferenceFields resolveReportReferences({
+    required String rawAccountId,
+    required String? rawCategoryId,
+    required String? rawSubcategoryId,
+    required ({String id, String name})? Function(String accountId)
+        accountLookup,
+    required String? Function(String categoryId) categoryNameLookup,
+    required ({String name, bool deleted, bool hidden})? Function(
+      String categoryId,
+      String subcategoryId,
+    ) subcategoryLookup,
+  }) {
+    final account = accountLookup(rawAccountId);
+    final catId = normalizeId(rawCategoryId);
+    final categoryNameRaw =
+        catId == null ? null : categoryNameLookup(catId);
+    final categoryOrphan = catId != null && categoryNameRaw == null;
+    final categoryName = catId == null
+        ? ''
+        : (categoryNameRaw ?? orphanCategoryLabel);
+
+    final subId = normalizeId(rawSubcategoryId);
+    var subName = '';
+    var subcategoryOrphan = false;
+    if (subId == null) {
+      subName = SubcategoryPolicy.withoutSubcategoryLabel;
+    } else if (catId != null) {
+      final sub = subcategoryLookup(catId, subId);
+      subcategoryOrphan = sub == null || sub.deleted || sub.hidden;
+      subName = subcategoryOrphan ? orphanSubcategoryLabel : sub.name;
+    } else {
+      subcategoryOrphan = true;
+    }
+
+    return TransactionReportReferenceFields(
+      accountId: account?.id,
+      accountName: account?.name ?? '',
+      categoryId: catId,
+      categoryName: categoryName,
+      categoryOrphan: categoryOrphan,
+      subcategoryId: subId,
+      subcategoryName: subName,
+      subcategoryOrphan: subcategoryOrphan,
+    );
   }
 
   /// Άλλαξε η αναφορά κατηγορίας/υποκατηγορίας;

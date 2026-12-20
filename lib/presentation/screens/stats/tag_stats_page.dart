@@ -26,7 +26,6 @@ import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/stats_report_policy.dart';
-import 'package:family_economy/core/utils/subcategory_policy.dart';
 import 'package:family_economy/core/utils/transaction_reference_policy.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
@@ -352,30 +351,32 @@ class _TagStatsPageState extends State<TagStatsPage> {
 
       // ── Δημιουργία γραμμών report ─────────────────────────
       final rows = <StatsTagReportRow>[];
-      for (final t in filtered) {
-        final acc = accountsP.getAccountByUuid(t.accountId);
-        final catId = TransactionReferencePolicy.normalizeId(t.categoryId);
-        final cat = catId != null ? categoriesP.getCategoryByUuid(catId) : null;
-        // AUD-060: καμία κενή ετικέτα για διαγραμμένη/κρυφή κατηγορία.
-        final categoryOrphan = catId != null && cat == null;
-        final categoryName = catId == null
-            ? ''
-            : (cat?.name ?? TransactionReferencePolicy.orphanCategoryLabel);
+      ({String id, String name})? accountLookup(String id) {
+        final acc = accountsP.getAccountByUuid(id);
+        return acc == null ? null : (id: acc.uuid, name: acc.name);
+      }
 
-        final subId = TransactionReferencePolicy.normalizeId(t.subcategoryId);
-        String subName = '';
-        var subcategoryOrphan = false;
-        if (subId == null) {
-          subName = SubcategoryPolicy.withoutSubcategoryLabel;
-        } else if (catId != null) {
-          final sub = categoriesP.findSubcategoryByUuid(catId, subId);
-          subcategoryOrphan = sub == null || sub.deleted || sub.hidden;
-          subName = subcategoryOrphan
-              ? TransactionReferencePolicy.orphanSubcategoryLabel
-              : sub.name;
-        } else {
-          subcategoryOrphan = true;
-        }
+      String? categoryNameLookup(String id) =>
+          categoriesP.getCategoryByUuid(id)?.name;
+
+      ({String name, bool deleted, bool hidden})? subcategoryLookup(
+        String catId,
+        String subId,
+      ) {
+        final sub = categoriesP.findSubcategoryByUuid(catId, subId);
+        return sub == null
+            ? null
+            : (name: sub.name, deleted: sub.deleted, hidden: sub.hidden);
+      }
+      for (final t in filtered) {
+        final refs = TransactionReferencePolicy.resolveReportReferences(
+          rawAccountId: t.accountId,
+          rawCategoryId: t.categoryId,
+          rawSubcategoryId: t.subcategoryId,
+          accountLookup: accountLookup,
+          categoryNameLookup: categoryNameLookup,
+          subcategoryLookup: subcategoryLookup,
+        );
 
         final tagModels = tagsP.getTagsByIds(t.tagIds);
         final tags = tagModels
@@ -387,14 +388,14 @@ class _TagStatsPageState extends State<TagStatsPage> {
         rows.add(
           StatsTagReportRow(
             date: t.date,
-            accountId: acc?.uuid,
-            accountName: acc?.name ?? '',
-            categoryId: catId,
-            categoryName: categoryName,
-            categoryOrphan: categoryOrphan,
-            subcategoryId: subId,
-            subcategoryName: subName,
-            subcategoryOrphan: subcategoryOrphan,
+            accountId: refs.accountId,
+            accountName: refs.accountName,
+            categoryId: refs.categoryId,
+            categoryName: refs.categoryName,
+            categoryOrphan: refs.categoryOrphan,
+            subcategoryId: refs.subcategoryId,
+            subcategoryName: refs.subcategoryName,
+            subcategoryOrphan: refs.subcategoryOrphan,
             amount: t.amount,
             notes: t.notes,
             tags: tags,

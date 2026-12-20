@@ -381,7 +381,7 @@ void main() {
         '${StatsReportPolicy.noneGroupKey}\u0000'
         '${StatsReportPolicy.noneGroupKey}',
       );
-      expect(subGroups.single.label, ' → ');
+      expect(subGroups.single.label, '');
 
       final accountGroups = StatsReportPolicy.groupRows(
         [noCat],
@@ -391,6 +391,39 @@ void main() {
       );
       expect(accountGroups.single.key, StatsReportPolicy.orphanGroupKey);
       expect(accountGroups.single.label, '');
+    });
+
+    test('subcategory group label omits empty category/subcategory parts', () {
+      final noCategory = _row(
+        categoryId: null,
+        category: '',
+        subId: null,
+        sub: SubcategoryPolicy.withoutSubcategoryLabel,
+      );
+      final noCategoryGroups = StatsReportPolicy.groupRows(
+        [noCategory],
+        StatsGroupOption.subcategory,
+        dayLabel: _day,
+        monthLabel: _month,
+      );
+      expect(
+        noCategoryGroups.single.label,
+        SubcategoryPolicy.withoutSubcategoryLabel,
+      );
+
+      final noSubcategory = _row(
+        categoryId: 'cat-k',
+        category: 'Κ',
+        subId: null,
+        sub: '',
+      );
+      final noSubcategoryGroups = StatsReportPolicy.groupRows(
+        [noSubcategory],
+        StatsGroupOption.subcategory,
+        dayLabel: _day,
+        monthLabel: _month,
+      );
+      expect(noSubcategoryGroups.single.label, 'Κ');
     });
 
     test('E126: same-name accounts with different ids stay separate', () {
@@ -425,12 +458,41 @@ void main() {
       expect(row.tags.length, 2);
     });
 
+    test('tagNames dedupes and sorts with Greek collation (same as label)',
+        () {
+      final row = _tagRow(
+        tags: [
+          _tag('t2', 'Βήτα'),
+          _tag('t1', 'Άλφα'),
+          _tag('t1', 'Άλφα'),
+          _tag('t3', 'ώρα'),
+        ],
+      );
+      expect(row.tagNames, 'Άλφα, Βήτα, ώρα');
+      final groups = StatsTagReportPolicy.groupRows(
+        [row],
+        StatsTagGroupOption.tag,
+        dayLabel: _day,
+        monthLabel: _month,
+      );
+      expect(groups.single.label, row.tagNames);
+    });
+
     test('sortRows: tag sorts with Greek collation', () {
       final omega = _tagRow(tags: [_tag('t1', 'ώρα')]);
       final elato = _tagRow(tags: [_tag('t2', 'έλατο')]);
       final rows = [omega, elato];
       StatsTagReportPolicy.sortRows(rows, StatsTagSortOption.tag);
       expect(rows, [elato, omega]);
+    });
+
+    test('sortRows: multi-tag row uses sorted tagNames (group order)', () {
+      final multi = _tagRow(tags: [_tag('t2', 'Βήτα'), _tag('t1', 'Άλφα')]);
+      final gamma = _tagRow(tags: [_tag('t3', 'Γάμα')]);
+      final rows = [gamma, multi];
+      StatsTagReportPolicy.sortRows(rows, StatsTagSortOption.tag);
+      expect(rows, [multi, gamma]);
+      expect(multi.tagNames, 'Άλφα, Βήτα');
     });
 
     test('sortRows: account/category use Greek collation', () {
@@ -574,6 +636,23 @@ void main() {
       );
       expect(bySub.map((e) => e.key), ['c1\u0000s1', 'c1\u0000s2']);
       expect(bySub.map((e) => e.label), ['Σπίτι → Ρεύμα', 'Σπίτι → Νερό']);
+
+      final noCategorySub = _tagRow(
+        categoryId: null,
+        category: '',
+        subId: null,
+        sub: SubcategoryPolicy.withoutSubcategoryLabel,
+      );
+      final noCategoryGroups = StatsTagReportPolicy.groupRows(
+        [noCategorySub],
+        StatsTagGroupOption.subcategory,
+        dayLabel: _day,
+        monthLabel: _month,
+      );
+      expect(
+        noCategoryGroups.single.label,
+        SubcategoryPolicy.withoutSubcategoryLabel,
+      );
 
       final byAcc = StatsTagReportPolicy.groupRows(
         [r1, r2],

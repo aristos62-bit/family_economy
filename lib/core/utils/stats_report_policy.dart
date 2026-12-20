@@ -17,6 +17,45 @@ import 'package:family_economy/core/utils/greek_collation_policy.dart';
 import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/subcategory_policy.dart';
 
+/// Μοναδικά tags με βάση το trimmed id (κρατά την πρώτη εμφάνιση).
+List<StatsTagRef> _uniqueTagRefs(Iterable<StatsTagRef> tags) {
+  final unique = <String, StatsTagRef>{};
+  for (final tag in tags) {
+    final id = tag.id.trim();
+    if (id.isEmpty) continue;
+    unique.putIfAbsent(id, () => tag);
+  }
+  return unique.values.toList(growable: false);
+}
+
+/// Μοναδικά tags ταξινομημένα με ελληνική collation (ίδια σειρά παντού:
+/// sort, ετικέτα ομάδας, Excel/PDF).
+List<StatsTagRef> _sortedUniqueTagRefs(Iterable<StatsTagRef> tags) {
+  final unique = _uniqueTagRefs(tags);
+  if (unique.isEmpty) return const <StatsTagRef>[];
+  final decorated = [
+    for (final tag in unique)
+      (tag: tag, key: GreekCollationPolicy.sortKey(tag.name)),
+  ];
+  decorated.sort(
+    (a, b) => GreekCollationPolicy.comparePrepared(
+      a.key,
+      a.tag.name,
+      b.key,
+      b.tag.name,
+    ),
+  );
+  return [for (final item in decorated) item.tag];
+}
+
+/// Ετικέτα ομάδας υποκατηγορίας: χωρίς κενά μέρη/βέλη όταν λείπει η
+/// κατηγορία ή η υποκατηγορία.
+String _subcategoryGroupLabel(String categoryName, String subcategoryName) {
+  if (categoryName.isEmpty) return subcategoryName;
+  if (subcategoryName.isEmpty) return categoryName;
+  return '$categoryName → $subcategoryName';
+}
+
 /// Γραμμή αναφοράς «Ανάλυση Εσόδων Εξόδων».
 class StatsReportRow {
   final DateTime date;
@@ -230,7 +269,10 @@ class StatsReportPolicy {
           break;
         case StatsGroupOption.subcategory:
           key = _subcategoryKey(row);
-          label = '${row.categoryName} → ${row.subcategoryName}';
+          label = _subcategoryGroupLabel(
+            row.categoryName,
+            row.subcategoryName,
+          );
           break;
         case StatsGroupOption.account:
           key = _accountKey(row);
@@ -361,8 +403,11 @@ class StatsTagReportRow {
     this.subcategoryOrphan = false,
   });
 
-  /// Κείμενο για Excel/PDF (τα chips χρησιμοποιούν απευθείας το [tags]).
-  String get tagNames => tags.map((tag) => tag.name).join(', ');
+  /// Κείμενο για Excel/PDF και sort (τα chips χρησιμοποιούν απευθείας το
+  /// [tags]): μοναδικά tags ταξινομημένα με ελληνική collation — ίδια σειρά
+  /// με την ετικέτα ομάδας.
+  String get tagNames =>
+      _sortedUniqueTagRefs(tags).map((tag) => tag.name).join(', ');
 }
 
 enum StatsTagSortOption {
@@ -514,28 +559,16 @@ class StatsTagReportPolicy {
         : id;
   }
 
-  static List<StatsTagRef> _uniqueTags(StatsTagReportRow row) {
-    final unique = <String, StatsTagRef>{};
-    for (final tag in row.tags) {
-      final id = tag.id.trim();
-      if (id.isEmpty) continue;
-      unique.putIfAbsent(id, () => tag);
-    }
-    return unique.values.toList(growable: false);
-  }
-
   static String _tagKey(StatsTagReportRow row) {
-    final ids = _uniqueTags(row).map((tag) => tag.id.trim()).toList()..sort();
+    final ids = _uniqueTagRefs(row.tags).map((tag) => tag.id.trim()).toList()
+      ..sort();
     if (ids.isEmpty) return StatsReportPolicy.noneGroupKey;
     return ids.join('\u0000');
   }
 
   static String _tagLabel(StatsTagReportRow row) {
-    final unique = _uniqueTags(row);
-    if (unique.isEmpty) return StatsReportPolicy.noTagGroupLabel;
-    final sorted = unique.toList()
-      ..sort((a, b) => GreekCollationPolicy.compare(a.name, b.name));
-    return sorted.map((tag) => tag.name).join(', ');
+    final names = row.tagNames;
+    return names.isEmpty ? StatsReportPolicy.noTagGroupLabel : names;
   }
 
   /// Ομαδοποίηση σε σειρά πρώτης εμφάνισης.
@@ -572,7 +605,10 @@ class StatsTagReportPolicy {
           break;
         case StatsTagGroupOption.subcategory:
           key = _subcategoryKey(row);
-          label = '${row.categoryName} → ${row.subcategoryName}';
+          label = _subcategoryGroupLabel(
+            row.categoryName,
+            row.subcategoryName,
+          );
           break;
         case StatsTagGroupOption.account:
           key = _accountKey(row);
