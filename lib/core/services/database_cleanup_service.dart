@@ -402,9 +402,29 @@ class DatabaseCleanupService {
     if (uid.isEmpty || !isOnline) return null;
     if (_cleanupInProgress) return null;
 
-    _cleanupInProgress = true;
     final startTime = DateTime.now();
     final now = nowOverride ?? startTime;
+
+    // 0. Throttle 7 ημερών μέσω SharedPreferences — γρήγορη έξοδος πριν από
+    //    lock/δίκτυο (το onConfirmedOnline καλεί σε κάθε επανασύνδεση).
+    final SharedPreferences prefs;
+    try {
+      prefs = await _prefsLoader().timeout(CleanupPolicy.operationTimeout);
+    } catch (e) {
+      DebugConfig.print('⚠️ auto cleanup skipped: prefs unavailable: $e');
+      return null;
+    }
+    final lastRun = CleanupPolicy.parseTimestamp(
+      prefs.get(CleanupPolicy.autoLastRunKey(uid)),
+    );
+    if (!CleanupPolicy.isAutoPurgeDue(now: now, lastRun: lastRun)) {
+      return null;
+    }
+
+    // Επανέλεγχος μετά το await των prefs: δύο ταυτόχρονες κλήσεις δεν
+    // πρέπει να περάσουν μαζί το lock (ο έλεγχος + η ανάθεση είναι atomic).
+    if (_cleanupInProgress) return null;
+    _cleanupInProgress = true;
 
     try {
       // 1. Ρολόι συσκευής από τους server χρόνους του ID token.
@@ -456,20 +476,7 @@ class DatabaseCleanupService {
         return null;
       }
 
-      // 4. Throttle 7 ημερών μέσω SharedPreferences.
-      final SharedPreferences prefs;
-      try {
-        prefs = await _prefsLoader().timeout(CleanupPolicy.operationTimeout);
-      } catch (e) {
-        DebugConfig.print('⚠️ auto cleanup skipped: prefs unavailable: $e');
-        return null;
-      }
-      final lastRun = CleanupPolicy.parseTimestamp(
-        prefs.get(CleanupPolicy.autoLastRunKey(uid)),
-      );
-      if (!CleanupPolicy.isAutoPurgeDue(now: now, lastRun: lastRun)) {
-        return null;
-      }
+      // 4. Καταγραφή throttle πριν την εκτέλεση (τα guards πέρασαν).
       try {
         await prefs
             .setInt(

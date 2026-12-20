@@ -714,6 +714,29 @@ async function main() {
       );
     });
 
+    // AUD-033 review: offline transfer edit fast-path (set(merge) partial
+    // payload χωρίς deleted/transaction_type/account_id) σε purged doc που
+    // λείπει → create χωρίς έγκυρο branch → deny.
+    await check('transfer edit set(merge) partial payload σε missing doc -> deny', async () => {
+      await seed(UID, { deleted: false });
+      await assertFails(
+        db(UID)
+          .collection('users')
+          .doc(UID)
+          .collection('transactions')
+          .doc('missing')
+          .set(
+            {
+              amount: -5,
+              date: new Date(),
+              updated_at: firebase.firestore.FieldValue.serverTimestamp(),
+              notes: 'x',
+            },
+            { merge: true },
+          ),
+      );
+    });
+
     // ── AUD-006a: όρια ποσών & αφαίρεση πεδίων ──────────────
     await check('budget create amount:-5 -> deny', async () => {
       await seed(UID, { deleted: false });

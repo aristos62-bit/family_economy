@@ -293,6 +293,41 @@ void main() {
       expect(await idsOf('transactions'), isEmpty);
     });
 
+    test('throttled: έξοδος πριν από token clock/pending session', () async {
+      await seedUser();
+      await seed('transactions', 'tx-old', {
+        'deleted': true,
+        'updated_at': ts(now.subtract(const Duration(days: 400))),
+      });
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        CleanupPolicy.autoLastRunKey(userId): now.millisecondsSinceEpoch,
+      });
+
+      var tokenCalls = 0;
+      var pendingCalls = 0;
+      final report = await buildService(
+        pendingSessionCleanup: () async {
+          pendingCalls += 1;
+          return false;
+        },
+        tokenClockReader: () async {
+          tokenCalls += 1;
+          return TokenClockTimes(
+            issuedAt: now.subtract(const Duration(minutes: 5)),
+            expirationAt: now.add(const Duration(minutes: 55)),
+          );
+        },
+      ).runAutoPurgeIfDue(
+        isOnline: true,
+        nowOverride: now.add(const Duration(days: 3)),
+      );
+
+      expect(report, isNull);
+      expect(tokenCalls, 0);
+      expect(pendingCalls, 0);
+      expect(await idsOf('transactions'), <String>{'tx-old'});
+    });
+
     test('χωρίς tombstones επιστρέφει report με 0 διαγραφές', () async {
       await seedUser();
       await seed('transactions', 'tx-live', {

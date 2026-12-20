@@ -25,8 +25,8 @@
 | | |
 |---|---|
 | Έκδοση | **2.4.26+66** |
-| Τελευταίο κεφάλαιο | **130** — AUD-033: αυτόματη εκκαθάριση tombstones soft-deleted δεδομένων |
-| Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1306/1306** · rules emulator ✅ **150/150** (2.4.19+59) · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.18+58) · apk release ✅ (2.4.21+61) · apk debug ✅ (2.4.26+66) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.14+54) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.26+66) |
+| Τελευταίο κεφάλαιο | **131** — AUD-033 review follow-up: σειρά throttle & διόρθωση L56 |
+| Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1307/1307** · rules emulator ✅ **151/151** (2.4.26+66) · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.18+58) · apk release ✅ (2.4.21+61) · apk debug ✅ (2.4.26+66) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.14+54) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.26+66) |
 | Επόμενη εκκρεμότητα | καμία ενεργή προτεραιότητα audit · απομένουν **E128** (P3), **E111** (χωρίς προτεραιότητα) και **AUD-006-R4** (Low) · σύνολο **10 ανοιχτά** (7 από τα 33 του audit + **AUD-006-R4** + **E111** + **E128**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
@@ -163,14 +163,15 @@
 | 128 | 2026-12-20 | — | [E151: ενιαίο κλειδί ομάδας προϋπολογισμών (IDs/ημερολογιακές ημέρες) & διαγραφή νεκρού groupedBudgets](oldsessions/128-e151-budget-grouping-ids.md) | Νέο `BudgetEditPolicy.groupKey` (όνομα + `accountId` + `dateOnly` ημερομηνίες, χωρίς εμφανιζόμενα ονόματα/ώρα ISO)· `budget_page._groupBudgets` & `groupActionMembers` με κοινό κλειδί· διαγραφή νεκρού `BudgetsProvider.groupedBudgets` (με έγκριση)· tests ορφανός/«Όλοι»/ανώνυμο/επώνυμο/ώρα· DESIGN/error_list/oldsessions sync· analyze 0/0/0, **1256/1256 → 1261/1261** (+5)· E151 ✅ FIXED (`2.4.24+64`) |
 | 129 | 2026-12-20 | — | [E154: κοινή ελληνική collation στους ελέγχους διπλότυπων ονομάτων](oldsessions/129-e154-name-duplicates.md) | Επανάχρηση `GreekCollationPolicy.sortKey` σε duplicate checks `TagsProvider`/`AccountDuplicateService`/`CategoryLifecyclePolicy.nameKey` + early-exit λογαριασμού· lazy `_db`/προαιρετικό `db` για tests· νέα `tags_provider_test`/`account_duplicate_service_test` + accent tests· DESIGN/error_list/oldsessions sync· analyze 0/0/0, **1261/1261 → 1274/1274** (+13)· E154 ✅ FIXED (`2.4.25+65`) |
 | 130 | 2026-12-20 | — | [AUD-033: αυτόματη εκκαθάριση tombstones soft-deleted δεδομένων](oldsessions/130-aud033-auto-purge.md) | `CleanupPolicy` retention 180/365 ημ./throttle 7 ημ./token clock/auto key· `DatabaseCleanupService.runAutoPurgeIfDue` με guards + κοινό lock + timeout/uid guard· `transactions`/`notifications`/`budgets`/`tags`· post-auth maintenance μετά reconcile· UI info κάρτα/Tags/busy· analyze 0/0/0, **1274/1274 → 1306/1306** (+32)· AUD-033 ✅ FIXED (`2.4.26+66`) |
+| 131 | 2026-12-20 | — | [AUD-033 review follow-up: σειρά throttle & διόρθωση L56](oldsessions/131-aud033-review-followup.md) | Early throttle read πριν από lock/δίκτυο + επανέλεγχος lock μετά το await· +1 test throttled (χωρίς token/pending κλήσεις)· rules emulator check partial `set(merge)` σε missing transaction → deny· L56 διόρθωση· analyze 0/0/0, **1306/1306 → 1307/1307** (+1), rules **150 → 151**· χωρίς bump |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **130** (01–130) |
+| Κεφάλαια στον φάκελο | **131** (01–131) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **7780** |
+| Σύνολο γραμμών κεφαλαίων | **7820** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 
