@@ -87,6 +87,8 @@ class _DatabaseCleanupPageState extends State<DatabaseCleanupPage> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _buildWarningCard(),
+                const SizedBox(height: 12),
+                _buildAutoCleanupInfoCard(),
                 const SizedBox(height: 24),
                 _buildOptionsCard(),
                 const SizedBox(height: 24),
@@ -146,6 +148,39 @@ class _DatabaseCleanupPageState extends State<DatabaseCleanupPage> {
                     style: TextStyle(color: context.cText2, fontSize: 13),
                   ),
                 ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAutoCleanupInfoCard() {
+    final info = context.cPrimary;
+    return Card(
+      color: info.withValues(alpha: 0.08),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: BorderSide(color: info.withValues(alpha: 0.3)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(
+              child: Icon(Icons.info_outline, color: info, size: 22),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Οι διαγραμμένες εγγραφές (κινήσεις, υπενθυμίσεις, '
+                'προϋπολογισμοί, tags) καθαρίζονται αυτόματα μετά από '
+                '${CleanupPolicy.autoRetentionDays} ημέρες '
+                '(${CleanupPolicy.autoAnnulledRetentionDays} για ακυρωμένες '
+                'μεταφορές λογαριασμού).',
+                style: TextStyle(color: context.cText2, fontSize: 12),
               ),
             ),
           ],
@@ -763,11 +798,18 @@ class _DatabaseCleanupPageState extends State<DatabaseCleanupPage> {
   }
 
   void _showResultDialog(CleanupReport report) {
+    final isCancelled = report.outcome == CleanupOutcome.cancelled;
     final isPartial = report.isPartial;
-    final color = isPartial
+    final color = isCancelled
+        ? ColorsUI.getInfo(context.brightness)
+        : isPartial
         ? ColorsUI.getWarning(context.brightness)
         : ColorsUI.getSuccess(context.brightness);
-    final icon = isPartial ? Icons.warning_amber_rounded : Icons.check_circle;
+    final icon = isCancelled
+        ? Icons.info_outline
+        : isPartial
+        ? Icons.warning_amber_rounded
+        : Icons.check_circle;
 
     final lines = <Widget>[
       if (report.notificationsDeleted > 0)
@@ -778,6 +820,8 @@ class _DatabaseCleanupPageState extends State<DatabaseCleanupPage> {
         Text(CleanupPolicy.countLine('Προϋπολογισμοί', report.budgetsDeleted)),
       if (report.transactionsDeleted > 0)
         Text(CleanupPolicy.countLine('Συναλλαγές', report.transactionsDeleted)),
+      if (report.tagsDeleted > 0)
+        Text(CleanupPolicy.countLine('Tags', report.tagsDeleted)),
       if (report.categoriesDeleted > 0)
         Text(CleanupPolicy.countLine('Κατηγορίες', report.categoriesDeleted)),
       if (report.subcategoriesDeleted > 0)
@@ -807,7 +851,7 @@ class _DatabaseCleanupPageState extends State<DatabaseCleanupPage> {
           children: [
             Text(
               report.outcome == CleanupOutcome.cancelled
-                  ? CleanupPolicy.nothingToDeleteMessage
+                  ? CleanupPolicy.busyMessage
                   : report.hasDeleted
                   ? 'Διαγράφηκαν ${report.totalDeleted} εγγραφές σε '
                         '${_durationText(report.duration)}.'
@@ -837,7 +881,9 @@ class _DatabaseCleanupPageState extends State<DatabaseCleanupPage> {
     );
 
     AccessibilityService.announcePolite(
-      report.hasDeleted
+      isCancelled
+          ? CleanupPolicy.busyMessage
+          : report.hasDeleted
           ? 'Καθαρισμός ολοκληρώθηκε. Διαγράφηκαν '
                 '${report.totalDeleted} εγγραφές.'
           : CleanupPolicy.partialNothingDeleted,

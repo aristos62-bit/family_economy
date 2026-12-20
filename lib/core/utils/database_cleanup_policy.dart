@@ -12,6 +12,17 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'package:family_economy/core/utils/account_delete_guard.dart';
 
+/// AUD-033: χρόνοι ID token (server clock) για έλεγχο ορθότητας ρολογιού.
+class TokenClockTimes {
+  const TokenClockTimes({
+    required this.issuedAt,
+    required this.expirationAt,
+  });
+
+  final DateTime issuedAt;
+  final DateTime expirationAt;
+}
+
 /// Αποτέλεσμα εκτέλεσης καθαρισμού.
 enum CleanupOutcome {
   /// Όλες οι επιλεγμένες εργασίες ολοκληρώθηκαν χωρίς σφάλμα.
@@ -38,6 +49,75 @@ class CleanupPolicy {
   static const int dayStep = 1;
 
   // ============================================================
+  // AUD-033: ΑΥΤΟΜΑΤΗ ΕΚΚΑΘΑΡΙΣΗ TOMBSTONES
+  // ============================================================
+
+  /// Ημέρες διατήρησης soft-deleted εγγραφών (γενικά).
+  static const int autoRetentionDays = 180;
+
+  /// Ημέρες διατήρησης annulled legs λογαριασμού (restore window).
+  static const int autoAnnulledRetentionDays = 365;
+
+  /// Ελάχιστο διάστημα μεταξύ δύο αυτόματων εκκαθαρίσεων.
+  static const int autoIntervalDays = 7;
+
+  /// Ανώτατο όριο για reads/commits του καθαρισμού (AUD-033).
+  static const Duration operationTimeout = Duration(seconds: 20);
+
+  /// Ανοχή ρολογιού συσκευής απέναντι στους χρόνους του ID token.
+  static const Duration tokenClockTolerance = Duration(minutes: 10);
+
+  /// Κλειδί SharedPreferences τελευταίας αυτόματης εκκαθάρισης ανά χρήστη.
+  static String autoLastRunKey(String uid) => 'auto_cleanup_last_run_$uid';
+
+  /// Πότε επιτρέπεται νέα αυτόματη εκκαθάριση (throttle 7 ημερών).
+  ///
+  /// Χωρίς προηγούμενη εγγραφή ή με μελλοντική τιμή (λάθος ρολόι) → due.
+  static bool isAutoPurgeDue({
+    required DateTime now,
+    required DateTime? lastRun,
+  }) {
+    if (lastRun == null) return true;
+    if (lastRun.isAfter(now)) return true;
+    return !now.isBefore(
+      lastRun.add(const Duration(days: autoIntervalDays)),
+    );
+  }
+
+  /// Έλεγχος ορθότητας ρολογιού συσκευής από τους server χρόνους του ID token.
+  ///
+  /// Χωρίς έγκυρους χρόνους ή εκτός παραθύρου ανοχής → `false` (skip).
+  static bool isTokenClockPlausible({
+    required DateTime now,
+    required TokenClockTimes? times,
+  }) {
+    if (times == null) return false;
+    if (!times.expirationAt.isAfter(times.issuedAt)) return false;
+    final lower = times.issuedAt.subtract(tokenClockTolerance);
+    final upper = times.expirationAt.add(tokenClockTolerance);
+    return !now.isBefore(lower) && !now.isAfter(upper);
+  }
+
+  /// Leg ακυρωμένου λογαριασμού (φέρει `annulled_by_account_deleted`).
+  static bool isAccountAnnulled(Map<String, dynamic> data) =>
+      data['annulled_by_account_deleted'] != null;
+
+  /// Tombstone προς αυτόματη διαγραφή (AUD-033).
+  ///
+  /// Μόνο ό,τι έχει `deleted == true`· 365 ημέρες για annulled legs
+  /// λογαριασμού, 180 για όλα τα υπόλοιπα· χωρίς `updated_at` → παραμένει.
+  static bool shouldAutoPurgeTombstone(
+    Map<String, dynamic> data,
+    DateTime now,
+  ) {
+    if (data['deleted'] != true) return false;
+    final days = isAccountAnnulled(data)
+        ? autoAnnulledRetentionDays
+        : autoRetentionDays;
+    return shouldDeleteAged(data, cutoff(now, days));
+  }
+
+  // ============================================================
   // ΜΗΝΥΜΑΤΑ (ένα σημείο αλήθειας, όπως account_restore_policy)
   // ============================================================
 
@@ -47,6 +127,10 @@ class CleanupPolicy {
 
   static const String runningMessage =
       'Ο καθαρισμός εκτελείται. Περιμένετε να ολοκληρωθεί.';
+
+  /// AUD-033: χειροκίνητη εκκίνηση ενώ τρέχει ήδη καθαρισμός.
+  static const String busyMessage =
+      'Ένας καθαρισμός εκτελείται ήδη. Δοκιμάστε ξανά μετά την ολοκλήρωσή του.';
 
   static const String nothingToDeleteMessage =
       'Δεν βρέθηκαν δεδομένα προς διαγραφή με τις επιλογές που κάνατε.';

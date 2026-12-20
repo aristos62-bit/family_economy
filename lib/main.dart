@@ -13,6 +13,7 @@ import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/firestore_cache_policy.dart';
+import 'package:family_economy/core/services/database_cleanup_service.dart';
 import 'package:family_economy/core/services/session_cleanup_service.dart';
 import 'package:family_economy/core/services/offline_transaction_reconciler.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
@@ -119,7 +120,7 @@ void _setupOfflineReconciler(ConnectivityService connectivityService) {
   void reconcileIfSignedIn() {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return;
-    unawaited(OfflineTransactionReconciler.instance.reconcile(uid));
+    unawaited(_runPostAuthMaintenance(uid, connectivityService));
   }
 
   connectivityService.onConfirmedOnline = reconcileIfSignedIn;
@@ -134,6 +135,26 @@ void _setupOfflineReconciler(ConnectivityService connectivityService) {
     rejected.value = const [];
     if (connectivityService.isOnline) reconcileIfSignedIn();
   });
+}
+
+/// E120 + AUD-033: reconciliation του journal και, μετά, αυτόματη
+/// εκκαθάριση tombstones όταν επιτρέπεται. Κανένα σφάλμα δεν πετά.
+Future<void> _runPostAuthMaintenance(
+  String uid,
+  ConnectivityService connectivityService,
+) async {
+  try {
+    await OfflineTransactionReconciler.instance.reconcile(uid);
+  } catch (e) {
+    DebugConfig.print('⚠️ reconcile failed: $e');
+  }
+  try {
+    await DatabaseCleanupService(
+      userId: uid,
+    ).runAutoPurgeIfDue(isOnline: connectivityService.isOnline);
+  } catch (e) {
+    DebugConfig.print('⚠️ auto cleanup failed: $e');
+  }
 }
 
 /// Πλήρης εκκίνηση: βοηθητικές αρχικοποιήσεις + Firebase. Καλείται και από

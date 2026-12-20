@@ -255,6 +255,11 @@ void main() {
           isTrue,
         );
       }
+      // AUD-033: χρονόμετρο αυτόματης εκκαθάρισης tombstones.
+      expect(
+        SessionCleanupPolicy.isUserScopedKey('auto_cleanup_last_run_$uid', uid),
+        isTrue,
+      );
     });
 
     test('απορρίπτει κλειδιά άλλου uid', () {
@@ -268,6 +273,13 @@ void main() {
       );
       expect(
         SessionCleanupPolicy.isUserScopedKey('trusted_device_uid-999', uid),
+        isFalse,
+      );
+      expect(
+        SessionCleanupPolicy.isUserScopedKey(
+          'auto_cleanup_last_run_uid-999',
+          uid,
+        ),
         isFalse,
       );
     });

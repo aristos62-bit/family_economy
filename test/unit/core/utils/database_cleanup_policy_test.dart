@@ -414,4 +414,213 @@ void main() {
       expect(CleanupPolicy.countLine('Συναλλαγές', 5), '• Συναλλαγές: 5');
     });
   });
+
+  group('CleanupPolicy — AUD-033 αυτόματη εκκαθάριση', () {
+    test('σταθερές retention/interval', () {
+      expect(CleanupPolicy.autoRetentionDays, 180);
+      expect(CleanupPolicy.autoAnnulledRetentionDays, 365);
+      expect(CleanupPolicy.autoIntervalDays, 7);
+    });
+
+    test('autoLastRunKey ανά χρήστη', () {
+      expect(CleanupPolicy.autoLastRunKey('uid-1'), 'auto_cleanup_last_run_uid-1');
+    });
+
+    test('isAutoPurgeDue: null → due', () {
+      expect(
+        CleanupPolicy.isAutoPurgeDue(now: now, lastRun: null),
+        isTrue,
+      );
+    });
+
+    test('isAutoPurgeDue: παλιότερο από 7 ημέρες → due', () {
+      expect(
+        CleanupPolicy.isAutoPurgeDue(
+          now: now,
+          lastRun: now.subtract(const Duration(days: 8)),
+        ),
+        isTrue,
+      );
+    });
+
+    test('isAutoPurgeDue: ακριβώς 7 ημέρες → due', () {
+      expect(
+        CleanupPolicy.isAutoPurgeDue(
+          now: now,
+          lastRun: now.subtract(const Duration(days: 7)),
+        ),
+        isTrue,
+      );
+    });
+
+    test('isAutoPurgeDue: πρόσφατο → όχι due', () {
+      expect(
+        CleanupPolicy.isAutoPurgeDue(
+          now: now,
+          lastRun: now.subtract(const Duration(days: 6)),
+        ),
+        isFalse,
+      );
+    });
+
+    test('isAutoPurgeDue: μελλοντικό (λάθος ρολόι) → due', () {
+      expect(
+        CleanupPolicy.isAutoPurgeDue(
+          now: now,
+          lastRun: now.add(const Duration(days: 1)),
+        ),
+        isTrue,
+      );
+    });
+
+    test('shouldAutoPurgeTombstone: μη deleted → όχι', () {
+      expect(
+        CleanupPolicy.shouldAutoPurgeTombstone(
+          <String, dynamic>{'deleted': false, 'updated_at': ts(old)},
+          now,
+        ),
+        isFalse,
+      );
+    });
+
+    test('shouldAutoPurgeTombstone: deleted 181 ημερών → ναι', () {
+      expect(
+        CleanupPolicy.shouldAutoPurgeTombstone(
+          <String, dynamic>{
+            'deleted': true,
+            'updated_at': ts(now.subtract(const Duration(days: 181))),
+          },
+          now,
+        ),
+        isTrue,
+      );
+    });
+
+    test('shouldAutoPurgeTombstone: deleted 179 ημερών → όχι', () {
+      expect(
+        CleanupPolicy.shouldAutoPurgeTombstone(
+          <String, dynamic>{
+            'deleted': true,
+            'updated_at': ts(now.subtract(const Duration(days: 179))),
+          },
+          now,
+        ),
+        isFalse,
+      );
+    });
+
+    test('shouldAutoPurgeTombstone: annulled 200 ημερών → όχι (365)', () {
+      expect(
+        CleanupPolicy.shouldAutoPurgeTombstone(
+          <String, dynamic>{
+            'deleted': true,
+            'updated_at': ts(now.subtract(const Duration(days: 200))),
+            'annulled_by_account_deleted': 'acc-1',
+          },
+          now,
+        ),
+        isFalse,
+      );
+    });
+
+    test('shouldAutoPurgeTombstone: annulled 366 ημερών → ναι', () {
+      expect(
+        CleanupPolicy.shouldAutoPurgeTombstone(
+          <String, dynamic>{
+            'deleted': true,
+            'updated_at': ts(now.subtract(const Duration(days: 366))),
+            'annulled_by_account_deleted': 'acc-1',
+          },
+          now,
+        ),
+        isTrue,
+      );
+    });
+
+    test('shouldAutoPurgeTombstone: χωρίς updated_at → όχι', () {
+      expect(
+        CleanupPolicy.shouldAutoPurgeTombstone(
+          <String, dynamic>{'deleted': true, 'created_at': ts(old)},
+          now,
+        ),
+        isFalse,
+      );
+    });
+
+    test('isTokenClockPlausible: null → false', () {
+      expect(
+        CleanupPolicy.isTokenClockPlausible(now: now, times: null),
+        isFalse,
+      );
+    });
+
+    test('isTokenClockPlausible: εντός ισχύος token → true', () {
+      expect(
+        CleanupPolicy.isTokenClockPlausible(
+          now: now,
+          times: TokenClockTimes(
+            issuedAt: now.subtract(const Duration(minutes: 5)),
+            expirationAt: now.add(const Duration(minutes: 55)),
+          ),
+        ),
+        isTrue,
+      );
+    });
+
+    test('isTokenClockPlausible: εντός ανοχής πριν/μετά → true', () {
+      expect(
+        CleanupPolicy.isTokenClockPlausible(
+          now: now,
+          times: TokenClockTimes(
+            issuedAt: now.add(const Duration(minutes: 5)),
+            expirationAt: now.add(const Duration(minutes: 55)),
+          ),
+        ),
+        isTrue,
+      );
+      expect(
+        CleanupPolicy.isTokenClockPlausible(
+          now: now,
+          times: TokenClockTimes(
+            issuedAt: now.subtract(const Duration(minutes: 55)),
+            expirationAt: now.subtract(const Duration(minutes: 5)),
+          ),
+        ),
+        isTrue,
+      );
+    });
+
+    test('isTokenClockPlausible: εκτός ανοχής → false', () {
+      expect(
+        CleanupPolicy.isTokenClockPlausible(
+          now: now,
+          times: TokenClockTimes(
+            issuedAt: now.add(const Duration(hours: 1)),
+            expirationAt: now.add(const Duration(hours: 2)),
+          ),
+        ),
+        isFalse,
+      );
+      expect(
+        CleanupPolicy.isTokenClockPlausible(
+          now: now,
+          times: TokenClockTimes(
+            issuedAt: now.subtract(const Duration(hours: 2)),
+            expirationAt: now.subtract(const Duration(hours: 1)),
+          ),
+        ),
+        isFalse,
+      );
+    });
+
+    test('isTokenClockPlausible: μη έγκυρο διάστημα → false', () {
+      expect(
+        CleanupPolicy.isTokenClockPlausible(
+          now: now,
+          times: TokenClockTimes(issuedAt: now, expirationAt: now),
+        ),
+        isFalse,
+      );
+    });
+  });
 }

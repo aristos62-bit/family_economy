@@ -351,6 +351,43 @@ void main() {
     });
   });
 
+  group('hasPendingCleanup (AUD-033)', () {
+    test('χωρίς pending → false', () async {
+      final service = buildService();
+      expect(await service.hasPendingCleanup(), isFalse);
+    });
+
+    test('με valid pending → true', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        SessionCleanupPolicy.pendingKey: SessionCleanupPolicy.encodePending(
+          const SessionCleanupPending(
+            mode: SessionCleanupMode.logout,
+            uid: 'user-1',
+          ),
+        ),
+      });
+
+      final service = buildService();
+      expect(await service.hasPendingCleanup(), isTrue);
+    });
+
+    test('με κατεστραμμένο pending → true ώστε να μη τρέξει auto purge', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        SessionCleanupPolicy.pendingKey: 'broken',
+      });
+
+      final service = buildService();
+      expect(await service.hasPendingCleanup(), isTrue);
+    });
+
+    test('αποτυχία prefs → true (συντηρητικό)', () async {
+      final service = buildService(
+        prefsLoader: () async => throw StateError('prefs'),
+      );
+      expect(await service.hasPendingCleanup(), isTrue);
+    });
+  });
+
   group('deleteUserPrefs', () {
     test('διαγράφει μόνο τα κλειδιά του uid', () async {
       SharedPreferences.setMockInitialValues(<String, Object>{

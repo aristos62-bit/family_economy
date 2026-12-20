@@ -10,9 +10,16 @@
 // ============================================================
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:family_economy/core/services/session_cleanup_service.dart';
+import 'package:family_economy/core/utils/account_deletion_policy.dart';
 import 'package:family_economy/core/utils/database_cleanup_policy.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+
+/// AUD-033: ανάγνωση server χρόνων ID token (ελέγχεται με unit tests).
+typedef CleanupTokenClockReader = Future<TokenClockTimes?> Function();
 
 // ─────────────────────────────────────────────
 // Cleanup Report Model
@@ -28,12 +35,17 @@ class CleanupReport {
     required this.duration,
     required this.timestamp,
     required this.outcome,
+    this.tagsDeleted = 0,
     this.failures = const <String>[],
   });
 
   final int notificationsDeleted;
   final int budgetsDeleted;
   final int transactionsDeleted;
+
+  /// AUD-033: tombstones tags που διαγράφηκαν από την αυτόματη εκκαθάριση.
+  final int tagsDeleted;
+
   final int categoriesDeleted;
   final int subcategoriesDeleted;
   final int oilTankDeleted;
@@ -48,6 +60,7 @@ class CleanupReport {
       notificationsDeleted +
       budgetsDeleted +
       transactionsDeleted +
+      tagsDeleted +
       categoriesDeleted +
       subcategoriesDeleted +
       oilTankDeleted;
@@ -135,15 +148,60 @@ class DatabaseCleanupService {
   DatabaseCleanupService({
     required this.userId,
     FirebaseFirestore? firestore,
-  }) : _db = firestore ?? FirebaseFirestore.instance;
+    Future<SharedPreferences> Function()? prefsLoader,
+    Future<bool> Function()? pendingSessionCleanup,
+    CleanupTokenClockReader? tokenClockReader,
+  }) : _db = firestore ?? FirebaseFirestore.instance,
+       _prefsLoader = prefsLoader ?? SharedPreferences.getInstance,
+       _hasPendingSessionCleanup =
+           pendingSessionCleanup ?? _defaultPendingSessionCleanup,
+       _tokenClockReader = tokenClockReader ?? _defaultTokenClockReader;
 
   final String userId;
   final FirebaseFirestore _db;
+  final Future<SharedPreferences> Function() _prefsLoader;
+  final Future<bool> Function() _hasPendingSessionCleanup;
+  final CleanupTokenClockReader _tokenClockReader;
 
   static const GetOptions _server = GetOptions(source: Source.server);
 
+  /// AUD-033: μία εκκαθάριση τη φορά (χειροκίνητη ή αυτόματη) ανά διεργασία.
+  static bool _cleanupInProgress = false;
+
+  static Future<bool> _defaultPendingSessionCleanup() =>
+      SessionCleanupService.instance.hasPendingCleanup();
+
+  static Future<TokenClockTimes?> _defaultTokenClockReader() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return null;
+    final result = await user.getIdTokenResult(false);
+    final issuedAt = result.issuedAtTime;
+    final expirationAt = result.expirationTime;
+    if (issuedAt == null || expirationAt == null) return null;
+    return TokenClockTimes(issuedAt: issuedAt, expirationAt: expirationAt);
+  }
+
   CollectionReference<Map<String, dynamic>> _col(String name) =>
       _db.collection('users').doc(userId).collection(name);
+
+  CleanupReport _emptyReport({
+    required DateTime startTime,
+    required CleanupOutcome outcome,
+    List<String> failures = const <String>[],
+  }) {
+    return CleanupReport(
+      notificationsDeleted: 0,
+      budgetsDeleted: 0,
+      transactionsDeleted: 0,
+      categoriesDeleted: 0,
+      subcategoriesDeleted: 0,
+      oilTankDeleted: 0,
+      duration: DateTime.now().difference(startTime),
+      timestamp: DateTime.now(),
+      outcome: outcome,
+      failures: failures,
+    );
+  }
 
   // ══════════════════════════════════════════════
   // PREVIEW MODE
@@ -199,6 +257,23 @@ class DatabaseCleanupService {
   Future<CleanupReport> performCleanup(CleanupOptions options) async {
     final startTime = DateTime.now();
     final now = DateTime.now();
+
+    if (_cleanupInProgress) {
+      DebugConfig.print('⚠️ cleanup skipped: already running');
+      return _emptyReport(
+        startTime: startTime,
+        outcome: CleanupOutcome.cancelled,
+      );
+    }
+
+    if (!options.hasSelection) {
+      return _emptyReport(
+        startTime: startTime,
+        outcome: CleanupOutcome.cancelled,
+      );
+    }
+
+    _cleanupInProgress = true;
     DebugConfig.print('🗑️ Starting cleanup for user: $userId');
 
     var notifications = 0;
@@ -209,114 +284,286 @@ class DatabaseCleanupService {
     var oilTank = 0;
     final failures = <String>[];
 
-    if (!options.hasSelection) {
+    try {
+      Future<void> run(
+        String label,
+        Future<_TaskResult> Function() task,
+        void Function(int) assign,
+      ) async {
+        try {
+          final result = await task();
+          assign(result.committed);
+          if (result.error != null) {
+            failures.add(label);
+            DebugConfig.print('🔴 $label cleanup failed: ${result.error}');
+          } else {
+            DebugConfig.print('✅ $label cleaned: ${result.committed}');
+          }
+        } catch (error) {
+          failures.add(label);
+          DebugConfig.print('🔴 $label cleanup failed: $error');
+        }
+      }
+
+      if (options.cleanNotifications) {
+        await run(
+          'Υπενθυμίσεις',
+          () async => _deleteRefs(
+            await _oldNotificationRefs(now, options.notificationsDaysOld),
+          ),
+          (v) => notifications = v,
+        );
+      }
+
+      if (options.cleanBudgets) {
+        await run(
+          'Προϋπολογισμοί',
+          () async => _deleteRefs(
+            await _oldBudgetRefs(now, options.budgetsDaysOld),
+          ),
+          (v) => budgets = v,
+        );
+      }
+
+      if (options.cleanTransactions) {
+        await run(
+          'Συναλλαγές',
+          () async => _deleteRefs(
+            await _oldTransactionRefs(now, options.transactionsDaysOld),
+          ),
+          (v) => transactions = v,
+        );
+      }
+
+      if (options.cleanCategories) {
+        await run(
+          'Κατηγορίες',
+          () async {
+            final plan = await _collectCategoryDeletions(
+              now,
+              options.categoriesDaysOld,
+            );
+            final result = await _deleteRefs(plan.refs);
+
+            // Μετράμε μόνο ό,τι έχει πραγματικά committed.
+            final applied = plan.kinds.take(result.committed);
+            categories = applied
+                .where((kind) => kind == _WriteKind.category)
+                .length;
+            subcategories = applied
+                .where((kind) => kind == _WriteKind.subcategory)
+                .length;
+            return result;
+          },
+          (_) {},
+        );
+      }
+
+      if (options.cleanOilTank) {
+        await run(
+          'Δεξαμενή Πετρελαίου',
+          _cleanOilTank,
+          (v) => oilTank = v,
+        );
+      }
+
       return CleanupReport(
-        notificationsDeleted: 0,
-        budgetsDeleted: 0,
-        transactionsDeleted: 0,
+        notificationsDeleted: notifications,
+        budgetsDeleted: budgets,
+        transactionsDeleted: transactions,
+        categoriesDeleted: categories,
+        subcategoriesDeleted: subcategories,
+        oilTankDeleted: oilTank,
+        duration: DateTime.now().difference(startTime),
+        timestamp: DateTime.now(),
+        outcome: failures.isEmpty
+            ? CleanupOutcome.complete
+            : CleanupOutcome.partial,
+        failures: List<String>.unmodifiable(failures),
+      );
+    } finally {
+      _cleanupInProgress = false;
+    }
+  }
+
+  // ══════════════════════════════════════════════
+  // AUD-033: ΑΥΤΟΜΑΤΗ ΕΚΚΑΘΑΡΙΣΗ TOMBSTONES
+  // ══════════════════════════════════════════════
+  /// Εκτελεί αυτόματη εκκαθάριση tombstones μόνο αν πληρούνται όλοι οι
+  /// guards: online, λογικός χρήστης, token clock plausible, χωρίς εκκρεμή
+  /// εκκαθάριση συνεδρίας ή διαγραφή λογαριασμού, throttle 7 ημερών.
+  ///
+  /// Επιστρέφει `null` όταν δεν τρέχει (guard/throttle/σφάλμα).
+  Future<CleanupReport?> runAutoPurgeIfDue({
+    required bool isOnline,
+    DateTime? nowOverride,
+  }) async {
+    final uid = userId.trim();
+    if (uid.isEmpty || !isOnline) return null;
+    if (_cleanupInProgress) return null;
+
+    _cleanupInProgress = true;
+    final startTime = DateTime.now();
+    final now = nowOverride ?? startTime;
+
+    try {
+      // 1. Ρολόι συσκευής από τους server χρόνους του ID token.
+      TokenClockTimes? tokenTimes;
+      try {
+        tokenTimes = await _tokenClockReader().timeout(
+          CleanupPolicy.operationTimeout,
+        );
+      } catch (e) {
+        DebugConfig.print('⚠️ auto cleanup: token clock failed: $e');
+        tokenTimes = null;
+      }
+      if (!CleanupPolicy.isTokenClockPlausible(now: now, times: tokenTimes)) {
+        DebugConfig.print('⚠️ auto cleanup skipped: implausible clock');
+        return null;
+      }
+
+      // 2. Καμία εκκαθάριση πριν ολοκληρωθεί η εκκαθάριση συνεδρίας.
+      bool pendingSession;
+      try {
+        pendingSession = await _hasPendingSessionCleanup().timeout(
+          CleanupPolicy.operationTimeout,
+        );
+      } catch (e) {
+        pendingSession = true;
+      }
+      if (pendingSession) {
+        DebugConfig.print('⚠️ auto cleanup skipped: pending session cleanup');
+        return null;
+      }
+
+      // 3. Καμία εκκαθάριση όσο εκκρεμεί διαγραφή λογαριασμού.
+      try {
+        final userSnap = await _db
+            .collection('users')
+            .doc(uid)
+            .get(_server)
+            .timeout(CleanupPolicy.operationTimeout);
+        final userData = userSnap.exists ? userSnap.data() : null;
+        if (!userSnap.exists ||
+            AccountDeletionPolicy.isDeletionPending(userData)) {
+          DebugConfig.print(
+            '⚠️ auto cleanup skipped: deletion pending/missing user',
+          );
+          return null;
+        }
+      } catch (e) {
+        DebugConfig.print('⚠️ auto cleanup skipped: user doc read failed: $e');
+        return null;
+      }
+
+      // 4. Throttle 7 ημερών μέσω SharedPreferences.
+      final SharedPreferences prefs;
+      try {
+        prefs = await _prefsLoader().timeout(CleanupPolicy.operationTimeout);
+      } catch (e) {
+        DebugConfig.print('⚠️ auto cleanup skipped: prefs unavailable: $e');
+        return null;
+      }
+      final lastRun = CleanupPolicy.parseTimestamp(
+        prefs.get(CleanupPolicy.autoLastRunKey(uid)),
+      );
+      if (!CleanupPolicy.isAutoPurgeDue(now: now, lastRun: lastRun)) {
+        return null;
+      }
+      try {
+        await prefs
+            .setInt(
+              CleanupPolicy.autoLastRunKey(uid),
+              now.millisecondsSinceEpoch,
+            )
+            .timeout(CleanupPolicy.operationTimeout);
+      } catch (e) {
+        DebugConfig.print('⚠️ auto cleanup: throttle write failed: $e');
+      }
+
+      // 5. Εκτέλεση ανά συλλογή — μόνο tombstones, marker-aware.
+      var notifications = 0;
+      var budgets = 0;
+      var transactions = 0;
+      var tags = 0;
+      final failures = <String>[];
+
+      Future<void> runTask(
+        String label,
+        Future<_TaskResult> Function() task,
+        void Function(int) assign,
+      ) async {
+        try {
+          final result = await task();
+          assign(result.committed);
+          if (result.error != null) {
+            failures.add(label);
+            DebugConfig.print('🔴 auto $label failed: ${result.error}');
+          } else {
+            DebugConfig.print('✅ auto $label cleaned: ${result.committed}');
+          }
+        } catch (error) {
+          failures.add(label);
+          DebugConfig.print('🔴 auto $label failed: $error');
+        }
+      }
+
+      await runTask(
+        'Υπενθυμίσεις',
+        () async => _deleteRefs(await _autoTombstoneRefs('notifications', now)),
+        (v) => notifications = v,
+      );
+      await runTask(
+        'Προϋπολογισμοί',
+        () async => _deleteRefs(await _autoTombstoneRefs('budgets', now)),
+        (v) => budgets = v,
+      );
+      await runTask(
+        'Συναλλαγές',
+        () async => _deleteRefs(await _autoTombstoneRefs('transactions', now)),
+        (v) => transactions = v,
+      );
+      await runTask(
+        'Tags',
+        () async => _deleteRefs(await _autoTombstoneRefs('tags', now)),
+        (v) => tags = v,
+      );
+
+      return CleanupReport(
+        notificationsDeleted: notifications,
+        budgetsDeleted: budgets,
+        transactionsDeleted: transactions,
+        tagsDeleted: tags,
         categoriesDeleted: 0,
         subcategoriesDeleted: 0,
         oilTankDeleted: 0,
         duration: DateTime.now().difference(startTime),
         timestamp: DateTime.now(),
-        outcome: CleanupOutcome.cancelled,
+        outcome: failures.isEmpty
+            ? CleanupOutcome.complete
+            : CleanupOutcome.partial,
+        failures: List<String>.unmodifiable(failures),
       );
+    } finally {
+      _cleanupInProgress = false;
     }
+  }
 
-    Future<void> run(
-      String label,
-      Future<_TaskResult> Function() task,
-      void Function(int) assign,
-    ) async {
-      try {
-        final result = await task();
-        assign(result.committed);
-        if (result.error != null) {
-          failures.add(label);
-          DebugConfig.print('🔴 $label cleanup failed: ${result.error}');
-        } else {
-          DebugConfig.print('✅ $label cleaned: ${result.committed}');
-        }
-      } catch (error) {
-        failures.add(label);
-        DebugConfig.print('🔴 $label cleanup failed: $error');
+  Future<List<DocumentReference<Map<String, dynamic>>>> _autoTombstoneRefs(
+    String collection,
+    DateTime now,
+  ) async {
+    final snapshot = await _col(collection)
+        .where('deleted', isEqualTo: true)
+        .get(_server)
+        .timeout(CleanupPolicy.operationTimeout);
+    final refs = <DocumentReference<Map<String, dynamic>>>[];
+    for (final doc in snapshot.docs) {
+      if (CleanupPolicy.shouldAutoPurgeTombstone(doc.data(), now)) {
+        refs.add(doc.reference);
       }
     }
-
-    if (options.cleanNotifications) {
-      await run(
-        'Υπενθυμίσεις',
-        () async => _deleteRefs(
-          await _oldNotificationRefs(now, options.notificationsDaysOld),
-        ),
-        (v) => notifications = v,
-      );
-    }
-
-    if (options.cleanBudgets) {
-      await run(
-        'Προϋπολογισμοί',
-        () async => _deleteRefs(
-          await _oldBudgetRefs(now, options.budgetsDaysOld),
-        ),
-        (v) => budgets = v,
-      );
-    }
-
-    if (options.cleanTransactions) {
-      await run(
-        'Συναλλαγές',
-        () async => _deleteRefs(
-          await _oldTransactionRefs(now, options.transactionsDaysOld),
-        ),
-        (v) => transactions = v,
-      );
-    }
-
-    if (options.cleanCategories) {
-      await run(
-        'Κατηγορίες',
-        () async {
-          final plan = await _collectCategoryDeletions(
-            now,
-            options.categoriesDaysOld,
-          );
-          final result = await _deleteRefs(plan.refs);
-
-          // Μετράμε μόνο ό,τι έχει πραγματικά committed.
-          final applied = plan.kinds.take(result.committed);
-          categories = applied.where((kind) => kind == _WriteKind.category).length;
-          subcategories = applied
-              .where((kind) => kind == _WriteKind.subcategory)
-              .length;
-          return result;
-        },
-        (_) {},
-      );
-    }
-
-    if (options.cleanOilTank) {
-      await run(
-        'Δεξαμενή Πετρελαίου',
-        _cleanOilTank,
-        (v) => oilTank = v,
-      );
-    }
-
-    return CleanupReport(
-      notificationsDeleted: notifications,
-      budgetsDeleted: budgets,
-      transactionsDeleted: transactions,
-      categoriesDeleted: categories,
-      subcategoriesDeleted: subcategories,
-      oilTankDeleted: oilTank,
-      duration: DateTime.now().difference(startTime),
-      timestamp: DateTime.now(),
-      outcome: failures.isEmpty
-          ? CleanupOutcome.complete
-          : CleanupOutcome.partial,
-      failures: List<String>.unmodifiable(failures),
-    );
+    return refs;
   }
 
   // ══════════════════════════════════════════════
@@ -327,6 +574,16 @@ class DatabaseCleanupService {
   Future<_TaskResult> _deleteRefs(
     List<DocumentReference<Map<String, dynamic>>> refs,
   ) async {
+    final expectedPrefix = 'users/$userId/';
+    for (final ref in refs) {
+      if (!ref.path.startsWith(expectedPrefix)) {
+        return _TaskResult(
+          committed: 0,
+          error: StateError('cleanup ref outside user scope'),
+        );
+      }
+    }
+
     var deleted = 0;
     for (final chunk in CleanupPolicy.chunk(refs)) {
       try {
@@ -334,7 +591,7 @@ class DatabaseCleanupService {
         for (final ref in chunk) {
           batch.delete(ref);
         }
-        await batch.commit();
+        await batch.commit().timeout(CleanupPolicy.operationTimeout);
         deleted += chunk.length;
       } catch (error) {
         return _TaskResult(committed: deleted, error: error);

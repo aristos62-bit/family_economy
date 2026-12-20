@@ -109,6 +109,20 @@ class SessionCleanupService {
     }
   }
 
+  /// AUD-033: υπάρχει εκκρεμής εκκαθάριση συνεδρίας που δεν ολοκληρώθηκε.
+  ///
+  /// Σε αδυναμία ανάγνωσης επιστρέφει `true` (συντηρητικό: skip auto purge).
+  Future<bool> hasPendingCleanup() async {
+    try {
+      final prefs = await _prefsLoader().timeout(_prefsTimeout);
+      final raw = prefs.getString(SessionCleanupPolicy.pendingKey);
+      return raw != null && raw.trim().isNotEmpty;
+    } catch (e) {
+      DebugConfig.print('⚠️ session cleanup: pending check failed: $e');
+      return true;
+    }
+  }
+
   /// Εκτελεί την εκκαθάριση στην ψυχρή εκκίνηση.
   ///
   /// Δεν πετάει ποτέ. Αν το auth state δεν επιβεβαιώθηκε ή κάποιο βήμα

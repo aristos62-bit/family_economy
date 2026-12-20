@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.4.25+65`** (`pubspec.yaml`) |
+| App version | **`2.4.26+66`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,17 +131,17 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.4.25+65)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.4.26+66)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
    ├── Windows   Runner.rc         FLUTTER_VERSION* (flutter_tools/cmake)   (auto)
    ├── Web       build/web/version.json                                     (auto)
    │
-   └── build_and_setup_final.bat  APP_VER=2.4.25 · BUILD_NO=65   (από pubspec, STEP 0)
-         ├── APK      FamilyBudget_v2.4.25.apk
+   └── build_and_setup_final.bat  APP_VER=2.4.26 · BUILD_NO=66   (από pubspec, STEP 0)
+         ├── APK      FamilyBudget_v2.4.26.apk
          └── ISCC /DMyAppVersion /DMyBuildNo /DMyOutputBase
-               └── FamilyBudgetSetup_v2.4.25.exe   (FileVersion 2.4.25.65)
+               └── FamilyBudgetSetup_v2.4.26.exe   (FileVersion 2.4.26.66)
 ```
 
 **Κανόνες παραγωγής (R1–R5):**
@@ -154,7 +154,7 @@ pubspec.yaml  (version: 2.4.25+65)       ← ΜΟΝΟ εδώ αλλάζει η �
 | **R4** | Κάθε παραδοτέο φέρει την έκδοση **στο όνομα** | `FamilyBudget_v2.1.2.apk`, `FamilyBudgetSetup_v2.1.2.exe` |
 | **R5** | Κάθε release = **tag** | `v2.1.0` στο commit του release |
 
-Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.25 (build 65)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
+Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.26 (build 66)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
 
 #### 1.5.3 Πίνακας απόφασης
 
@@ -260,7 +260,7 @@ pubspec.yaml  (version: 2.4.25+65)       ← ΜΟΝΟ εδώ αλλάζει η �
 
 ```
 lib/
-  main.dart                     # Entry point, guarded startup (prepareStartup), Firebase init, MultiProvider, MaterialApp, ErrorApp
+  main.dart                     # Entry point, guarded startup (prepareStartup), Firebase init, MultiProvider, MaterialApp, ErrorApp · post-auth maintenance (reconcile → auto cleanup AUD-033)
   firebase_options.dart         # Firebase config ανά πλατφόρμα (5 πλατφόρμες)
 
   core/
@@ -279,11 +279,11 @@ lib/
       biometric_auth_service.dart              # LocalAuth API
       biometric_settings_service.dart          # Ενεργό βιομετρικό ανά χρήστη (AUD-009: χωρίς mode)
       connectivity_service.dart                # Online/offline, 2s debounce + AUD-048 pending-online guard + onConfirmedOnline hook (E120)
-      database_cleanup_service.dart            # Καθαρισμός παλιών / soft-deleted (chunked, E34)
+      database_cleanup_service.dart            # Καθαρισμός παλιών / soft-deleted (chunked, E34) + αυτόματη εκκαθάριση tombstones (AUD-033)
       deletion_guard_service.dart              # SEC-006a: server-confirmed listener στο root doc → lock/αποσύνδεση
       offline_transaction_journal_service.dart # E120: persistent journal κινήσεων σε SharedPreferences ανά χρήστη
       offline_transaction_reconciler.dart      # E120: server read μετά την ουρά → επιβεβαίωση/«δεν καταχωρήθηκε»
-      session_cleanup_service.dart             # AUD-016: deferred cache wipe + per-uid prefs σε logout/deletion (best-effort)
+      session_cleanup_service.dart             # AUD-016: deferred cache wipe + per-uid prefs σε logout/deletion (best-effort) + hasPendingCleanup (AUD-033)
       session_lock_service.dart                # E109: κλείδωμα σε resume με AppLockPolicy + `obscured` (AUD-017)
       trusted_device_service.dart              # AUD-009: μνήμη συσκευής για fallback κωδικού (prefs, best-effort)
       account_deletion_service.dart            # Πλήρης διαγραφή δεδομένων λογαριασμού: marker → cascade → root → Auth (SEC-005/SEC-005b)
@@ -302,10 +302,10 @@ lib/
       account_restore_policy.dart              # Πλάνο επαναφοράς λογαριασμού: skip reasons, απόλυτο υπόλοιπο, chunks (E19/E14, καθαρό Dart)
       account_totals.dart                      # Ένα σημείο αλήθειας για το συνολικό υπόλοιπο (E26, εξαιρέσεις E27)
       amount_parser.dart                       # AUD-034: ενιαίος parser ποσών (καθαρό Dart)
-      database_cleanup_policy.dart             # Κανόνας καθαρισμού: ηλικία, soft-deleted, chunks, μηνύματα (E34, καθαρό Dart)
+      database_cleanup_policy.dart             # Κανόνας καθαρισμού: ηλικία, soft-deleted, chunks, μηνύματα (E34) + retention/token clock auto purge (AUD-033, καθαρό Dart)
       deletion_guard_policy.dart               # SEC-006a: server-confirmed snapshot → lock/ignore (καθαρό Dart)
       firestore_cache_policy.dart              # AUD-014: persistence/cache ανά πλατφόρμα, one-time legacy Web flag (καθαρό Dart)
-      session_cleanup_policy.dart              # AUD-016: pending record, startup action, per-uid keys, no downgrade (καθαρό Dart)
+      session_cleanup_policy.dart              # AUD-016: pending record, startup action, per-uid keys, no downgrade (καθαρό Dart· AUD-033 auto key)
       subcategory_policy.dart                  # AUD-059/AUD-061: κλειδί/κείμενο/κενό, επιλογή «χωρίς υποκατηγορία» + default id/όνομα (E122, καθαρό Dart)
       stats3_policy.dart                       # E115: ημερολογιακή σύγκριση ημέρας & κλειστοί μήνες (καθαρό Dart)
       stats4_policy.dart                       # E121/E148: περίοδοι μέσων όρων, DST-safe ημέρες, replaceable UUIDs, exclusionsLabel (καθαρό Dart)
@@ -601,14 +601,15 @@ lib/
 | `session_cleanup_pending_v1` | AUD-016: μία JSON εγγραφή (`v`, `mode`=logout/deletion, `uid`) για την εκκαθάριση της επόμενης ψυχρής εκκίνησης |
 | `trusted_device_{uid}` | AUD-009: ISO-8601 UTC σημάδι ότι η συσκευή έδωσε τον κωδικό μία φορά (fallback όταν δεν υπάρχει βιομετρικό)· χωρίς λήξη, σβήνεται σε αλλαγή κωδικού και σε διαγραφή λογαριασμού |
 | `offline_tx_journal_{uid}` | E120: JSON journal κινήσεων που περιμένουν συγχρονισμό (`v`, `tx`, `kind`, `cat`, `sub`, `at`, `status`, `reason`)· μόνο IDs/κατάσταση, ποτέ ποσά· όριο 50 εγγραφών, καθαρίζεται στη διαγραφή λογαριασμού |
+| `auto_cleanup_last_run_{uid}` | AUD-033: millis τελευταίας αυτόματης εκκαθάρισης tombstones (throttle 7 ημερών) |
 
-> **AUD-016/AUD-009:** τα per-uid κλειδιά (`chart_order_{uid}`, `chart_visibility_{uid}`, `{grafN}_period_{uid}`, `excluded_accounts_{uid}`, `trusted_device_{uid}`, `offline_tx_journal_{uid}`) διαγράφονται **μόνο** στη διαγραφή λογαριασμού· στην αποσύνδεση διατηρούνται (απόφαση 1Β). Τα `theme_mode`, `crypto_watched_ids` και `firestore_legacy_web_cache_cleared_v1` δεν διαγράφονται ποτέ (2Β). Νέα per-uid κλειδιά πρέπει να προστίθενται στο `SessionCleanupPolicy`.
+> **AUD-016/AUD-009:** τα per-uid κλειδιά (`chart_order_{uid}`, `chart_visibility_{uid}`, `{grafN}_period_{uid}`, `excluded_accounts_{uid}`, `trusted_device_{uid}`, `offline_tx_journal_{uid}`, `auto_cleanup_last_run_{uid}`) διαγράφονται **μόνο** στη διαγραφή λογαριασμού· στην αποσύνδεση διατηρούνται (απόφαση 1Β). Τα `theme_mode`, `crypto_watched_ids` και `firestore_legacy_web_cache_cleared_v1` δεν διαγράφονται ποτέ (2Β). Νέα per-uid κλειδιά πρέπει να προστίθενται στο `SessionCleanupPolicy`.
 
 > **Από `2.3.17+24` (E87/E88):** η ανάγνωση των `chart_order_{uid}`, `chart_visibility_{uid}` και `{grafN}_period_{uid}` γίνεται **μόνο** μέσω `ChartLayoutPrefs` (`presentation/screens/charts/chart_layout_prefs.dart`): ζευγάρωμα `(id, visible)` πριν από κάθε μετακίνηση, αφαίρεση άγνωστων/διπλών ids, migration `graf_7` πριν από `graf_6`, περίοδοι μέσω `PeriodPrefs`. Όριο **500 ms** στην εκκίνηση και **2 s** στον editor/refresh· μοναδικός writer παραμένει το `ViewOptionPage`.
 
 ### 5.9 Connectivity & accessibility
 
-- `ConnectivityService`: μία φορά ανά διεργασία από `prepareStartup` (`main.dart:103-104`)· 2s debounce πριν επιβεβαιώσει επανασύνδεση· ενημερώνει τις οθόνες με `notifyListeners()` (`isOnline`/`isOffline`/`isConfirmedOffline`). **AUD-048:** `isConfirmedOffline` είναι false όσο εκκρεμεί η επιβεβαίωση online (`_isConfirmingOnline`), με generation guard για stale confirm και guard μετά το `dispose()`. Το `dispose()` δεν καλείται (`.value` provider — L36). Το `onConfirmedOnline` (E120) καλεί τον reconciler του journal μόνο στην επιβεβαιωμένη μετάβαση offline→online.
+- `ConnectivityService`: μία φορά ανά διεργασία από `prepareStartup` (`main.dart:103-104`)· 2s debounce πριν επιβεβαιώσει επανασύνδεση· ενημερώνει τις οθόνες με `notifyListeners()` (`isOnline`/`isOffline`/`isConfirmedOffline`). **AUD-048:** `isConfirmedOffline` είναι false όσο εκκρεμεί η επιβεβαίωση online (`_isConfirmingOnline`), με generation guard για stale confirm και guard μετά το `dispose()`. Το `dispose()` δεν καλείται (`.value` provider — L36). Το `onConfirmedOnline` (E120/AUD-033) καλεί post-auth maintenance (reconcile journal → auto cleanup tombstones) μόνο στην επιβεβαιωμένη μετάβαση offline→online· ο auth listener του `main.dart` την καλεί όταν ο χρήστης είναι ήδη online.
 - **E146:** κάθε διαδρομή που χρειάζεται το `ConnectivityService` παίρνει το global instance μέσω `ChangeNotifierProvider<ConnectivityService>.value(value: context.read<ConnectivityService>())` — όχι νέο `ConnectivityService()` (ξεκινά `_isOnline=false` και χρειάζεται async check + 2s debounce → ψευδές offline banner), π.χ. στο `options_page.dart` για «Στατιστικά από Tags»/«Στόχο Εξοικονόμησης».
 - `AccessibilityService`: χρησιμοποιείται σε **57** αρχεία (semantics/ανακοινώσεις).
 - `AnnouncementOverlay` στο `MaterialApp.builder` (μαζί με `TextScaler` clamp 0.85–1.45).
@@ -697,12 +698,15 @@ lib/
 | I/O | `core/services/database_cleanup_service.dart` (`users/{uid}/...`, `Source.server`) |
 | Εργασίες | Υπενθυμίσεις · Προϋπολογισμοί · Συναλλαγές · **Κατηγορίες & Υποκατηγορίες (μία)** · Δεξαμενή Πετρελαίου |
 | Chunking | **Νέο** `WriteBatch` ανά chunk ≤**499** — ποτέ επανάχρηση μετά το `commit()` (E34) |
-| Reads | Μόνο single-field equality (`transactions.deleted`, `categories` unfiltered) + **client-side** φίλτρο ηλικίας → **0 νέα indexes** |
+| Reads | Μόνο single-field equality (`transactions.deleted`, auto selectors `deleted == true`, `categories` unfiltered) + **client-side** φίλτρο ηλικίας → **0 νέα indexes** |
 | Υποκατηγορίες | **Nested** `categories/{id}/subcategories` (όχι top-level, όχι `collectionGroup`)· cascade πριν τη διαγραφή κατηγορίας |
 | Soft-deleted | Υπενθυμίσεις/προϋπολογισμοί με `deleted:true` διαγράφονται με ηλικία `updated_at` (fallback `created_at`) — E39 |
+| Αυτόματη εκκαθάριση (AUD-033) | Μετά το reconcile (online + signed-in): **μόνο** `deleted == true` tombstones σε `transactions`/`notifications`/`budgets`/`tags`· retention **180** ημ. γενικά / **365** ημ. για `annulled_by_account_deleted`· `updated_at` υποχρεωτικό (χωρίς αυτό → παραμένει)· server-side selector `deleted == true` |
+| Guards auto | `isOnline` + μη κενό uid + token-clock plausible από ID token (`issuedAtTime`/`expirationTime`, ανοχή 10′) + χωρίς pending session cleanup (`SessionCleanupService.hasPendingCleanup`) + χωρίς `AccountDeletionPolicy.isDeletionPending`/λείπει root doc + throttle SharedPreferences `auto_cleanup_last_run_{uid}` 7 ημ. (null/μελλοντική τιμή → due)· κοινό static lock με χειροκίνητο (`_cleanupInProgress`)· timeout 20s σε reads/commits + uid-prefix guard στα refs |
+| Εκτός Φάσης 1 | `categories`/`subcategories`: μόνο χειροκίνητα· `accounts`: κανένα αυτόματο cleanup (γνωστό όριο L55) |
 | Κριτήρια | Υπενθυμίσεις: διαβασμένη/απορριφθείσα/παραδοθείσα/ληγμένη recurring (με το όριο ηλικίας)/προγραμματισμένη στο παρελθόν · Budgets: `end_date` πριν το όριο ή ανενεργό με ληγμένη λήξη · Συναλλαγές/κατηγορίες: `updated_at` < όριο (χωρίς `updated_at` → **δεν** διαγράφονται) |
-| Ροή UI | offline gate (`isConfirmedOffline`) → **πάντα φρέσκια** προεπισκόπηση → επιβεβαίωση με τα φρέσκα πλήθη → εκτέλεση · `PopScope` + κλείδωμα επιλογών κατά την εκτέλεση |
-| Αποτέλεσμα | **3 καταστάσεις**: `complete` / `partial` (συνέχεια στις υπόλοιπες εργασίες + λίστα αποτυχιών) / `cancelled` |
+| Ροή UI | offline gate (`isConfirmedOffline`) → **πάντα φρέσκια** προεπισκόπηση → επιβεβαίωση με τα φρέσκα πλήθη → εκτέλεση · `PopScope` + κλείδωμα επιλογών κατά την εκτέλεση · info κάρτα αυτόματου καθαρισμού |
+| Αποτέλεσμα | **3 καταστάσεις**: `complete` / `partial` (συνέχεια στις υπόλοιπες εργασίες + λίστα αποτυχιών) / `cancelled` (busy μήνυμα)· το `CleanupReport` περιλαμβάνει `tagsDeleted` (αυτόματη εκκαθάριση) |
 | Oil | `oil_purchases` (chunked) + `settings/oil_tank` (ξεχωριστό batch)· το `oil_page` ξαναδημιουργεί defaults |
 | Επίπτωση | Hard delete κατηγορίας: οι κινήσεις δείχνουν ήδη «Χωρίς κατηγορία»· μόνο `ScheduledTransactionsService.getCategoryName` → «Άγνωστη Κατηγορία/Υποκατηγορία» (L32) |
 
@@ -978,7 +982,8 @@ schema_version (int), schema_updated_at (Timestamp)
 - Όλα τα δεδομένα χρήστη ζουν **κάτω από `users/{uid}`** (εκτός από το global `exchange_rates` και το admin-only `access_allowlist`).
 - **Soft-delete παντού**: `deleted: boolean` αντί για πραγματική διαγραφή — εκατοντάδες αναφορές σε όλο το `lib/`.
 - Sync πεδία: `uuid` (παντού ως doc id / αναφορά), `updated_at`, `last_modified_device_id`, `deleted` — από δεκάδες έως εκατοντάδες αναφορές.
-- **Διαγραφή λογαριασμού χρήστη**: **client-side cascade** (SEC-005, `AccountDeletionService`) — marker `deleted:true` → 12 συλλογές (υποκατηγορίες πρώτα) → root doc → Auth user. Το Firestore δεν κάνει cascade από μόνο του· το `DatabaseCleanupService` παραμένει για επιλεκτικό καθαρισμό παλιών δεδομένων.
+- **Διαγραφή λογαριασμού χρήστη**: **client-side cascade** (SEC-005, `AccountDeletionService`) — marker `deleted:true` → 12 συλλογές (υποκατηγορίες πρώτα) → root doc → Auth user. Το Firestore δεν κάνει cascade από μόνο του· το `DatabaseCleanupService` παραμένει για επιλεκτικό καθαρισμό παλιών δεδομένων + αυτόματη εκκαθάριση tombstones (AUD-033).
+- **Αυτόματη εκκαθάριση tombstones (AUD-033):** μόνο `deleted == true` σε `transactions`/`notifications`/`budgets`/`tags` με ηλικία `updated_at` > 180 ημ. (παλαιότερο από 180 ημέρες· 365 για `annulled_by_account_deleted`)· `accounts` χωρίς auto cleanup· `categories`/`subcategories` μόνο χειροκίνητα (E34).
 - Αναφορές μεταξύ docs γίνονται με **uuid strings** (`account_id`, `category_id`, `transfer_group_id`), όχι με document references.
 
 ---
@@ -1076,7 +1081,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 
 ### 8.2 Soft-delete & συγχρονισμός
 
-- Καμία φυσική διαγραφή: `deleted: boolean` (εκατοντάδες αναφορές).
+- Φυσική διαγραφή **μόνο** σε 3 ροές: (α) χειροκίνητος καθαρισμός βάσης (E34), (β) αυτόματη εκκαθάριση παλιών tombstones (`deleted == true` ≥180/365 ημ.) (AUD-033), (γ) πλήρης διαγραφή λογαριασμού (SEC-005 cascade). Κατά τα λοιπά soft-delete: `deleted: boolean` (εκατοντάδες αναφορές).
 - Sync πεδία: `uuid`, `updated_at`, `last_modified_device_id`, `deleted`.
 - `created_at` / `updated_at` ως Firestore `Timestamp`.
 
@@ -1302,6 +1307,8 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 | L52 | **Name uniqueness client-side (E150/E154):** η μοναδικότητα ονόματος κατηγορίας/υποκατηγορίας ελέγχεται μόνο στον client από τον τοπικό κατάλογο (`nameKey`: trim/κενά/lowercase/τελικό σίγμα/τόνοι/διαλυτικά μέσω `GreekCollationPolicy.sortKey`)· δύο συσκευές offline μπορούν να δημιουργήσουν ίδιο όνομα — δεν υπάρχει server constraint | §5.20, §5.22 |
 | L53 | **Stale `included_subcategory_ids` (E150):** ids υποκατηγοριών που διαγράφηκαν/λείπουν μένουν στα budgets χωρίς αυτόματο καθαρισμό· απλώς δεν ταιριάζουν σε καμία κίνηση | §8.9 |
 | L54 | **Duplicate checks client-side (E154):** τα tags/accounts ελέγχουν μοναδικότητα ονόματος μόνο στον client (`GreekCollationPolicy.sortKey`)· ίδιο read→write παράθυρο με L52 | §5.22 |
+| L55 | **Auto cleanup tombstones (AUD-033):** μόνο `transactions`/`notifications`/`budgets`/`tags` με `deleted == true` (180 ημ./365 annulled)· `accounts` χωρίς cleanup, `categories`/`subcategories` μόνο χειροκίνητα· τρέχει μετά από confirmed online + reconcile· skip αν token clock εκτός ανοχής 10′ / εκκρεμεί session cleanup ή διαγραφή λογαριασμού· throttle 7 ημ. ανά χρήστη σε SharedPreferences (νέα συσκευή → ξανά)· μερική αποτυχία γράφει throttle και ξαναδοκιμάζει σε 7 ημ. | §5.14 |
+| L56 | **Μετά από auto purge (AUD-033):** μετά το restore window (365 ημ.) τα annulled legs δεν επιστρέφονται· offline transfer edit fast-path `set(merge:true)` χωρίς `deleted` μπορεί να επαναφέρει leg αν λείπει purged doc, ενώ offline non-transfer edit σε purged doc απορρίπτεται από τον reconciler. | §5.8, §5.14, §5.17 |
 
 ---
 

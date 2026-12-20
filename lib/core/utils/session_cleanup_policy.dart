@@ -128,6 +128,8 @@ class SessionCleanupPolicy {
     if (key == 'trusted_device_$uid') return true;
     // E120: τοπικό journal κινήσεων που περιμένουν συγχρονισμό.
     if (key == 'offline_tx_journal_$uid') return true;
+    // AUD-033: χρονόμετρο τελευταίας αυτόματης εκκαθάρισης tombstones.
+    if (key == 'auto_cleanup_last_run_$uid') return true;
 
     // Περίοδοι γραφημάτων: graf1_period_{uid} … graf6_period_{uid}.
     const periodPrefix = 'graf';
