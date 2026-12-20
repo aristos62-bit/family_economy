@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.4.23+63`** (`pubspec.yaml`) |
+| App version | **`2.4.24+64`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,7 +131,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.4.23+63)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.4.24+64)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
@@ -321,7 +321,7 @@ lib/
       app_lock_policy.dart                     # E109: κανόνας κλειδώματος σε resume, grace 5s (καθαρό Dart)
       biometric_settings_policy.dart           # E65: αλλαγή βιομετρικών που αδυνατίζει την προστασία → επιβεβαίωση (καθαρό Dart)
       budget_batch_policy.dart                 # E139: chunks ≤499 για ενιαία σειρά ops batch writes (καθαρό Dart)
-      budget_edit_policy.dart                  # E106/E135–E138: prefill/plan/groupActionMembers/carryPreservedToGroup/totalUsed (καθαρό Dart)
+      budget_edit_policy.dart                  # E106/E135–E138/E151: prefill/plan/groupKey/groupActionMembers/carryPreservedToGroup/totalUsed (καθαρό Dart)
       budget_spent_sync_policy.dart            # E101: fingerprint/range για τον μοναδικό δρόμο spent (καθαρό Dart)
       calendar_date_policy.dart                # E140/E141: dateOnly/dayAfter/addDays/startOfWeek/endOfWeek, χωρίς DST (καθαρό Dart)
       category_budget_usage.dart               # E150: μέτρηση ενεργών budgets με strict gate + διπλό match (καθαρό Dart)
@@ -1142,6 +1142,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 - **E148:** «Στόχος Εξοικονόμησης»: εξαιρέσεις λογαριασμών/κατηγοριών/υποκατηγοριών πριν από Μ.Ο./πρόταση (`ReportSelection` + `MovementSumPolicy.optionsFor(MovementSurface.stats4, ...)`), snapshot επιλογής/σημειώσεων στο `_CalcInput`, σημείωση «Εξαιρούνται: …» σε αποτελέσματα/διάλογο/εξαγωγές, loading guard και validation, προειδοποίηση για διαγραφή παλιών budgets εξαιρούμενων κατηγοριών.
 - **E149 (follow-up E148):** τα budgets του stats4 αποθηκεύουν προαιρετικό scope επιλογών (`included_account_ids` / `included_subcategory_ids`, βλ. §6.2): `Stats4Policy.budgetScope(...)` υπολογίζεται στο `_computeOutcome` από το snapshot επιλογής και τους καταλόγους (πλήρης επιλογή → `null`, μερική → ταξινομημένη λίστα, ανά κατηγορία subcategory scopes), φυλάσσεται στο `_CalcOutcome.scope`/`_lastScope` και περνά στον `_saveBudgets`· ο διάλογος εξηγεί ότι θα μετρά μόνο τις επιλεγμένες κινήσεις· το `matchesTransaction` εφαρμόζει τομή με `account_id` και, για category budgets, subcategory scope· στην επεξεργασία (`input_budget_page`, `BudgetEditPolicy.carryPreservedToGroup`) διατηρείται το scope του `existing` (account scope μόνο αν μείνει ίδιος ο λογαριασμός, αλλιώς καθαρίζεται· subcategory scope διατηρείται)· `_budgetKey` του `budget_spent_sync_policy` περιλαμβάνει το scope ώστε αλλαγή scope να επανυπολογίζει το Spent· `firestore.rules` ελέγχει προαιρετικά `optionalIdListOk` (list ≤ 100) στα budgets.
 - **E150/L53:** stale ids σε `included_subcategory_ids` (διαγραμμένη/άγνωστη υποκατηγορία) δεν καθαρίζονται αυτόματα· παραμένουν στο budget και απλώς δεν ταιριάζουν σε καμία κίνηση.
+- **E151:** ενιαίο κλειδί ομάδας προϋπολογισμών `BudgetEditPolicy.groupKey` = όνομα (`name ?? ''`, null/κενό ίσο — χωρίς fallback «Προϋπολογισμός») + `accountId ?? ''` (`null` = όλοι, χωριστό από ορφανό accountId) + ημερολογιακές ημερομηνίες έναρξης/λήξης (`CalendarDatePolicy.dateOnly`)· ποτέ εμφανιζόμενα ονόματα λογαριασμού ή ώρα ISO. Χρησιμοποιείται και από τη λίστα (`budget_page._groupBudgets`) και από τις ενέργειες ομάδας (`groupActionMembers`), ενώ αφαιρέθηκε ο νεκρός δεύτερος κανόνας `BudgetsProvider.groupedBudgets`.
 - `BudgetsProvider` έχει `_disposed` guard σε listeners/`notifyListeners()`.
 
 ### 8.10 Accessibility

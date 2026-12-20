@@ -92,21 +92,6 @@ class BudgetsProvider extends ChangeNotifier {
     return _spentAmountCache[budgetUuid] ?? 0.0;
   }
 
-  /// Group budgets by (name, account, start_date, end_date)
-  Map<String, List<BudgetModel>> get groupedBudgets {
-    final Map<String, List<BudgetModel>> groups = {};
-
-    for (final budget in budgets) {
-      final key = '${budget.name}_${budget.accountId}_'
-          '${budget.startDate.toIso8601String()}_'
-          '${budget.endDate.toIso8601String()}';
-
-      groups.putIfAbsent(key, () => []).add(budget);
-    }
-
-    return groups;
-  }
-
   // ============================================================
   // INIT LISTENERS
   // ============================================================

@@ -389,6 +389,159 @@ void main() {
     });
   });
 
+  group('E151 groupKey / groupActionMembers', () {
+    test('σταθερό κλειδί από όνομα/accountId/ημερολογιακές ημέρες', () {
+      final base = _budget(
+        uuid: 'b1',
+        budgetType: 'category',
+        categoryId: 'c1',
+        name: 'Ομάδα',
+        accountId: 'a1',
+        startDate: DateTime(2026, 12, 1, 8, 30),
+        endDate: DateTime(2026, 12, 31, 22),
+      );
+      final sameCalendarDay = _budget(
+        uuid: 'b2',
+        budgetType: 'subcategory',
+        categoryId: 'c1',
+        subcategoryId: 's1',
+        name: 'Ομάδα',
+        accountId: 'a1',
+        startDate: DateTime(2026, 12, 1),
+        endDate: DateTime(2026, 12, 31),
+      );
+      expect(
+        BudgetEditPolicy.groupKey(sameCalendarDay),
+        BudgetEditPolicy.groupKey(base),
+      );
+
+      final otherAccount = _budget(
+        uuid: 'b3',
+        budgetType: 'category',
+        categoryId: 'c1',
+        name: 'Ομάδα',
+        accountId: 'a2',
+        startDate: DateTime(2026, 12, 1, 8, 30),
+        endDate: DateTime(2026, 12, 31, 22),
+      );
+      expect(
+        BudgetEditPolicy.groupKey(otherAccount),
+        isNot(BudgetEditPolicy.groupKey(base)),
+      );
+
+      final allAccounts = _budget(
+        uuid: 'b4',
+        budgetType: 'category',
+        categoryId: 'c1',
+        name: 'Ομάδα',
+        accountId: null,
+        startDate: DateTime(2026, 12, 1, 8, 30),
+        endDate: DateTime(2026, 12, 31, 22),
+      );
+      expect(
+        BudgetEditPolicy.groupKey(allAccounts),
+        isNot(BudgetEditPolicy.groupKey(base)),
+      );
+
+      final otherDay = _budget(
+        uuid: 'b5',
+        budgetType: 'category',
+        categoryId: 'c1',
+        name: 'Ομάδα',
+        accountId: 'a1',
+        startDate: DateTime(2026, 12, 2, 8, 30),
+        endDate: DateTime(2026, 12, 31, 22),
+      );
+      expect(
+        BudgetEditPolicy.groupKey(otherDay),
+        isNot(BudgetEditPolicy.groupKey(base)),
+      );
+    });
+
+    test('ανώνυμο και επώνυμο «Προϋπολογισμός» δεν ταυτίζονται', () {
+      final unnamed = _budget(
+        uuid: 'b1',
+        budgetType: 'category',
+        categoryId: 'c1',
+        name: null,
+      );
+      final empty = _budget(
+        uuid: 'b2',
+        budgetType: 'category',
+        categoryId: 'c1',
+        name: '',
+      );
+      final literal = _budget(
+        uuid: 'b3',
+        budgetType: 'category',
+        categoryId: 'c1',
+        name: 'Προϋπολογισμός',
+      );
+      expect(
+        BudgetEditPolicy.groupKey(empty),
+        BudgetEditPolicy.groupKey(unnamed),
+      );
+      expect(
+        BudgetEditPolicy.groupKey(literal),
+        isNot(BudgetEditPolicy.groupKey(unnamed)),
+      );
+    });
+
+    test(
+      'groupActionMembers: ίδιο κλειδί — null/κενό όνομα μαζί, άλλο όνομα/λογαριασμός έξω',
+      () {
+        final anchor = _budget(
+          uuid: 'b-anchor',
+          budgetType: 'category',
+          categoryId: 'c1',
+          name: null,
+          accountId: null,
+        );
+        final members = BudgetEditPolicy.groupActionMembers(
+          budgets: [
+            anchor,
+            _budget(
+              uuid: 'b-empty-name',
+              budgetType: 'category',
+              categoryId: 'c1',
+              name: '',
+              accountId: null,
+            ),
+            _budget(
+              uuid: 'b-same-day-time',
+              budgetType: 'subcategory',
+              categoryId: 'c1',
+              subcategoryId: 's1',
+              name: null,
+              accountId: null,
+              startDate: DateTime(2026, 11, 1, 12),
+              endDate: DateTime(2026, 11, 30, 23),
+            ),
+            _budget(
+              uuid: 'b-literal',
+              budgetType: 'category',
+              categoryId: 'c1',
+              name: 'Προϋπολογισμός',
+              accountId: null,
+            ),
+            _budget(
+              uuid: 'b-account',
+              budgetType: 'category',
+              categoryId: 'c1',
+              name: null,
+              accountId: 'a1',
+            ),
+          ],
+          anchor: anchor,
+        );
+        expect(
+          members.map((b) => b.uuid),
+          ['b-anchor', 'b-empty-name', 'b-same-day-time'],
+        );
+      },
+    );
+  });
+
   group('E136 preserved → νέα ταυτότητα ομάδας', () {
     test('buildPlan εκθέτει τα preserved που δεν αναπαριστά η φόρμα', () {
       final plan = _plan(

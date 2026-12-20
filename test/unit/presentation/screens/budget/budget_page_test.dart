@@ -124,20 +124,24 @@ void main() {
     required String budgetType,
     String? categoryId,
     String? subcategoryId,
+    String? name = 'Ομάδα',
+    String? accountId,
+    Object? startDate = '2026-12-01',
+    Object? endDate = '2026-12-31',
     double amount = 100,
     bool isActive = true,
     bool deleted = false,
   }) {
     return budgetRef(uuid).set(<String, dynamic>{
       'user_id': userId,
-      'name': 'Ομάδα',
+      'name': name,
       'budget_type': budgetType,
       'category_id': categoryId,
       'subcategory_id': subcategoryId,
-      'account_id': null,
+      'account_id': accountId,
       'period_type': 'monthly',
-      'start_date': '2026-12-01',
-      'end_date': '2026-12-31',
+      'start_date': startDate,
+      'end_date': endDate,
       'amount': amount,
       'currency': 'EUR',
       'alert_threshold': 80,
@@ -320,4 +324,88 @@ void main() {
 
     await drainSnackBar(tester);
   });
+
+  testWidgets(
+    'E151: ορφανός λογαριασμός, «Όλοι», ανώνυμο και επώνυμο «Προϋπολογισμός» σε ξεχωριστές ομάδες',
+    (tester) async {
+      await seedBudget(
+        'b-orphan',
+        budgetType: 'category',
+        categoryId: 'c1',
+        name: 'Ομάδα',
+        accountId: 'ghost',
+      );
+      await seedBudget(
+        'b-all',
+        budgetType: 'category',
+        categoryId: 'c1',
+        name: 'Ομάδα',
+        accountId: null,
+      );
+      await seedBudget(
+        'b-unnamed',
+        budgetType: 'category',
+        categoryId: 'c1',
+        name: null,
+        accountId: null,
+      );
+      await seedBudget(
+        'b-literal',
+        budgetType: 'category',
+        categoryId: 'c1',
+        name: 'Προϋπολογισμός',
+        accountId: null,
+      );
+      budgetsProvider = BudgetsProvider(userId: userId, db: db);
+
+      await pumpBudgetPage(tester);
+
+      expect(find.byIcon(Icons.more_vert), findsNWidgets(4));
+      final summaries = tester
+          .widgetList<Semantics>(find.byType(Semantics))
+          .where((w) => (w.properties.label ?? '').startsWith('Πορεία: '))
+          .toList();
+      expect(summaries, hasLength(4));
+    },
+  );
+
+  testWidgets(
+    'E151: ίδιο όνομα/λογαριασμός και ίδια ημερολογιακή ημέρα → μία ομάδα παρά διαφορετική ώρα',
+    (tester) async {
+      await seedBudget(
+        'b-morning',
+        budgetType: 'category',
+        categoryId: 'c1',
+        name: 'Ομάδα',
+        accountId: null,
+        startDate: Timestamp.fromDate(DateTime(2026, 12, 1, 8)),
+        endDate: Timestamp.fromDate(DateTime(2026, 12, 31, 9)),
+        amount: 100,
+      );
+      await seedBudget(
+        'b-night',
+        budgetType: 'category',
+        categoryId: 'c1',
+        name: 'Ομάδα',
+        accountId: null,
+        startDate: Timestamp.fromDate(DateTime(2026, 12, 1, 22)),
+        endDate: Timestamp.fromDate(DateTime(2026, 12, 31, 23)),
+        amount: 50,
+      );
+      budgetsProvider = BudgetsProvider(userId: userId, db: db);
+
+      await pumpBudgetPage(tester);
+
+      expect(find.byIcon(Icons.more_vert), findsOneWidget);
+      final summaries = tester
+          .widgetList<Semantics>(find.byType(Semantics))
+          .where((w) => (w.properties.label ?? '').startsWith('Πορεία: '))
+          .toList();
+      expect(summaries, hasLength(1));
+      expect(
+        summaries.single.properties.label,
+        contains('Σύνολο: ${CurrencyFormatter.format(150)}'),
+      );
+    },
+  );
 }

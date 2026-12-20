@@ -163,8 +163,27 @@ class BudgetEditPolicy {
     );
   }
 
+  /// E151: σταθερό κλειδί ταυτότητας ομάδας προϋπολογισμών — μόνο IDs και
+  /// κανονικοποιημένα πεδία, ποτέ εμφανιζόμενα ονόματα (π.χ. όνομα
+  /// λογαριασμού ή fallback «Προϋπολογισμός»).
+  ///
+  /// Ίδια ταυτότητα: όνομα (`null`/κενό ίσο), `accountId` (`null` = όλοι) και
+  /// ίδια ημερολογιακή ημέρα έναρξης/λήξης (`CalendarDatePolicy.dateOnly`,
+  /// E140). Χρησιμοποιείται και από τη λίστα (`budget_page`) και από το
+  /// [groupActionMembers], ώστε να μην υπάρχουν δύο κανόνες ομαδοποίησης.
+  static String groupKey(BudgetModel budget) {
+    final name = budget.name ?? '';
+    final accountId = budget.accountId ?? '';
+    final start = CalendarDatePolicy.dateOnly(budget.startDate);
+    final end = CalendarDatePolicy.dateOnly(budget.endDate);
+    return '$name\u0000$accountId\u0000'
+        '${start.year}-${start.month}-${start.day}\u0000'
+        '${end.year}-${end.month}-${end.day}';
+  }
+
   /// Μέλη ίδιας ομάδας για ενέργειες της σελίδας Προϋπολογισμών
-  /// (επεξεργασία/διαγραφή/μετακίνηση): ίδιο όνομα, λογαριασμός και εύρος.
+  /// (επεξεργασία/διαγραφή/μετακίνηση): ίδιο [groupKey] (E151: όνομα,
+  /// λογαριασμός και ημερολογιακό εύρος — όχι εμφανιζόμενα ονόματα).
   ///
   /// E135: τα legacy `total` budgets δεν ανήκουν σε ενέργειες ομάδας και
   /// αντιμετωπίζονται μόνο με ρητό καθαρισμό.
@@ -172,15 +191,13 @@ class BudgetEditPolicy {
     required Iterable<BudgetModel> budgets,
     required BudgetModel anchor,
   }) {
+    final anchorKey = groupKey(anchor);
     return <BudgetModel>[
       for (final budget in budgets)
         if (!budget.deleted &&
             budget.isActive &&
             !budget.isTotalBudget &&
-            budget.name == anchor.name &&
-            budget.accountId == anchor.accountId &&
-            budget.startDate.isAtSameMomentAs(anchor.startDate) &&
-            budget.endDate.isAtSameMomentAs(anchor.endDate))
+            groupKey(budget) == anchorKey)
           budget,
     ];
   }

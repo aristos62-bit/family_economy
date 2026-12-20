@@ -97,20 +97,14 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
     }
   }
 
-  // Ομαδοποίηση budgets ανά: (name/account + start_date + end_date)
+  // Ομαδοποίηση budgets ανά σταθερό κλειδί ταυτότητας (E151: όνομα budget
+  // + accountId + ημερολογιακό εύρος — όχι εμφανιζόμενα ονόματα/ISO ώρες).
   Map<String, List<_BudgetRowVM>> _groupBudgets(List<_BudgetRowVM> rows) {
     final Map<String, List<_BudgetRowVM>> grouped = {};
 
-    for (final b in rows) {
-      final String budgetName = (b.name ?? '').toString().isNotEmpty
-          ? b.name!
-          : 'Προϋπολογισμός';
-      final String accountName = b.accountName ?? 'Όλοι';
-      final String startDate = b.startDateIso ?? '';
-      final String endDate = b.endDateIso ?? '';
-
-      final String key = '$budgetName|$accountName|$startDate|$endDate';
-      grouped.putIfAbsent(key, () => []).add(b);
+    for (final row in rows) {
+      final String key = BudgetEditPolicy.groupKey(row.model);
+      grouped.putIfAbsent(key, () => []).add(row);
     }
 
     return grouped;

@@ -24,10 +24,10 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.4.23+63** |
-| Τελευταίο κεφάλαιο | **127** — P3 follow-up στατιστικών: tagNames/formatTagNames, κοινός adapter αναφορών, ετικέτα υποκατηγορίας (E155–E159) |
-| Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1256/1256** · rules emulator ✅ **150/150** (2.4.19+59) · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.18+58) · apk release ✅ (2.4.21+61) · apk debug ✅ (2.4.22+62) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.14+54) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.22+62) |
-| Επόμενη εκκρεμότητα | καμία ενεργή προτεραιότητα audit · απομένουν **E151**, **E154** (νέα ευρήματα εκτός audit), **E128** (P3), **E111** (χωρίς προτεραιότητα) και **AUD-006-R4** (Low) · σύνολο **13 ανοιχτά** (8 από τα 33 του audit + **AUD-006-R4** + **E111** + **E128** + **E151** + **E154**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Έκδοση | **2.4.24+64** |
+| Τελευταίο κεφάλαιο | **128** — E151: ενιαίο κλειδί ομάδας προϋπολογισμών (IDs/ημερολογιακές ημέρες) & διαγραφή νεκρού `groupedBudgets` |
+| Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1261/1261** · rules emulator ✅ **150/150** (2.4.19+59) · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.18+58) · apk release ✅ (2.4.21+61) · apk debug ✅ (2.4.22+62) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.14+54) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.22+62) |
+| Επόμενη εκκρεμότητα | καμία ενεργή προτεραιότητα audit · απομένουν **E154** (νέο εύρημα εκτός audit), **E128** (P3), **E111** (χωρίς προτεραιότητα) και **AUD-006-R4** (Low) · σύνολο **12 ανοιχτά** (8 από τα 33 του audit + **AUD-006-R4** + **E111** + **E128** + **E154**) στο `error_list.md` · «Μελλοντικά Features»: P4 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
@@ -160,14 +160,15 @@
 | 125 | 2026-12-19 | — | [E150: SPoT κύκλου ζωής κατηγοριών/υποκατηγοριών](oldsessions/125-e150-category-lifecycle-spot.md) | Νέο `CategoryLifecyclePolicy`/`CategoryBudgetUsage` (όριο 200 UTF-16 units, nameKey/final sigma, display order, typed rejection/delete decision, strict budget gate + διπλό match)· `CategoriesProvider`: lazy `_db`, typed CRUD/`checkCanDelete` server-only 5″ + re-check, μόνο επιτρεπτά πεδία, normalization default· σελίδες provider μέσω `Consumer` + `_checkingIds`/typed outcome (χωρίς direct Firestore)· dialogs `maxLength: 200`/`errorText: _nameError`/policy μήνυμα· architecture guard allowlist + system-transfer εξαίρεση + απαγόρευση `context.read`· κανένα νέο index (equality-only index merging)· analyze 0/0/0, **1142/1142 → 1218/1218** (+76)· E150 ✅ FIXED (`2.4.21+61`) |
 | 126 | 2026-12-19 | — | [E125/E126: ελληνική collation & grouping με IDs στις αναφορές (με E152/E153)](oldsessions/126-e125-e126-stats-report-collation-groups.md) | Νέο `GreekCollationPolicy` (trim/κενά/lowercase/ς→σ/τόνοι, raw tie-break, decorate-sort-undecorate· όριο polytonic)· `StatsReportRow` IDs/flags + `StatsReportGroup` + `groupRows`/`subtotals` σε groups με σταθερά keys (IDs/`__orphan__`/`__none__`/tag IDs)· `StatsTagReportRow`/`StatsTagRef`/`StatsTagReportPolicy` + policy enums (ίδια labels/order)· `stats_page`/`tag_stats_page` preview/DataTable/Excel/PDF ανά groups· E152 chips από refs χωρίς split· E153 κοινές orphan ετικέτες σε `tag_stats_page`/`stats2`· collation σε `TagsProvider.tags` & `stats2` subs· E151/E154 OPEN χωρίς κώδικα· analyze 0/0/0, **1218/1218 → 1248/1248** (+30)· E125/E126/E152/E153 ✅ FIXED (`2.4.22+62`) |
 | 127 | 2026-12-20 | — | [P3 follow-up στατιστικών: tagNames/formatTagNames, κοινός adapter αναφορών, ετικέτα υποκατηγορίας (E155–E159)](oldsessions/127-p3-stats-report-followup.md) | `late final tagNames` + προϋπολογισμένος comparator (E155)· κοινό `formatTagNames` και στο `stats_page` (E156)· νέο `report_reference_lookups.dart` adapter πάνω στο `resolveReportReferences` (E157)· `_subcategoryGroupLabel` χωρίς κενά μέρη (E158)· tag sort/export vs label + κοινό row refs (E159, `efa49fd`)· ορφανός λογαριασμός ως έχει (απόφαση)· DESIGN/error_list/oldsessions sync· analyze 0/0/0, **1255/1255 → 1256/1256** (+1)· E155–E159 ✅ FIXED (`2.4.23+63`) |
+| 128 | 2026-12-20 | — | [E151: ενιαίο κλειδί ομάδας προϋπολογισμών (IDs/ημερολογιακές ημέρες) & διαγραφή νεκρού groupedBudgets](oldsessions/128-e151-budget-grouping-ids.md) | Νέο `BudgetEditPolicy.groupKey` (όνομα + `accountId` + `dateOnly` ημερομηνίες, χωρίς εμφανιζόμενα ονόματα/ώρα ISO)· `budget_page._groupBudgets` & `groupActionMembers` με κοινό κλειδί· διαγραφή νεκρού `BudgetsProvider.groupedBudgets` (με έγκριση)· tests ορφανός/«Όλοι»/ανώνυμο/επώνυμο/ώρα· DESIGN/error_list/oldsessions sync· analyze 0/0/0, **1256/1256 → 1261/1261** (+5)· E151 ✅ FIXED (`2.4.24+64`) |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **127** (01–127) |
+| Κεφάλαια στον φάκελο | **128** (01–128) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **7637** |
+| Σύνολο γραμμών κεφαλαίων | **7679** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 
