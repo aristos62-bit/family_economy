@@ -163,7 +163,7 @@
 | 128 | 2026-12-20 | — | [E151: ενιαίο κλειδί ομάδας προϋπολογισμών (IDs/ημερολογιακές ημέρες) & διαγραφή νεκρού groupedBudgets](oldsessions/128-e151-budget-grouping-ids.md) | Νέο `BudgetEditPolicy.groupKey` (όνομα + `accountId` + `dateOnly` ημερομηνίες, χωρίς εμφανιζόμενα ονόματα/ώρα ISO)· `budget_page._groupBudgets` & `groupActionMembers` με κοινό κλειδί· διαγραφή νεκρού `BudgetsProvider.groupedBudgets` (με έγκριση)· tests ορφανός/«Όλοι»/ανώνυμο/επώνυμο/ώρα· DESIGN/error_list/oldsessions sync· analyze 0/0/0, **1256/1256 → 1261/1261** (+5)· E151 ✅ FIXED (`2.4.24+64`) |
 | 129 | 2026-12-20 | — | [E154: κοινή ελληνική collation στους ελέγχους διπλότυπων ονομάτων](oldsessions/129-e154-name-duplicates.md) | Επανάχρηση `GreekCollationPolicy.sortKey` σε duplicate checks `TagsProvider`/`AccountDuplicateService`/`CategoryLifecyclePolicy.nameKey` + early-exit λογαριασμού· lazy `_db`/προαιρετικό `db` για tests· νέα `tags_provider_test`/`account_duplicate_service_test` + accent tests· DESIGN/error_list/oldsessions sync· analyze 0/0/0, **1261/1261 → 1274/1274** (+13)· E154 ✅ FIXED (`2.4.25+65`) |
 | 130 | 2026-12-20 | — | [AUD-033: αυτόματη εκκαθάριση tombstones soft-deleted δεδομένων](oldsessions/130-aud033-auto-purge.md) | `CleanupPolicy` retention 180/365 ημ./throttle 7 ημ./token clock/auto key· `DatabaseCleanupService.runAutoPurgeIfDue` με guards + κοινό lock + timeout/uid guard· `transactions`/`notifications`/`budgets`/`tags`· post-auth maintenance μετά reconcile· UI info κάρτα/Tags/busy· analyze 0/0/0, **1274/1274 → 1306/1306** (+32)· AUD-033 ✅ FIXED (`2.4.26+66`) |
-| 131 | 2026-12-20 | — | [AUD-033 review follow-up: σειρά throttle & διόρθωση L56](oldsessions/131-aud033-review-followup.md) | Early throttle read πριν από lock/δίκτυο + επανέλεγχος lock μετά το await· +1 test throttled (χωρίς token/pending κλήσεις)· rules emulator check partial `set(merge)` σε missing transaction → deny· L56 διόρθωση· analyze 0/0/0, **1306/1306 → 1307/1307** (+1), rules **150 → 151**· χωρίς bump |
+| 131 | 2026-12-20 | — | [AUD-033 review follow-up: σειρά throttle & διόρθωση L56](oldsessions/131-aud033-review-followup.md) | Early throttle read πριν από lock/δίκτυο + επανέλεγχος lock μετά το await· +1 test throttled (χωρίς token/pending κλήσεις)· rules emulator check partial `set(merge)` σε missing transaction → deny· L56 διόρθωση· analyze 0/0/0, **1306/1306 → 1307/1307** (+1), rules **150 → 151**· device test POCO X3 ✅ (`2.4.26+66`)· χωρίς bump |
 
 ## Έλεγχος συνέπειας
 
@@ -171,7 +171,7 @@
 |---|---|
 | Κεφάλαια στον φάκελο | **131** (01–131) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **7820** |
+| Σύνολο γραμμών κεφαλαίων | **7824** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

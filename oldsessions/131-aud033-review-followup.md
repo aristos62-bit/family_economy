@@ -29,7 +29,11 @@
 - `flutter analyze` ✅ **No issues found** (0/0/0).
 - `flutter test` ✅ **1307/1307** (από **1306/1306**, +1 test).
 - `npm run test:rules` ✅ **151/151 checks** (από **150/150**, +1 check).
-- Χωρίς νέο version bump/device test (το device test της `2.4.26+66` στο κεφ. 130 παραμένει).
+- Χωρίς νέο version bump· νέο device test στο τελικό commit (παρακάτω).
+
+## Device test
+
+Device test: POCO X3 ✅ (build 2.4.26+66)
 
 ## Backups
 
