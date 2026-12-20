@@ -119,7 +119,17 @@ class TagColorUtil {
 class TagsProvider extends ChangeNotifier {
   final String userId;
 
-  TagsProvider({required this.userId}) {
+  final FirebaseFirestore? _injectedDb;
+  FirebaseFirestore? _dbInstance;
+
+  /// Όλα τα reads/writes περνούν από εδώ. Lazy ώστε ένας provider με κενό
+  /// `userId` (tests/placeholders) να μην αγγίζει το Firebase singleton
+  /// (ίδιο πρότυπο με `CategoriesProvider`).
+  FirebaseFirestore get _db =>
+      _injectedDb ?? (_dbInstance ??= FirebaseFirestore.instance);
+
+  TagsProvider({required this.userId, FirebaseFirestore? db})
+    : _injectedDb = db {
     _startListening();
   }
 
@@ -196,7 +206,7 @@ class TagsProvider extends ChangeNotifier {
 
     DebugConfig.print('🏷️ TagsProvider: starting listener for $userId');
 
-    _subscription = FirebaseFirestore.instance
+    _subscription = _db
         .collection('users')
         .doc(userId)
         .collection('tags')
@@ -244,11 +254,10 @@ class TagsProvider extends ChangeNotifier {
       return null;
     }
 
-    // Έλεγχος διπλότυπου (case-insensitive)
+    // Έλεγχος διπλότυπου (ίδιος κανόνας collation με τις αναφορές — E154)
+    final nameKey = GreekCollationPolicy.sortKey(trimmedName);
     final exists = _tags.any(
-          (t) =>
-      !t.deleted &&
-          t.name.toLowerCase() == trimmedName.toLowerCase(),
+      (t) => !t.deleted && GreekCollationPolicy.sortKey(t.name) == nameKey,
     );
     if (exists) {
       _error = 'Το tag "$trimmedName" υπάρχει ήδη';
@@ -257,7 +266,7 @@ class TagsProvider extends ChangeNotifier {
     }
 
     final now = DateTime.now();
-    final docRef = FirebaseFirestore.instance
+    final docRef = _db
         .collection('users')
         .doc(userId)
         .collection('tags')
@@ -309,13 +318,14 @@ class TagsProvider extends ChangeNotifier {
 
     final trimmedName = name?.trim();
 
-    // Έλεγχος διπλότυπου (εκτός του ίδιου tag)
+    // Έλεγχος διπλότυπου (εκτός του ίδιου tag — E154 collation)
     if (trimmedName != null && trimmedName.isNotEmpty) {
+      final nameKey = GreekCollationPolicy.sortKey(trimmedName);
       final exists = _tags.any(
-            (t) =>
-        !t.deleted &&
+        (t) =>
+            !t.deleted &&
             t.uuid != uuid &&
-            t.name.toLowerCase() == trimmedName.toLowerCase(),
+            GreekCollationPolicy.sortKey(t.name) == nameKey,
       );
       if (exists) {
         _error = 'Το tag "$trimmedName" υπάρχει ήδη';
@@ -336,7 +346,7 @@ class TagsProvider extends ChangeNotifier {
     // ✅ Background Firestore save
     () async {
       try {
-        await FirebaseFirestore.instance
+        await _db
             .collection('users')
             .doc(userId)
             .collection('tags')
@@ -375,7 +385,7 @@ class TagsProvider extends ChangeNotifier {
     // ✅ Background Firestore save
     () async {
       try {
-        await FirebaseFirestore.instance
+        await _db
             .collection('users')
             .doc(userId)
             .collection('tags')

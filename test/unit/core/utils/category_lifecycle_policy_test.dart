@@ -72,11 +72,11 @@ void main() {
     });
   });
 
-  group('CategoryLifecyclePolicy.nameKey — E150', () {
-    test('trim, σύμπτυξη κενών και lowercase', () {
+  group('CategoryLifecyclePolicy.nameKey — E150/E154', () {
+    test('trim, σύμπτυξη κενών, lowercase και αφαίρεση τόνων', () {
       expect(
         CategoryLifecyclePolicy.nameKey('  Σούπερ   Μάρκετ  '),
-        'σούπερ μάρκετ',
+        'σουπερ μαρκετ',
       );
       expect(
         CategoryLifecyclePolicy.nameKey('Σούπερ Μάρκετ'),
@@ -99,6 +99,25 @@ void main() {
       expect(
         CategoryLifecyclePolicy.nameKey(' ΧΩΡΊΣ  ΥΠΟΚΑΤΗΓΟΡΊΑ '),
         CategoryLifecyclePolicy.nameKey('Χωρίς Υποκατηγορία'),
+      );
+    });
+
+    test('E154: τόνοι/διαλυτικά/combining marks ίδιο κλειδί', () {
+      expect(
+        CategoryLifecyclePolicy.nameKey('Καφές'),
+        CategoryLifecyclePolicy.nameKey('ΚΑΦΕΣ'),
+      );
+      expect(
+        CategoryLifecyclePolicy.nameKey('Καφές'),
+        CategoryLifecyclePolicy.nameKey('Καφε\u0301ς'),
+      );
+      expect(
+        CategoryLifecyclePolicy.nameKey('Καφές'),
+        isNot(CategoryLifecyclePolicy.nameKey('Καφέ')),
+      );
+      expect(
+        CategoryLifecyclePolicy.nameKey('Μαΐου'),
+        CategoryLifecyclePolicy.nameKey('μαιου'),
       );
     });
   });

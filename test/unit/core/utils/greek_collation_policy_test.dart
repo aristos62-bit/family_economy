@@ -36,6 +36,14 @@ void main() {
     test('known limitation: polytonic is not decomposed', () {
       expect(GreekCollationPolicy.sortKey('ἀ'), 'ἀ');
     });
+
+    test('E154: duplicate-name παραδείγματα ίδιο κλειδί', () {
+      final key = GreekCollationPolicy.sortKey('Καφές');
+      expect(key, GreekCollationPolicy.sortKey('ΚΑΦΕΣ'));
+      expect(key, GreekCollationPolicy.sortKey(' καφές '));
+      expect(key, GreekCollationPolicy.sortKey('Καφε\u0301ς'));
+      expect(key, isNot(GreekCollationPolicy.sortKey('Καφέ')));
+    });
   });
 
   group('compare', () {

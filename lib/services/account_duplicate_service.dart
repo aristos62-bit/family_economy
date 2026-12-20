@@ -16,6 +16,7 @@ import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/utils/account_restore_policy.dart';
 import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/greek_collation_policy.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
@@ -55,6 +56,7 @@ class AccountDuplicateService {
   static final AccountDuplicateService instance = AccountDuplicateService._();
 
   /// Έλεγχος αν υπάρχει ενεργός λογαριασμός με το ίδιο όνομα
+  /// (ίδιος κανόνας collation με τις αναφορές — E154).
   bool activeAccountNameExists(
     BuildContext context,
     String name, {
@@ -62,25 +64,28 @@ class AccountDuplicateService {
   }) {
     final accountsProvider = context.read<AccountsProvider>();
     final allAccounts = accountsProvider.accounts;
+    final nameKey = GreekCollationPolicy.sortKey(name);
 
     return allAccounts.any((account) {
       if (excludeUuid != null && account.uuid == excludeUuid) {
         return false;
       }
-      return account.name.trim().toLowerCase() == name.trim().toLowerCase();
+      return GreekCollationPolicy.sortKey(account.name) == nameKey;
     });
   }
 
   /// Εύρεση διεγραμμένου λογαριασμού με το ίδιο όνομα (ανεκτική ανάγνωση — E31).
+  /// [db] προαιρετικό για tests (default `FirebaseFirestore.instance`).
   Future<DeletedAccountInfo?> findDeletedAccountByName(
     String userId,
-    String name,
-  ) async {
-    final wanted = name.trim().toLowerCase();
+    String name, {
+    FirebaseFirestore? db,
+  }) async {
+    final wanted = GreekCollationPolicy.sortKey(name);
     if (wanted.isEmpty) return null;
 
     try {
-      final snapshot = await FirebaseFirestore.instance
+      final snapshot = await (db ?? FirebaseFirestore.instance)
           .collection('users')
           .doc(userId)
           .collection('accounts')
@@ -90,7 +95,7 @@ class AccountDuplicateService {
       for (final doc in snapshot.docs) {
         final data = doc.data();
         final accountName = (data['name'] as String?)?.trim() ?? '';
-        if (accountName.toLowerCase() != wanted) continue;
+        if (GreekCollationPolicy.sortKey(accountName) != wanted) continue;
 
         final currency = (data['currency'] as String?)?.trim() ?? '';
         final archivedAt = data['archived_at'];

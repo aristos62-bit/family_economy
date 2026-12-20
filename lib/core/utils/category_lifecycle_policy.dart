@@ -11,6 +11,8 @@
 //   ποτέ σε `WriteOutcome.failed` από την UI.
 // ============================================================
 
+import 'package:family_economy/core/utils/greek_collation_policy.dart';
+
 /// Μέγιστο μήκος ονόματος — ίδιο όριο με τα `firestore.rules`
 /// (`strMax(name, 200)`).
 const int categoryMaxNameLength = 200;
@@ -149,21 +151,14 @@ class CategoryLifecyclePolicy {
   /// Μέγιστο μήκος ονόματος (UTF-16 code units, ίδιο με τα rules).
   static const int maxNameLength = categoryMaxNameLength;
 
-  static final RegExp _whitespace = RegExp(r'\s+');
-
   /// Κλειδί σύγκρισης ονομάτων: trim, σύμπτυξη εσωτερικών κενών, lowercase,
-  /// και ομογενοποίηση τελικού σίγμα (`ς` → `σ`) ώστε «ΧΩΡΙΣ»/«χωρίς» να
-  /// συγκρίνονται ίσα (το `toLowerCase()` παράγει `σ`, όχι `ς`).
+  /// ομογενοποίηση τελικού σίγμα (`ς` → `σ`) και αφαίρεση τόνων/διαλυτικών
+  /// μέσω του κοινού [GreekCollationPolicy.sortKey] (E154: ίδιος κανόνας με
+  /// tags/accounts/αναφορές).
   ///
   /// Χρησιμοποιείται για τον έλεγχο διπλότυπων (L52) και για την εύρεση της
   /// default υποκατηγορίας, ώστε οι δύο ροές να έχουν την ίδια κανονικοποίηση.
-  static String nameKey(String raw) {
-    return raw
-        .trim()
-        .replaceAll(_whitespace, ' ')
-        .toLowerCase()
-        .replaceAll('ς', 'σ');
-  }
+  static String nameKey(String raw) => GreekCollationPolicy.sortKey(raw);
 
   /// Επόμενη θέση εμφάνισης από **raw** docs: `max + 1`, κενό → `1`.
   static int nextDisplayOrder(Iterable<int> orders) {

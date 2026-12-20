@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.4.24+64`** (`pubspec.yaml`) |
+| App version | **`2.4.25+65`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,7 +131,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.4.24+64)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.4.25+65)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
@@ -309,7 +309,7 @@ lib/
       subcategory_policy.dart                  # AUD-059/AUD-061: κλειδί/κείμενο/κενό, επιλογή «χωρίς υποκατηγορία» + default id/όνομα (E122, καθαρό Dart)
       stats3_policy.dart                       # E115: ημερολογιακή σύγκριση ημέρας & κλειστοί μήνες (καθαρό Dart)
       stats4_policy.dart                       # E121/E148: περίοδοι μέσων όρων, DST-safe ημέρες, replaceable UUIDs, exclusionsLabel (καθαρό Dart)
-      greek_collation_policy.dart              # E125: ενιαία ελληνική collation (trim/κενά/lowercase/ς→σ/τόνοι, raw tie-break, decorate-sort-undecorate — καθαρό Dart)
+      greek_collation_policy.dart              # E125/E154: ενιαία ελληνική collation (trim/κενά/lowercase/ς→σ/τόνοι, raw tie-break, decorate-sort-undecorate) — και σε duplicate checks tags/accounts/κατηγορίες (καθαρό Dart)
       stats_report_policy.dart                 # E123/E124/E125/E126/E152/E155/E156/E158: γραμμές/ταξινόμηση/ομαδοποίηση/σύνολα αναφοράς stats_page & tag report (StatsReportGroup, IDs/flags, StatsTagRef, formatTagNames), without/ορφανά (καθαρό Dart)
       report_selection.dart                    # E148: ενιαία επιλογή λογαριασμών/κατηγοριών/υποκατηγοριών, sync/defaults, φίλτρα SPoT, validation, signature/snapshot, σημειώσεις εξαιρέσεων (καθαρό Dart)
       transaction_write_policy.dart            # AUD-039: κανόνας delete/edit online (καθαρό Dart)
@@ -325,7 +325,7 @@ lib/
       budget_spent_sync_policy.dart            # E101: fingerprint/range για τον μοναδικό δρόμο spent (καθαρό Dart)
       calendar_date_policy.dart                # E140/E141: dateOnly/dayAfter/addDays/startOfWeek/endOfWeek, χωρίς DST (καθαρό Dart)
       category_budget_usage.dart               # E150: μέτρηση ενεργών budgets με strict gate + διπλό match (καθαρό Dart)
-      category_lifecycle_policy.dart           # E150: όριο ονόματος 200, nameKey, display order, typed απορρίψεις/απόφαση διαγραφής (καθαρό Dart)
+      category_lifecycle_policy.dart           # E150/E154: όριο ονόματος 200, nameKey (delegate στο GreekCollationPolicy.sortKey), display order, typed απορρίψεις/απόφαση διαγραφής (καθαρό Dart)
       chart_helpers.dart
       currency_formatter.dart
       debug_config.dart                        # _debug = false (logs OFF)
@@ -364,7 +364,7 @@ lib/
     budgets_provider.dart          # Budgets + in-memory spent· E137/E139: κανένα auto cleanup, typed ενιαία ordered chunked batch writes
     categories_provider.dart       # CategoryModel, SubcategoryModel + firstLoad flag· E150 typed lifecycle/delete-check
     notifications_provider.dart    # Notifications + offline-first scheduling + recurring engine
-    tags_provider.dart             # TagModel, TagColorUtil + optimistic CRUD
+    tags_provider.dart             # TagModel, TagColorUtil + optimistic CRUD· E154: duplicate checks με GreekCollationPolicy.sortKey, lazy _db
     theme_provider.dart            # ThemeMode (SharedPreferences, χωρίς Firestore)
     transactions_provider.dart     # TransactionModel + per-period cache + φίλτρα
 
@@ -396,7 +396,7 @@ lib/
                    transactions_show_page.dart, widgets/transaction_edit_sheet.dart
 
   services/
-    account_duplicate_service.dart          # Έλεγχος διπλών ονομάτων + επαναφορά διαγραμμένων
+    account_duplicate_service.dart          # Έλεγχος διπλών ονομάτων (E154: GreekCollationPolicy.sortKey) + επαναφορά διαγραμμένων
     notifications_service.dart              # Singleton flutter_local_notifications (Europe/Athens)
     onboarding_service.dart                 # Default account/categories/subcategories
     scheduled_transactions_service.dart     # is_scheduled / is_executed / scheduled_for_date / execution_failed
@@ -515,7 +515,7 @@ lib/
 | `TransactionsProvider` | Transactions ανά περίοδο | Cache + φίλτρα· E140: ημερολογιακά όρια ημερομηνιών (`CalendarDatePolicy`)· `getTransactionsForPeriod` επιστρέφει **μόνο εφαρμοσμένες** κινήσεις (E110, default· opt-in `includePendingScheduled`)· `isPeriodReady` (ενεργός listener + cache + εύρος) για spent· **E118:** listeners με lease ανά period key (`core/utils/period_lease_policy.dart`) — `retainPeriod`/`releasePeriod`· ο listener κλείνει μόνο όταν φύγει ο τελευταίος κάτοχος, το cache μένει· 9 σελίδες (Ημερολόγιο, stats3, Προϋπολογισμός, input budget, graf_1/2/3/5/7) |
 | `BudgetsProvider` | Budgets + spent | **Μία** διαδρομή: `syncSpentFromCache` + fingerprint (βλ. §5.6)· **E137:** κανένας αυτόματος καθαρισμός ορφανών· **E139:** typed `WriteOutcomeResult`, ενιαία σειρά saves→deletes σε chunks ≤499, optimistic rollback/denied banners (βλ. §8.9) |
 | `NotificationsProvider` | Ειδοποιήσεις + scheduling | Timer **2 λεπτών** για catch-up recurring |
-| `TagsProvider` | Tags | Optimistic CRUD |
+| `TagsProvider` | Tags | Optimistic CRUD· E154: duplicate checks με `GreekCollationPolicy.sortKey`, lazy `_db` (προαιρετικό `db`) |
 | `ThemeProvider` | ThemeMode | Μόνο SharedPreferences — **χωρίς** Firestore |
 
 ### 5.3 `TransactionsActionsService` — πόσο «single source of truth» είναι
@@ -798,7 +798,7 @@ machine-first, ώστε το `1.500` σε String του Firestore να σημα�
 
 | Στοιχείο | Ρόλος |
 |---|---|
-| `CategoryLifecyclePolicy` (`core/utils/category_lifecycle_policy.dart`, καθαρό Dart) | Ένα σημείο αλήθειας για όνομα/σειρά/απορρίψεις: `CategoryNameValidation` (trim, κενό, max **200 UTF-16 code units** (`.length`) — ίδιο με `strMax(name, 200)`), `CategoryLifecyclePolicy.nameKey` (trim + σύμπτυξη κενών + lowercase + τελικό `ς`→`σ`), `nextDisplayOrder` (max+1 από raw docs· κενό → 1), typed `CategoryWriteRejection` (`emptyName`/`nameTooLong`/`duplicateCategoryName`/`duplicateSubcategoryName`/`blockedTransactions`/`blockedBudgets`/`checkUnknown`) και `CategoryDeleteDecision` (`CategoryDeleteOutcome`: `allowed`/`blockedTransactions`/`blockedBudgets`/`unknown`· `canDelete`/`message`/`rejection`) |
+| `CategoryLifecyclePolicy` (`core/utils/category_lifecycle_policy.dart`, καθαρό Dart) | Ένα σημείο αλήθειας για όνομα/σειρά/απορρίψεις: `CategoryNameValidation` (trim, κενό, max **200 UTF-16 code units** (`.length`) — ίδιο με `strMax(name, 200)`), `CategoryLifecyclePolicy.nameKey` (delegate στο `GreekCollationPolicy.sortKey`: trim + σύμπτυξη κενών + lowercase + τελικό `ς`→`σ` + τόνοι/διαλυτικά), `nextDisplayOrder` (max+1 από raw docs· κενό → 1), typed `CategoryWriteRejection` (`emptyName`/`nameTooLong`/`duplicateCategoryName`/`duplicateSubcategoryName`/`blockedTransactions`/`blockedBudgets`/`checkUnknown`) και `CategoryDeleteDecision` (`CategoryDeleteOutcome`: `allowed`/`blockedTransactions`/`blockedBudgets`/`unknown`· `canDelete`/`message`/`rejection`) |
 | `CategoryBudgetUsage` (`core/utils/category_budget_usage.dart`, καθαρό Dart) | Μέτρηση **ενεργών** budgets για το gate διαγραφής: strict `deleted == false && is_active == true` (legacy χωρίς `is_active` ή ανενεργά δεν μπλοκάρουν)· match **πάντα** `category_id` και, για υποκατηγορία, **και** `subcategory_id` (τα `sub-1…n` επαναλαμβάνονται ανά κατηγορία) |
 | `CategoriesProvider` | Όλα τα reads/writes μέσω lazy `_db` (`FirebaseFirestore? db` προαιρετικό στον constructor). `checkCanDelete`: `Source.server` + timeout **5″**· transactions `category_id`+`deleted:false` (+`subcategory_id`), μετά budgets `category_id`+`deleted:false`+`is_active:true` (+`subcategory_id`), `limit(1)`· κάθε σφάλμα/timeout/offline → `unknown` (καμία διαγραφή). Τα `deleteCategory`/`deleteSubcategory` **επαναλαμβάνουν** τον έλεγχο πριν το write. Writes μόνο επιτρεπτά πεδία: update `name`/`icon_index`/`updated_at`, delete `deleted`/`updated_at`· create πλήρες doc με `display_order` από το policy· client-side μοναδικότητα ονομάτων (L52). `CategoryWriteResult` κρατά **είτε** `WriteOutcome` **είτε** typed rejection — ποτέ μετάφραση rejection σε `failed`. Tests-only hooks: `readQuery`/`readTimeout` |
 | `expense_categories_page.dart` / `income_categories_page.dart` | `Set<String> _checkingIds` ανά σελίδα (κλειδί `cat:<uuid>` / `sub:<cat>:<uuid>`): προσθήκη πριν το `checkCanDelete`, αφαίρεση σε `finally`, αγνόηση διπλού tap (χωρίς spinner/νέο widget). Οι handlers παίρνουν τον provider από το `Consumer` (όχι `context.read<CategoriesProvider>()` — το `State.context` είναι πάνω από το `ChangeNotifierProvider` της σελίδας). Το `CategoryActionsDialog` παίρνει `deleteDecision` και δείχνει πρώτα το ελληνικό policy μήνυμα· μετά από πραγματική εγγραφή καλείται `AppMessenger.showWriteOutcome`· σε rejection εμφανίζεται μόνο το μήνυμα χωρίς `showWriteOutcome` |
@@ -813,7 +813,7 @@ machine-first, ώστε το `1.500` σε String του Firestore να σημα�
 
 | Στοιχείο | Ρόλος |
 |---|---|
-| `GreekCollationPolicy` (`core/utils/greek_collation_policy.dart`, καθαρό Dart, 0 deps) | `sortKey`: trim + σύμπτυξη κενών (`\s+`, συμπ. NBSP) + lowercase + τελικό `ς`→`σ` + αφαίρεση τόνων/διαλυτικών (precomposed χάρτης + combining marks U+0300–U+036F)· `comparePrepared`/`compare` με raw tie-break. Γνωστό όριο: τα πολυτονικά (U+1F00–U+1FFF) δεν αποσυντίθενται. Χρήση: `StatsReportPolicy.sortRows`, `StatsTagReportPolicy.sortRows`, `TagsProvider.tags`, `stats2_averages_page` ταξινόμηση υποκατηγοριών· decorate-sort-undecorate με προϋπολογισμένα κλειδιά. Το `CategoryLifecyclePolicy.nameKey` μένει ανεξάρτητο/αναλλοίωτο |
+| `GreekCollationPolicy` (`core/utils/greek_collation_policy.dart`, καθαρό Dart, 0 deps) | `sortKey`: trim + σύμπτυξη κενών (`\s+`, συμπ. NBSP) + lowercase + τελικό `ς`→`σ` + αφαίρεση τόνων/διαλυτικών (precomposed χάρτης + combining marks U+0300–U+036F)· `comparePrepared`/`compare` με raw tie-break. Γνωστό όριο: τα πολυτονικά (U+1F00–U+1FFF) δεν αποσυντίθενται. Χρήση: `StatsReportPolicy.sortRows`, `StatsTagReportPolicy.sortRows`, `TagsProvider.tags`, `stats2_averages_page` ταξινόμηση υποκατηγοριών, E154 duplicate checks (`TagsProvider`, `AccountDuplicateService`, early-exit edit λογαριασμού) και `CategoryLifecyclePolicy.nameKey` (delegate)· decorate-sort-undecorate με προϋπολογισμένα κλειδιά |
 | `StatsReportPolicy` (`core/utils/stats_report_policy.dart`, καθαρό Dart) | `StatsReportRow` φέρει `accountId`/`categoryId`/`subcategoryId` + flags `categoryOrphan`/`subcategoryOrphan`· `StatsReportGroup<T>{key,label,rows}`· `groupRows` → `List<StatsReportGroup>` σε σειρά πρώτης εμφάνισης με σταθερά κλειδιά: category → `categoryId` / `orphanGroupKey` (`__orphan__`) / `noneGroupKey` (`SubcategoryPolicy.withoutSubcategoryKey`), subcategory → `categoryKey\u0000subKey`, account → `accountId` / `__orphan__`, day/month → label, none → `allMovementsGroupLabel` (`Όλες οι Κινήσεις`)· `subtotals(List<StatsReportGroup>)` ανά `group.key`. Ομώνυμες οντότητες με διαφορετικά IDs μένουν ξεχωριστές ομάδες (ίδιες ετικέτες)· ορφανά ίδιου τύπου ενώνονται σε κοινή ομάδα· κενή κατηγορία → κενή ετικέτα. Δημόσιο `sortRows(List<StatsReportRow>, StatsSortOption)` αναλλοίωτο |
 | `StatsTagReportPolicy` (στο ίδιο policy) | `StatsTagReportRow` με `List<StatsTagRef>{id,name,color}` (χωρίς split σε `, `) + IDs/flags, `StatsTagSortOption`/`StatsTagGroupOption` (ίδια labels/order με τα πρώην private enums του `tag_stats_page`)· grouping tag με ταξινομημένα unique tag IDs (dedupe, ομώνυμα tags ξεχωριστά)· χωρίς tags → `__none__`/`Χωρίς Tag`· `total`/`subtotals`/`groupRows` όπως το report· E155/E156: `StatsTagReportRow.tagNames` = `StatsTagReportPolicy.formatTagNames(tags)` (unique + collation, `late final` μία φορά ανά γραμμή — ίδια μορφοποίηση και στο `stats_page`)· sort Tag με προϋπολογισμένα `names`/`key` στον decorated comparator |
 | `TransactionReferencePolicy.resolveReportReferences` + `report_reference_lookups.dart` | E157: κοινή επίλυση αναφορών γραμμής report από providers (`buildReportReferenceResolver` → `accountLookup`/`categoryNameLookup`/`subcategoryLookup` μία φορά ανά αναφορά, χωρίς provider deps στο policy)· `TransactionReportReferenceFields`: normalized ids, `orphanCategoryLabel`/`orphanSubcategoryLabel` + flags, `withoutSubcategoryLabel`· null κατηγορία → κενή ετικέτα· E158: ετικέτα ομάδας υποκατηγορίας χωρίς κενά μέρη/βέλη (`_subcategoryGroupLabel`: μόνο το διαθέσιμο μέρος) |
@@ -821,6 +821,20 @@ machine-first, ώστε το `1.500` σε String του Firestore να σημα�
 | `stats2_averages_page.dart` | E153: κοινές ετικέτες `TransactionReferencePolicy.orphanCategoryLabel`/`orphanSubcategoryLabel` αντί hardcoded «Άγνωστη …»· E125: ταξινόμηση υποκαταστηριών με `GreekCollationPolicy` |
 
 **Φρουροί:** `test/unit/core/utils/greek_collation_policy_test.dart`, `stats_report_policy_test.dart`.
+
+### 5.22 Έλεγχοι διπλότυπων ονομάτων — κοινή ελληνική collation (E154)
+
+| Στοιχείο | Ρόλος |
+|---|---|
+| Κανόνας | Ένας κανόνας παντού: `GreekCollationPolicy.sortKey` (trim + σύμπτυξη κενών συμπ. NBSP + lowercase + τελικό `ς`→`σ` + αφαίρεση τόνων/διαλυτικών/combining marks). Χωρίς νέο policy/helper. |
+| `TagsProvider` | `createTag`/`updateTag` ελέγχουν διπλότυπο με `sortKey` στους μη διαγραμμένους (το `updateTag` εξαιρεί το ίδιο uuid)· `updateTag` ελέγχει μόνο για μη κενό `name`. Lazy `_db` (`FirebaseFirestore? db` προαιρετικό, ίδιο πρότυπο με `CategoriesProvider`) για tests χωρίς Firebase singleton. |
+| `AccountDuplicateService` | `activeAccountNameExists` συγκρίνει `AccountsProvider.accounts` (= ενεργοί, μη deleted — όχι αρχειοθετημένοι/legacy inactive) με `sortKey`, εξαιρώντας `excludeUuid`· `findDeletedAccountByName` συγκρίνει μόνο `deleted == true` docs με `sortKey` (κενό όνομα → `null`) και δέχεται προαιρετικό `db` για tests (όπως `AccountRestoreService`). |
+| `accounts_page.dart` | Το early-exit «δεν άλλαξε το όνομα» πριν το `checkForEditAccount` χρησιμοποιεί `sortKey(newName) == sortKey(account.name)`: αλλαγή μόνο τόνων/διαλυτικών/τελικού σίγμα/κενών/πεζών-κεφαλαίων θεωρείται ίδιο όνομα (δεν τρέχει duplicate check). Ο πραγματικός έλεγχος γίνεται στο service. |
+| `CategoryLifecyclePolicy.nameKey` | Delegate στο `GreekCollationPolicy.sortKey` — ένας κανόνας και για duplicate checks κατηγοριών/υποκατηγοριών και για την εύρεση default υποκατηγορίας (χωρίς migration δεδομένων, μόνο συγκρίσεις). |
+
+**Φρουροί:** `test/unit/providers/tags_provider_test.dart`, `test/unit/services/account_duplicate_service_test.dart`, `test/unit/core/utils/greek_collation_policy_test.dart`, `test/unit/core/utils/category_lifecycle_policy_test.dart`, `test/unit/providers/categories_provider_test.dart`.
+
+> **L54:** οι έλεγχοι διπλότυπων tags/λογαριασμών είναι client-side (όπως L52 για κατηγορίες) — δεν υπάρχει server constraint· δύο συσκευές offline μπορούν να δημιουργήσουν ίδιο όνομα στο read→write παράθυρο.
 
 ---
 
@@ -1285,8 +1299,9 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 | L49 | **Budget offline (E139):** δεν υπάρχει persistent budget journal· στο Web (memory-only cache) queued budget writes χάνονται με reload — μόνο μη-persistent warning 8″· σε Android/Windows μένουν στην τοπική ουρά Firestore | §8.3, §8.9 |
 | L50 | **Διάλογοι αποτυχημένων (AUD-046):** η ροή δεν ξεκινά όταν η εφαρμογή είναι background/locked/obscured/άλλη διαδρομή/άλλο tab — μένει εκκρεμής και ξαναδοκιμάζει σε resume/unlock/obscure-off/online/tab «Αρχική»/rebuild· το resume check έχει throttle 30″ (`shouldRunResumeCheck`)· offline το startup/resume ανοίγει τους διαλόγους (η διαγραφή και ο επαναπρογραμματισμός είναι online-only· offline εμφανίζεται μήνυμα σύνδεσης πριν το date picker)· σε mid-swipe ο timer μπορεί να δει `_selectedIndex == 0` πριν ολοκληρωθεί η αλλαγή· χωρίς widget tests HomePage (L46) | §5.11, §8.8 |
 | L51 | **Advisory delete check (E150):** ο έλεγχος διαγραφής κατηγορίας/υποκατηγορίας (`Source.server` + 5″ timeout) δεν είναι atomic με το write· κίνηση/budget από άλλη συσκευή ή εκκρεμής offline εγγραφή μπορεί να περάσει μετά τον έλεγχο (offline/timeout → `unknown`, καμία διαγραφή)· ο έλεγχος επαναλαμβάνεται μέσα στη διαγραφή αλλά το read→write παράθυρο μένει | §5.20, §8.9 |
-| L52 | **Name uniqueness client-side (E150):** η μοναδικότητα ονόματος κατηγορίας/υποκατηγορίας ελέγχεται μόνο στον client από τον τοπικό κατάλογο (`nameKey`: trim/κενά/lowercase/τελικό σίγμα)· δύο συσκευές offline μπορούν να δημιουργήσουν ίδιο όνομα — δεν υπάρχει server constraint | §5.20 |
+| L52 | **Name uniqueness client-side (E150/E154):** η μοναδικότητα ονόματος κατηγορίας/υποκατηγορίας ελέγχεται μόνο στον client από τον τοπικό κατάλογο (`nameKey`: trim/κενά/lowercase/τελικό σίγμα/τόνοι/διαλυτικά μέσω `GreekCollationPolicy.sortKey`)· δύο συσκευές offline μπορούν να δημιουργήσουν ίδιο όνομα — δεν υπάρχει server constraint | §5.20, §5.22 |
 | L53 | **Stale `included_subcategory_ids` (E150):** ids υποκατηγοριών που διαγράφηκαν/λείπουν μένουν στα budgets χωρίς αυτόματο καθαρισμό· απλώς δεν ταιριάζουν σε καμία κίνηση | §8.9 |
+| L54 | **Duplicate checks client-side (E154):** τα tags/accounts ελέγχουν μοναδικότητα ονόματος μόνο στον client (`GreekCollationPolicy.sortKey`)· ίδιο read→write παράθυρο με L52 | §5.22 |
 
 ---
 

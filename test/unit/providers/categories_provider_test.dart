@@ -324,6 +324,24 @@ void main() {
       final snapshot = await categoriesRef().get();
       expect(snapshot.docs, hasLength(2));
     });
+
+    test('E154: διπλότυπο με τόνο/τελικό σίγμα → rejected duplicateCategoryName', () async {
+      await seedCategory(id: 'c1', name: 'Καφές', type: 'expense');
+      final provider = await loadedProvider();
+
+      final duplicate = await provider.createCategory(
+        type: 'expense',
+        name: 'ΚΑΦΕΣ',
+      );
+      expect(duplicate.rejection, CategoryWriteRejection.duplicateCategoryName);
+      expect(duplicate.hasWrite, isFalse);
+
+      final otherType = await provider.createCategory(
+        type: 'income',
+        name: 'ΚΑΦΕΣ',
+      );
+      expect(otherType.rejection, isNull);
+    });
   });
 
   group('createSubcategory — E150', () {
@@ -400,6 +418,22 @@ void main() {
 
       expect((await subcategoriesRef('c1').get()).docs, hasLength(1));
       expect((await subcategoriesRef('c2').get()).docs, hasLength(1));
+    });
+
+    test('E154: διπλότυπο υποκατηγορίας με τόνο → rejected', () async {
+      await seedCategory(id: 'c1', name: 'Σπίτι');
+      await seedSubcategory(categoryId: 'c1', id: 's1', name: 'Καφές');
+      final provider = await loadedProvider(waitSubcategoriesFor: ['c1']);
+
+      final duplicate = await provider.createSubcategory(
+        categoryUuid: 'c1',
+        name: 'ΚΑΦΕΣ',
+      );
+      expect(
+        duplicate.rejection,
+        CategoryWriteRejection.duplicateSubcategoryName,
+      );
+      expect(duplicate.hasWrite, isFalse);
     });
 
     test('κενό/υπερβολικά μεγάλο όνομα → typed rejection', () async {

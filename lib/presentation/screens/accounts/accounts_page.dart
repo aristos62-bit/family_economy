@@ -14,6 +14,7 @@ import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/greek_collation_policy.dart';
 import 'package:family_economy/core/utils/icon_mapper.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/widgets/custom_currency_field.dart';
@@ -581,8 +582,9 @@ class _AccountsPageState extends State<AccountsPage>
                 }
                 setDialogState(() => nameError = null);
                 // ✅ Αν δεν άλλαξε το όνομα, δεν χρειάζεται duplicate check
-                if (newName.trim().toLowerCase() ==
-                    account.name.trim().toLowerCase()) {
+                // (ίδιος κανόνας collation — E154).
+                if (GreekCollationPolicy.sortKey(newName) ==
+                    GreekCollationPolicy.sortKey(account.name)) {
                   Navigator.pop(dialogContext);
 
                   // ✅ Success αμέσως (ONLINE/OFFLINE)
