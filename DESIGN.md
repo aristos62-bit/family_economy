@@ -138,10 +138,10 @@ pubspec.yaml  (version: 2.4.25+65)       ← ΜΟΝΟ εδώ αλλάζει η �
    ├── Windows   Runner.rc         FLUTTER_VERSION* (flutter_tools/cmake)   (auto)
    ├── Web       build/web/version.json                                     (auto)
    │
-   └── build_and_setup_final.bat  APP_VER=2.4.21 · BUILD_NO=61   (από pubspec, STEP 0)
-         ├── APK      FamilyBudget_v2.4.21.apk
+   └── build_and_setup_final.bat  APP_VER=2.4.25 · BUILD_NO=65   (από pubspec, STEP 0)
+         ├── APK      FamilyBudget_v2.4.25.apk
          └── ISCC /DMyAppVersion /DMyBuildNo /DMyOutputBase
-               └── FamilyBudgetSetup_v2.4.21.exe   (FileVersion 2.4.21.61)
+               └── FamilyBudgetSetup_v2.4.25.exe   (FileVersion 2.4.25.65)
 ```
 
 **Κανόνες παραγωγής (R1–R5):**
@@ -154,7 +154,7 @@ pubspec.yaml  (version: 2.4.25+65)       ← ΜΟΝΟ εδώ αλλάζει η �
 | **R4** | Κάθε παραδοτέο φέρει την έκδοση **στο όνομα** | `FamilyBudget_v2.1.2.apk`, `FamilyBudgetSetup_v2.1.2.exe` |
 | **R5** | Κάθε release = **tag** | `v2.1.0` στο commit του release |
 
-Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.21 (build 61)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
+Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.25 (build 65)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
 
 #### 1.5.3 Πίνακας απόφασης
 
@@ -310,7 +310,7 @@ lib/
       stats3_policy.dart                       # E115: ημερολογιακή σύγκριση ημέρας & κλειστοί μήνες (καθαρό Dart)
       stats4_policy.dart                       # E121/E148: περίοδοι μέσων όρων, DST-safe ημέρες, replaceable UUIDs, exclusionsLabel (καθαρό Dart)
       greek_collation_policy.dart              # E125/E154: ενιαία ελληνική collation (trim/κενά/lowercase/ς→σ/τόνοι, raw tie-break, decorate-sort-undecorate) — και σε duplicate checks tags/accounts/κατηγορίες (καθαρό Dart)
-      stats_report_policy.dart                 # E123/E124/E125/E126/E152/E155/E156/E158: γραμμές/ταξινόμηση/ομαδοποίηση/σύνολα αναφοράς stats_page & tag report (StatsReportGroup, IDs/flags, StatsTagRef, formatTagNames), without/ορφανά (καθαρό Dart)
+      stats_report_policy.dart                 # E123/E124/E125/E126/E152/E155/E156/E158/E159: γραμμές/ταξινόμηση/ομαδοποίηση/σύνολα αναφοράς stats_page & tag report (StatsReportGroup, IDs/flags, StatsTagRef, formatTagNames), without/ορφανά (καθαρό Dart)
       report_selection.dart                    # E148: ενιαία επιλογή λογαριασμών/κατηγοριών/υποκατηγοριών, sync/defaults, φίλτρα SPoT, validation, signature/snapshot, σημειώσεις εξαιρέσεων (καθαρό Dart)
       transaction_write_policy.dart            # AUD-039: κανόνας delete/edit online (καθαρό Dart)
       write_outcome.dart                       # AUD-021/E139: WriteOutcome/WriteOutcomeResult + awaitWriteOutcome (καθαρό Dart)
@@ -809,15 +809,15 @@ machine-first, ώστε το `1.500` σε String του Firestore να σημα�
 
 > **Advisory (L51):** ο έλεγχος διαγραφής δεν είναι atomic guarantee· κίνηση/budget από άλλη συσκευή ή εκκρεμής offline εγγραφή μπορεί να περάσει μετά τον έλεγχο. Γι' αυτό ο έλεγχος επαναλαμβάνεται μέσα στη διαγραφή, αλλά το read→write παράθυρο παραμένει ανοιχτό. **L52:** μοναδικότητα ονόματος μόνο client-side (χωρίς server constraint). **L53:** stale ids σε `included_subcategory_ids` (διαγραμμένη/άγνωστη υποκατηγορία) μένουν ως έχουν· δεν ταιριάζουν σε καμία κίνηση.
 
-### 5.21 Αναφορές & Στατιστικά από Tags — collation/ομαδοποίηση (E125, E126, E152, E153, E155–E158)
+### 5.21 Αναφορές & Στατιστικά από Tags — collation/ομαδοποίηση (E125, E126, E152, E153, E155–E159)
 
 | Στοιχείο | Ρόλος |
 |---|---|
 | `GreekCollationPolicy` (`core/utils/greek_collation_policy.dart`, καθαρό Dart, 0 deps) | `sortKey`: trim + σύμπτυξη κενών (`\s+`, συμπ. NBSP) + lowercase + τελικό `ς`→`σ` + αφαίρεση τόνων/διαλυτικών (precomposed χάρτης + combining marks U+0300–U+036F)· `comparePrepared`/`compare` με raw tie-break. Γνωστό όριο: τα πολυτονικά (U+1F00–U+1FFF) δεν αποσυντίθενται. Χρήση: `StatsReportPolicy.sortRows`, `StatsTagReportPolicy.sortRows`, `TagsProvider.tags`, `stats2_averages_page` ταξινόμηση υποκατηγοριών, E154 duplicate checks (`TagsProvider`, `AccountDuplicateService`, early-exit edit λογαριασμού) και `CategoryLifecyclePolicy.nameKey` (delegate)· decorate-sort-undecorate με προϋπολογισμένα κλειδιά |
 | `StatsReportPolicy` (`core/utils/stats_report_policy.dart`, καθαρό Dart) | `StatsReportRow` φέρει `accountId`/`categoryId`/`subcategoryId` + flags `categoryOrphan`/`subcategoryOrphan`· `StatsReportGroup<T>{key,label,rows}`· `groupRows` → `List<StatsReportGroup>` σε σειρά πρώτης εμφάνισης με σταθερά κλειδιά: category → `categoryId` / `orphanGroupKey` (`__orphan__`) / `noneGroupKey` (`SubcategoryPolicy.withoutSubcategoryKey`), subcategory → `categoryKey\u0000subKey`, account → `accountId` / `__orphan__`, day/month → label, none → `allMovementsGroupLabel` (`Όλες οι Κινήσεις`)· `subtotals(List<StatsReportGroup>)` ανά `group.key`. Ομώνυμες οντότητες με διαφορετικά IDs μένουν ξεχωριστές ομάδες (ίδιες ετικέτες)· ορφανά ίδιου τύπου ενώνονται σε κοινή ομάδα· κενή κατηγορία → κενή ετικέτα. Δημόσιο `sortRows(List<StatsReportRow>, StatsSortOption)` αναλλοίωτο |
-| `StatsTagReportPolicy` (στο ίδιο policy) | `StatsTagReportRow` με `List<StatsTagRef>{id,name,color}` (χωρίς split σε `, `) + IDs/flags, `StatsTagSortOption`/`StatsTagGroupOption` (ίδια labels/order με τα πρώην private enums του `tag_stats_page`)· grouping tag με ταξινομημένα unique tag IDs (dedupe, ομώνυμα tags ξεχωριστά)· χωρίς tags → `__none__`/`Χωρίς Tag`· `total`/`subtotals`/`groupRows` όπως το report· E155/E156: `StatsTagReportRow.tagNames` = `StatsTagReportPolicy.formatTagNames(tags)` (unique + collation, `late final` μία φορά ανά γραμμή — ίδια μορφοποίηση και στο `stats_page`)· sort Tag με προϋπολογισμένα `names`/`key` στον decorated comparator |
-| `TransactionReferencePolicy.resolveReportReferences` + `report_reference_lookups.dart` | E157: κοινή επίλυση αναφορών γραμμής report από providers (`buildReportReferenceResolver` → `accountLookup`/`categoryNameLookup`/`subcategoryLookup` μία φορά ανά αναφορά, χωρίς provider deps στο policy)· `TransactionReportReferenceFields`: normalized ids, `orphanCategoryLabel`/`orphanSubcategoryLabel` + flags, `withoutSubcategoryLabel`· null κατηγορία → κενή ετικέτα· E158: ετικέτα ομάδας υποκατηγορίας χωρίς κενά μέρη/βέλη (`_subcategoryGroupLabel`: μόνο το διαθέσιμο μέρος) |
-| `stats_page.dart` / `tag_stats_page.dart` | Rows με IDs/flags μέσω `buildReportReferenceResolver` (κοινός adapter, E157· ορφανά από τους καταλόγους, `deleted/hidden`)· preview/DataTable/Excel/PDF ανά `StatsReportGroup` με `subtotals[group.key]`· chips από `row.tags` (E152)· `stats_page` tagNames μέσω `StatsTagReportPolicy.formatTagNames` (E156)· guards `_groupBy != none` διατηρούνται |
+| `StatsTagReportPolicy` (στο ίδιο policy) | `StatsTagReportRow` με `List<StatsTagRef>{id,name,color}` (χωρίς split σε `, `) + IDs/flags, `StatsTagSortOption`/`StatsTagGroupOption` (ίδια labels/order με τα πρώην private enums του `tag_stats_page`)· grouping tag με ταξινομημένα unique tag IDs (dedupe, ομώνυμα tags ξεχωριστά)· χωρίς tags → `__none__`/`Χωρίς Tag`· `total`/`subtotals`/`groupRows` όπως το report· E155/E156/E159: `StatsTagReportRow.tagNames` = `StatsTagReportPolicy.formatTagNames(tags)` (unique + collation, `late final` μία φορά ανά γραμμή — ίδια μορφοποίηση και στο `stats_page`)· sort Tag με προϋπολογισμένα `names`/`key` στον decorated comparator |
+| `TransactionReferencePolicy.resolveReportReferences` + `report_reference_lookups.dart` | E157/E159: κοινή επίλυση αναφορών γραμμής report από providers (`buildReportReferenceResolver` → `accountLookup`/`categoryNameLookup`/`subcategoryLookup` μία φορά ανά αναφορά, χωρίς provider deps στο policy)· `TransactionReportReferenceFields`: normalized ids, `orphanCategoryLabel`/`orphanSubcategoryLabel` + flags, `withoutSubcategoryLabel`· null κατηγορία → κενή ετικέτα· E158: ετικέτα ομάδας υποκατηγορίας χωρίς κενά μέρη/βέλη (`_subcategoryGroupLabel`: μόνο το διαθέσιμο μέρος) |
+| `stats_page.dart` / `tag_stats_page.dart` | Rows με IDs/flags μέσω `buildReportReferenceResolver` (κοινός adapter, E157/E159· ορφανά από τους καταλόγους, `deleted/hidden`)· preview/DataTable/Excel/PDF ανά `StatsReportGroup` με `subtotals[group.key]`· chips από `row.tags` (E152)· `stats_page` tagNames μέσω `StatsTagReportPolicy.formatTagNames` (E156/E159)· guards `_groupBy != none` διατηρούνται |
 | `stats2_averages_page.dart` | E153: κοινές ετικέτες `TransactionReferencePolicy.orphanCategoryLabel`/`orphanSubcategoryLabel` αντί hardcoded «Άγνωστη …»· E125: ταξινόμηση υποκαταστηριών με `GreekCollationPolicy` |
 
 **Φρουροί:** `test/unit/core/utils/greek_collation_policy_test.dart`, `stats_report_policy_test.dart`.
