@@ -42,7 +42,7 @@
 
 ## Device test
 
-- Εκκρεμεί εκτέλεση (build 2.4.26+66).
+Device test: Pixel 9 emulator ✅ (build 2.4.26+66)
 
 ## Backups
 
