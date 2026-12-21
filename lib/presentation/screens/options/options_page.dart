@@ -8,6 +8,7 @@ import 'package:family_economy/core/data/user_doc_policy.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/session/session_scope.dart';
+import 'package:family_economy/core/utils/currency_change_policy.dart';
 import 'package:family_economy/core/services/auth_service.dart';
 import 'package:family_economy/providers/theme_provider.dart';
 import 'package:family_economy/providers/accounts_provider.dart';
@@ -1129,7 +1130,39 @@ class _UserDetailsDialogState extends State<_UserDetailsDialog> {
     }
   }
 
+  Future<bool> _confirmCurrencyChange(String current) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Αλλαγή νομίσματος'),
+        content: Text(
+          CurrencyChangePolicy.warningMessage(current, _selectedCurrency),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Άκυρο'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Αλλαγή νομίσματος'),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
   Future<void> _saveChanges() async {
+    final currentCurrency = (_userData?['default_currency'] as String?) ?? 'EUR';
+    if (CurrencyChangePolicy.requiresWarning(
+      currentCurrency,
+      _selectedCurrency,
+    )) {
+      final confirmed = await _confirmCurrencyChange(currentCurrency);
+      if (!confirmed || !mounted) return;
+    }
+
     setState(() {
       _isSaving = true;
       _errorMessage = null;

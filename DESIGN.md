@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.4.26+66`** (`pubspec.yaml`) |
+| App version | **`2.4.27+67`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,7 +131,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.4.26+66)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.4.27+67)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
@@ -1077,7 +1077,7 @@ Emulator tests: `tools/rules_test/firestore.rules.test.js` → `npm run test:rul
 | Ακύρωση ζεύγους | Διαγραφή λογαριασμού → marker `annulled_by_account_deleted` + αντιστροφή και των 2 υπολοίπων (ολοκληρωμένο) ή 0 deltas (εκκρεμές) — §5.13 |
 | Κατηγορία μεταφοράς | Cache-only (`Source.cache`)· αν λείπει, `cat-transfer` + δημιουργία στο ίδιο batch με τα σκέλη — κανένα `await` δικτύου πριν το commit (AUD-042) |
 | Tags | Array πεδίο μέσα στο transaction (`'tags': [...]`), όχι ξεχωριστή συλλογή |
-| Συνάλλαγμα | `currency` + `exchange_rate` (σήμερα πάντα `1.0`) |
+| Συνάλλαγμα | `currency` + `exchange_rate` (σήμερα πάντα `1.0`)· η αλλαγή `default_currency` δεν μετατρέπει ποσά — απαιτεί διάλογο επιβεβαίωσης (`CurrencyChangePolicy`, AUD-031)· πραγματική μετατροπή νομισμάτων/ισοτιμίες → Μελλοντικά Features `F1` (`error_list.md`) |
 
 ### 8.2 Soft-delete & συγχρονισμός
 
