@@ -11,7 +11,7 @@
 - **Throttle πρώτα:** ανάγνωση SharedPreferences + `CleanupPolicy.isAutoPurgeDue` πριν από lock/δίκτυο (γρήγορη έξοδος). Το `setInt` παραμένει μετά τα guards, όπως πριν. Μετά το `await` των prefs γίνεται επανέλεγχος `_cleanupInProgress` πριν την ανάθεση (ατομικός έλεγχος+ανάθεση) ώστε δύο ταυτόχρονες κλήσεις να μη περάσουν μαζί το lock.
 - **Απόδειξη L56 με rules emulator:** νέο test «transfer edit set(merge) partial payload σε missing doc -> deny» με `amount`/`date`/`updated_at`/`notes` χωρίς `deleted`/`transaction_type`/`account_id`: ως create δεν πληροί ούτε `isTombstoneCreate()` ούτε `isFullCreate() && categoryRefOk()` → deny. Επομένως το batch απορρίπτεται ολόκληρο (μαζί με τα increments υπολοίπων)· το offline non-transfer edit (`batch.update` σε λείπον doc) απορρίπτεται από reconciler, όπως ίσχυε.
 - **Uid ανά chunk:** δεν άλλαξε — μόνο partial run σε logout/αλλαγή χρήστη, χωρίς κίνδυνο δεδομένων (τα rules απορρίπτουν).
-- **Χωρίς αλλαγή `firestore.rules`** (μόνο test) και χωρίς version bump/νέο device test· η αλλαγή είναι σειρά guards/απόδοση, όχι νέα συμπεριφορά.
+- **Χωρίς αλλαγή `firestore.rules`** (μόνο test) και χωρίς version bump· η αλλαγή είναι σειρά guards/απόδοση, όχι νέα συμπεριφορά, αλλά τρέχει νέο device test στο τελικό commit (ενότητα «Device test»).
 
 ## Αλλαγές
 
