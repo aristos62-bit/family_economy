@@ -26,7 +26,7 @@
 |---|---|
 | Έκδοση | **2.4.28+68** |
 | Τελευταίο κεφάλαιο | **136** — AUD-013: αντίδραση σε αλλαγή auth state μετά την εκκίνηση (watcher, expected sign-out, `initialMessage`) |
-| Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1350/1350** · rules emulator ✅ **151/151** (2.4.26+66) · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.18+58) · apk release ✅ (2.4.21+61) · apk debug ✅ (2.4.27+67) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.14+54) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.27+67) |
+| Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1350/1350** · rules emulator ✅ **151/151** (2.4.26+66) · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.18+58) · apk release ✅ (2.4.21+61) · apk debug ✅ (2.4.28+68) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.14+54) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.27+67) |
 | Επόμενη εκκρεμότητα | **AUD-013** ✅ FIXED (εκκρεμεί device test Φάσης 2) · **E160** ✅ · **E164** ✅ · **E165** ✅ · **E166** ✅ · **E128** 🚫 WITHDRAWN (21/12/2026) · απομένουν **AUD-006-R4** (Low) + **E161–E163** · σύνολο **9 ανοιχτά** (5 από τα 33 του audit + **AUD-006-R4** + **E161–E163**) στο `error_list.md` · «Μελλοντικά Features»: P4, F1 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
@@ -176,7 +176,7 @@
 |---|---|
 | Κεφάλαια στον φάκελο | **136** (01–136) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **8098** |
+| Σύνολο γραμμών κεφαλαίων | **8100** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

@@ -5,8 +5,8 @@
 ## Πλαίσιο
 
 - Το external security audit (AUD-013 / SEC-013, Info) εντόπισε ότι μετά την εκκίνηση η εφαρμογή δεν αντιδρούσε σε αλλαγή auth state (λήξη/ανάκληση συνεδρίας, αλλαγή λογαριασμού, έξοδος από άλλη καρτέλα).
-- Υλοποίηση σε δύο φάσεις σε `main` (`0e5f7e1`, `781dc5b`) + δύο διορθώσεις ελέγχου κώδικα (uncommitted μαζί με docs) και docs.
-- Η Φάση 3 (resume `getIdToken(true)` throttle 5′/timeout 10s, allowlist `invalid-user-token`/`user-not-found` → `finishDeletion`, generation/trackedUid/epoch μετά await, `signOutIfCurrent`) **deferred** — εκτός αυτού του κεφαλαίου.
+- Υλοποίηση σε δύο φάσεις σε `main` (`0e5f7e1`, `781dc5b`) + δύο διορθώσεις ελέγχου κώδικα και docs (`6e61c60`).
+- Η Φάση 3 (resume `getIdToken(true)` throttle 5′/timeout 10s· `user-not-found` → `finishDeletion`, λοιποί κωδικοί ανάκλησης (και `invalid-user-token`) → `finishLogout`· έλεγχος generation/trackedUid μετά το await· `signOutIfCurrent`) **deferred** — εκτός αυτού του κεφαλαίου.
 
 ## Αποφάσεις / Αλλαγές
 
@@ -48,13 +48,15 @@
 
 - `flutter analyze` → **No issues found!** (0/0/0).
 - `flutter test` → **1350/1350** (`auth_session_watcher_test.dart` 15/15).
-- Device test: POCO X3 ✅ (build 67).
+- `flutter build apk --debug` → ✅ `app-debug.apk` (2.4.28+68).
+- Device test: POCO X3 ✅ (build 67, Φάση 1).
 
 ## Backups
 
 - `backups/2026-12-22-aud013-phase1/`, `backups/2026-12-22-aud013-phase2/` — πριν τις φάσεις.
 - `backups/2026-12-22-aud013-phase2-fixes/` — `auth_service.dart`, `auth_session_watcher.dart`, `auth_session_watcher_test.dart` πριν τις διορθώσεις/tests.
 - `backups/2026-12-22-aud013-docs/` — `DESIGN.md`, `error_list.md`, `oldsessions.md` πριν την τεκμηρίωση.
+- `backups/2026-12-22-aud013-docs-fix/` — πριν τις διορθώσεις των docs (όριο DeletionGuard, Φάση 3, apk debug).
 
 ## Εκκρεμότητες
 
