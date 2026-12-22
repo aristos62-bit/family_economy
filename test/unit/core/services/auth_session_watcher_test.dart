@@ -447,4 +447,136 @@ void main() {
     expect(navigationAttempts, attemptsBeforeStop);
     expect(detachCalls, 0);
   });
+
+  testWidgets('sessionExpired: detachGuard πριν το finishLogout', (
+    tester,
+  ) async {
+    final controller = StreamController<String?>();
+    addTearDown(() {
+      unawaited(controller.close());
+    });
+    final events = <String>[];
+    final watcher = AuthSessionWatcher(
+      uidStream: () => controller.stream,
+      finishLogout: (uid) async => events.add('logout:$uid'),
+      detachGuard: () async => events.add('guard'),
+      detachLock: () => events.add('detach'),
+    );
+    addTearDown(watcher.stop);
+    watcher.onSessionExpired = () {
+      events.add('login');
+      return true;
+    };
+    watcher.onAccountSwitched = () {
+      events.add('appStart');
+      return true;
+    };
+
+    watcher.start();
+    controller.add('A');
+    await pumpFrames(tester, 2);
+
+    controller.add(null);
+    await pumpFrames(tester);
+
+    expect(events, ['guard', 'logout:A', 'login', 'detach']);
+  });
+
+  testWidgets('accountSwitched: detachGuard πριν το finishLogout', (
+    tester,
+  ) async {
+    final controller = StreamController<String?>();
+    addTearDown(() {
+      unawaited(controller.close());
+    });
+    final events = <String>[];
+    final watcher = AuthSessionWatcher(
+      uidStream: () => controller.stream,
+      finishLogout: (uid) async => events.add('logout:$uid'),
+      detachGuard: () async => events.add('guard'),
+      detachLock: () => events.add('detach'),
+    );
+    addTearDown(watcher.stop);
+    watcher.onSessionExpired = () {
+      events.add('login');
+      return true;
+    };
+    watcher.onAccountSwitched = () {
+      events.add('appStart');
+      return true;
+    };
+
+    watcher.start();
+    controller.add('A');
+    await pumpFrames(tester, 2);
+
+    controller.add('B');
+    await pumpFrames(tester);
+
+    expect(events, ['guard', 'logout:A', 'appStart', 'detach']);
+  });
+
+  testWidgets('signedIn & expectedSignOut: καμία κλήση detachGuard', (
+    tester,
+  ) async {
+    final controller = StreamController<String?>();
+    addTearDown(() {
+      unawaited(controller.close());
+    });
+    var guardCalls = 0;
+    final watcher = AuthSessionWatcher(
+      uidStream: () => controller.stream,
+      finishLogout: (_) async {},
+      detachGuard: () async => guardCalls++,
+      detachLock: () {},
+    );
+    addTearDown(watcher.stop);
+    watcher.onSessionExpired = () => true;
+    watcher.onAccountSwitched = () => true;
+
+    watcher.start();
+    controller.add('A');
+    await pumpFrames(tester, 2);
+    expect(guardCalls, 0);
+
+    watcher.markExpectedSignOut('A');
+    controller.add(null);
+    await pumpFrames(tester);
+
+    expect(guardCalls, 0);
+  });
+
+  testWidgets('αποτυχία detachGuard: συνεχίζει σε finishLogout και πλοήγηση', (
+    tester,
+  ) async {
+    final controller = StreamController<String?>();
+    addTearDown(() {
+      unawaited(controller.close());
+    });
+    final events = <String>[];
+    final watcher = AuthSessionWatcher(
+      uidStream: () => controller.stream,
+      finishLogout: (uid) async => events.add('logout:$uid'),
+      detachGuard: () async {
+        events.add('guard');
+        throw StateError('guard failure');
+      },
+      detachLock: () => events.add('detach'),
+    );
+    addTearDown(watcher.stop);
+    watcher.onSessionExpired = () {
+      events.add('login');
+      return true;
+    };
+    watcher.onAccountSwitched = () => true;
+
+    watcher.start();
+    controller.add('A');
+    await pumpFrames(tester, 2);
+
+    controller.add(null);
+    await pumpFrames(tester);
+
+    expect(events, ['guard', 'logout:A', 'login', 'detach']);
+  });
 }

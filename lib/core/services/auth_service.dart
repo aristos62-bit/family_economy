@@ -46,19 +46,36 @@ class AuthService {
 
   /// Σύνδεση με email/κωδικό
   Future<User?> signIn(String email, String password) async {
+    // AUD-013: τοπική σύνδεση πάνω σε κοινή συνεδρία (Web, άλλη καρτέλα):
+    // την πλοήγηση την κάνει η σελίδα σύνδεσης, όχι ο watcher.
+    final previousUid = _auth.currentUser?.uid;
+    if (previousUid != null) {
+      AuthSessionWatcher.instance.markExpectedSignOut(previousUid);
+    }
     try {
       final credential = await _auth.signInWithEmailAndPassword(
         email: email.trim(),
         password: password,
       );
+      // Ίδιος χρήστης → δεν θα έρθει αλλαγή uid, το σημάδι δεν πρέπει να μείνει.
+      if (previousUid != null && credential.user?.uid == previousUid) {
+        AuthSessionWatcher.instance.clearExpectedSignOut(previousUid);
+      }
       return credential.user;
     } on FirebaseAuthException catch (e) {
+      if (previousUid != null) {
+        AuthSessionWatcher.instance.clearExpectedSignOut(previousUid);
+      }
       throw UserMessageException(mapFirebaseError(e));
     }
   }
 
   /// Εγγραφή χρήστη (register)
   Future<User?> register(String email, String password) async {
+    final previousUid = _auth.currentUser?.uid;
+    if (previousUid != null) {
+      AuthSessionWatcher.instance.markExpectedSignOut(previousUid);
+    }
     try {
       DebugConfig.print('→ Ξεκινάει register για email: $email');
       final credential = await _auth.createUserWithEmailAndPassword(
@@ -67,6 +84,9 @@ class AuthService {
       );
       return credential.user;
     } on FirebaseAuthException catch (e) {
+      if (previousUid != null) {
+        AuthSessionWatcher.instance.clearExpectedSignOut(previousUid);
+      }
       throw UserMessageException(mapFirebaseError(e));
     }
   }

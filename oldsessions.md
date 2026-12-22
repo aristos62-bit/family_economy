@@ -24,10 +24,10 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.4.27+67** |
-| Τελευταίο κεφάλαιο | **135** — E166: early-exit αμετάβλητου ονόματος σε `updateCategory`/`updateSubcategory` (follow-up E154) |
-| Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1321/1321** · rules emulator ✅ **151/151** (2.4.26+66) · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.18+58) · apk release ✅ (2.4.21+61) · apk debug ✅ (2.4.27+67) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.14+54) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.27+67) |
-| Επόμενη εκκρεμότητα | **E160** ✅ · **E164** ✅ · **E165** ✅ · **E166** ✅ · **E128** 🚫 WITHDRAWN (21/12/2026) · απομένουν **AUD-006-R4** (Low) + **E161–E163** · σύνολο **10 ανοιχτά** (6 από τα 33 του audit + **AUD-006-R4** + **E161–E163**) στο `error_list.md` · «Μελλοντικά Features»: P4, F1 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Έκδοση | **2.4.28+68** |
+| Τελευταίο κεφάλαιο | **136** — AUD-013: αντίδραση σε αλλαγή auth state μετά την εκκίνηση (watcher, expected sign-out, `initialMessage`) |
+| Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1350/1350** · rules emulator ✅ **151/151** (2.4.26+66) · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.18+58) · apk release ✅ (2.4.21+61) · apk debug ✅ (2.4.27+67) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.14+54) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.27+67) |
+| Επόμενη εκκρεμότητα | **AUD-013** ✅ FIXED (εκκρεμεί device test Φάσης 2) · **E160** ✅ · **E164** ✅ · **E165** ✅ · **E166** ✅ · **E128** 🚫 WITHDRAWN (21/12/2026) · απομένουν **AUD-006-R4** (Low) + **E161–E163** · σύνολο **9 ανοιχτά** (5 από τα 33 του audit + **AUD-006-R4** + **E161–E163**) στο `error_list.md` · «Μελλοντικά Features»: P4, F1 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
@@ -168,14 +168,15 @@
 | 133 | 2026-12-21 | — | [E111: ανακοίνωση SnackBar σε TalkBack & επαναλαμβανόμενες ίδιες ανακοινώσεις](oldsessions/133-e111-snackbar-announce.md) | Ρητή `AccessibilityService.announceLiveRegion` μετά το `showSnackBar` στον `AppMessenger` (χωρίς πρόσθετο Semantics/liveRegion wrapper)· μηδενισμός ίδιας τιμής στο `announcementNotifier` ώστε να τρέχει ξανά ο listener· αφαίρεση προσωρινών debug logs· analyze 0/0/0, **1311/1311**· E111 ✅ FIXED (χωρίς bump)· νέα E160–E163 OPEN· device test POCO X3 ✅ |
 | 134 | 2026-12-21 | — | [E160/E164/E165: SPoT semantic helpers, checkboxes & ανακοινώσεις TalkBack](oldsessions/134-e160-e164-talkback-budget.md) | E160 ✅: `semanticButton`/`semanticIconButton`/`semanticMaterialButton` (+7 tests), pilot + «Κινήσεις» + Budget + Tags/Στατιστικά + υπόλοιπα 36 σημεία σε 11 αρχεία (46/46), custom labels/ανακοινώσεις checkboxes (`tag_stats_page`, `stats_page`), side-effect fixes, αφαίρεση «Τρέχουσα/Τρέχον» από labels επιλογής· E164: `FocusManager.instance.primaryFocus?.unfocus()` στη ροή προγραμματισμένης κίνησης· E165: `container: true` + αφαίρεση hint + `ExcludeSemantics` σε κάρτα/κατηγορίες Προϋπολογισμών· analyze 0/0/0, **1318/1318**· device test POCO X3 ✅ |
 | 135 | 2026-12-21 | — | [E166: early-exit αμετάβλητου ονόματος σε updateCategory/updateSubcategory](oldsessions/135-e166-category-unchanged-name.md) | E166 ✅: guard `nameKey(existing.name) == nameKey(validation.normalizedName)` σε `updateCategory`/`updateSubcategory` (reuse `findSubcategoryByUuid`), ώστε edit μόνο εικονιδίου να μην απορρίπτεται ως duplicate από legacy ζεύγος τόνων· +3 tests (`categories_provider_test`: 34/34)· analyze 0/0/0, **1321/1321** |
+| 136 | 2026-12-22 | — | [AUD-013: αντίδραση σε αλλαγή auth state μετά την εκκίνηση](oldsessions/136-aud013-auth-session-watcher.md) | AUD-013 ✅ (`2.4.28+68`): `AuthSessionPolicy` + `AuthSessionWatcher` (`idTokenChanges`, post-frame retry, generation guard, `detachGuard` πριν cleanup), expected sign-out hooks (`signOut`/`deleteCurrentUser`/`signIn`/`register`), `LoginRegisterPage(initialMessage)` zero transition, `finishLogout`/`finishDeletion` + `MessagePolicy.sessionExpired`· analyze 0/0/0, **1350/1350** (+29 tests)· Φάση 3 deferred· device test Φάσης 2 εκκρεμεί |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **134** (01–134) |
+| Κεφάλαια στον φάκελο | **136** (01–136) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **7993** |
+| Σύνολο γραμμών κεφαλαίων | **8098** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

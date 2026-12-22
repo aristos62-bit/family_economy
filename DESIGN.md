@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.4.27+67`** (`pubspec.yaml`) |
+| App version | **`2.4.28+68`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,17 +131,17 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.4.27+67)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.4.28+68)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
    ├── Windows   Runner.rc         FLUTTER_VERSION* (flutter_tools/cmake)   (auto)
    ├── Web       build/web/version.json                                     (auto)
    │
-   └── build_and_setup_final.bat  APP_VER=2.4.27 · BUILD_NO=67   (από pubspec, STEP 0)
-         ├── APK      FamilyBudget_v2.4.27.apk
+   └── build_and_setup_final.bat  APP_VER=2.4.28 · BUILD_NO=68   (από pubspec, STEP 0)
+         ├── APK      FamilyBudget_v2.4.28.apk
          └── ISCC /DMyAppVersion /DMyBuildNo /DMyOutputBase
-               └── FamilyBudgetSetup_v2.4.27.exe   (FileVersion 2.4.27.67)
+               └── FamilyBudgetSetup_v2.4.28.exe   (FileVersion 2.4.28.68)
 ```
 
 **Κανόνες παραγωγής (R1–R5):**
@@ -154,7 +154,7 @@ pubspec.yaml  (version: 2.4.27+67)       ← ΜΟΝΟ εδώ αλλάζει η �
 | **R4** | Κάθε παραδοτέο φέρει την έκδοση **στο όνομα** | `FamilyBudget_v2.1.2.apk`, `FamilyBudgetSetup_v2.1.2.exe` |
 | **R5** | Κάθε release = **tag** | `v2.1.0` στο commit του release |
 
-Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.27 (build 67)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
+Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.28 (build 68)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
 
 #### 1.5.3 Πίνακας απόφασης
 
@@ -275,7 +275,8 @@ lib/
       onboarding_defaults.dart                 # E5: σταθερά onboarding ids + 14 κατηγορίες / 95 υποκατηγορίες (καθαρό Dart)
       user_doc_policy.dart                     # E64: cache → server → create, offline codes, timeout 8s (καθαρό Dart)
     services/
-      auth_service.dart                        # Firebase Auth API + E64 ensure user document
+      auth_service.dart                        # Firebase Auth API + E64 ensure user document + AUD-013 expected sign-out hooks (signOut/deleteCurrentUser/signIn/register)
+      auth_session_watcher.dart                # AUD-013: watcher auth state μετά την εκκίνηση (idTokenChanges → AuthSessionPolicy) + post-frame πλοήγηση
       biometric_auth_service.dart              # LocalAuth API
       biometric_settings_service.dart          # Ενεργό βιομετρικό ανά χρήστη (AUD-009: χωρίς mode)
       connectivity_service.dart                # Online/offline, 2s debounce + AUD-048 pending-online guard + onConfirmedOnline hook (E120)
@@ -319,6 +320,7 @@ lib/
       account_deletion_policy.dart             # Κανόνας πλήρους διαγραφής: σειρά 12 συλλογών, chunks, μηνύματα (SEC-005, καθαρό Dart)
       app_info.dart                            # έκδοση από package_info_plus (footer Επιλογών)
       app_lock_policy.dart                     # E109: κανόνας κλειδώματος σε resume, grace 5s (καθαρό Dart)
+      auth_session_policy.dart                 # AUD-013: μετάβαση trackedUid → nextUid σε none/signedIn/expectedSignOut/sessionExpired/accountSwitched (καθαρό Dart)
       biometric_settings_policy.dart           # E65: αλλαγή βιομετρικών που αδυνατίζει την προστασία → επιβεβαίωση (καθαρό Dart)
       budget_batch_policy.dart                 # E139: chunks ≤499 για ενιαία σειρά ops batch writes (καθαρό Dart)
       budget_edit_policy.dart                  # E106/E135–E138/E151: prefill/plan/groupKey/groupActionMembers/carryPreservedToGroup/totalUsed (καθαρό Dart)
@@ -429,9 +431,12 @@ lib/
 | 10 | Web: one-time `clearPersistence` παλιάς IndexedDB (`firestore_legacy_web_cache_cleared_v1`, timeout 5s) — **best-effort** | 189–220 · 295 |
 | 11 | `if (!kIsWeb) FirebaseFirestore.setLoggingEnabled(DebugConfig.isDebug)` (E133: στο Web δεν αγγίζει το platform singleton) | 300–302 |
 | 12 | `runApp(MultiProvider(ThemeProvider, ConnectivityService) → MyApp)` (το `MyApp` είναι πλέον `StatelessWidget` — E15) | 324–334 |
-| 13 | Σε αποτυχία (connectivity/Firebase) → `ErrorApp`· το «Δοκιμή ξανά» καλεί ξανά το `_startApplication` (ίδια instances, κανένα διπλό listener) | 43–48 · 162–173 |
+| 13 | **AUD-013:** ορίζονται τα `onSessionExpired`/`onAccountSwitched` του `AuthSessionWatcher.instance` (composition root) και μετά το `runApp` καλείται `start()`· το `resetStartupForTest` καλεί `stop()` | 180 · 327–369 |
+| 14 | Σε αποτυχία (connectivity/Firebase) → `ErrorApp`· το «Δοκιμή ξανά» καλεί ξανά το `_startApplication` (ίδια instances, κανένα διπλό listener) | 43–48 · 162–173 |
 
 > **E120 (`2.4.11+51`):** αμέσως μετά το Firebase init και πριν το auth gate, το `_setupOfflineReconciler` συνδέει το `ConnectivityService.onConfirmedOnline` και το `authStateChanges` με τον `OfflineTransactionReconciler` (μία φορά ανά διεργασία). Έτσι το journal ελέγχεται όταν επιβεβαιωθεί η σύνδεση ή όταν εμφανιστεί συνδεδεμένος χρήστης· το `resetStartupForTest` καθαρίζει τη σύνδεση.
+
+> **AUD-013 (`2.4.28+68`):** ο `AuthSessionWatcher` ακούει `FirebaseAuth.idTokenChanges()` και αποφασίζει μέσω `AuthSessionPolicy.decide` (καθαρό Dart): `signedIn` (μόνο `_trackedUid`, καμία πλοήγηση), `expectedSignOut` (η έξοδος ξεκίνησε από την εφαρμογή — κανένα teardown), `sessionExpired` (finishLogout(A) → `onSessionExpired` → `detachLock`), `accountSwitched` (finishLogout(A) χωρίς signOut → `onAccountSwitched` → `detachLock`). Πριν από το `finishLogout` καλείται `detachGuard` (`DeletionGuardService.instance.detach()`), ώστε ο guard να μη ακούει τον παλιό χρήστη. Η πλοήγηση γίνεται post-frame με retry μέχρι `true` (unbounded — ο navigator υπάρχει μετά το `runApp`), το `accountSwitched` υπερισχύει εκκρεμούς πλοήγησης στο login, και το `stop()` ακυρώνει εκκρεμή πλοήγηση με generation guard. Το `onSessionExpired` πλοηγεί στο `LoginRegisterPage(initialMessage: MessagePolicy.sessionExpired)` με zero transition (`PageRouteBuilder`), ενώ το `onAccountSwitched` στο `AppStart`. Οι ροές εξόδου/διαγραφής/σύνδεσης σημειώνουν `markExpectedSignOut`/`clearExpectedSignOut` (βλ. §5.7).
 
 ### 4.2 `SplashScreen`
 
@@ -556,7 +561,7 @@ lib/
 
 | Στοιχείο | Ρόλος |
 |---|---|
-| `core/utils/message_policy.dart` | Καθαρή πολιτική: `MessageKind` (success/info/warning/error), χρόνοι **3/3/5/6s**, semantic χρώματα + max-contrast foreground, πλάτος **560** σε οθόνες >600px, `fromError(e, action:)`, `fromProvider(message, action:)` (allowlist μόνο για τα γνωστά μηνύματα `TagsProvider`), `genericError`, `queuedMessage(isWeb, verification)` — Web queued warning **8s** χωρίς persist (AUD-047) |
+| `core/utils/message_policy.dart` | Καθαρή πολιτική: `MessageKind` (success/info/warning/error), χρόνοι **3/3/5/6s**, semantic χρώματα + max-contrast foreground, πλάτος **560** σε οθόνες >600px, `fromError(e, action:)`, `fromProvider(message, action:)` (allowlist μόνο για τα γνωστά μηνύματα `TagsProvider`), `genericError`, `queuedMessage(isWeb, verification)` — Web queued warning **8s** χωρίς persist (AUD-047), `sessionExpired` (μήνυμα λήξης συνεδρίας, AUD-013) |
 | `core/messaging/app_messenger.dart` | Presenter: `success` / `info` / `warning` / `error`, προαιρετικό `actionLabel`+`onAction`, `persist`, `messenger:` για στοχευμένο `ScaffoldMessengerState`. Ουρά ανά messenger (`Expando`)· μη-persist αντικαθίσταται, persistent προστατεύεται. **E111:** μετά το `state.showSnackBar(...)` καλεί ρητά `AccessibilityService.announceLiveRegion(spec.text, assertive: kind == error || warning)` — μόνο ρητή ανακοίνωση, χωρίς δικό του `Semantics`/`liveRegion` wrapper (device-confirmed με TalkBack — §5.9). **E139:** `showWriteOutcome(result)` — κοινή εμφάνιση confirmed/queued/denied/failed/partial για budget writes (Web queued warning 8″ χωρίς persist) |
 | `core/errors/user_message_exception.dart` | `UserMessageException`: μήνυμα ασφαλές για χρήστη· οτιδήποτε άλλο → `MessagePolicy` generic |
 | Guard test | `test/unit/core/messaging/l11_guard_test.dart`: (1) κανένα `SnackBar(` έξω από το `app_messenger.dart`, (2) κανένα raw `$e`/`$error` σε UI sinks (taint tracking ανά αρχείο: πιάνει και `_error = e.toString(); Text(_error)`), εξαιρούνται σχόλια/logging/allowlist `MessagePolicy` και fixtures αυτοελέγχου (E82) |
@@ -588,6 +593,12 @@ lib/
 - `Session(userId, defaultCurrency)` — `core/session/session.dart`
 - `SessionScope` (`InheritedWidget`) + `extension SessionX on BuildContext` → `context.session`, `context.sessionOrNull`
 - Δημιουργείται στο `app_start.dart` και τυλίγει το tree των providers
+- **AUD-013 — αντίδραση σε αλλαγή auth state μετά την εκκίνηση:**
+  - `AuthSessionPolicy.decide` (`core/utils/auth_session_policy.dart`, καθαρό Dart): `none` (ίδιος uid/κατάσταση) · `signedIn` (`null → uid` ή `uid A → uid B` με `expectedSignOutUid == A`) · `expectedSignOut` (`uid → null` με `expectedSignOutUid == uid`) · `sessionExpired` (`uid → null` χωρίς αναμενόμενη έξοδο) · `accountSwitched` (`uid A → uid B` χωρίς αναμενόμενη έξοδο).
+  - `AuthSessionWatcher` (`core/services/auth_session_watcher.dart`): `start()` (idempotent, ακρόαση `idTokenChanges().map(uid)`), `stop()` (sync· generation guard + ακύρωση subscription/εκκρεμούς πλοήγησης), `markExpectedSignOut(uid)`/`clearExpectedSignOut(uid)`. Το teardown του A ολοκληρώνεται πάντα — μόνο το `stop()` το ακυρώνει. `signedIn` ενημερώνει μόνο `_trackedUid` (η σελίδα σύνδεσης κάνει τη μετάβαση). Για `sessionExpired`/`accountSwitched`: **πρώτα `detachGuard`** (`DeletionGuardService.instance.detach()`, best-effort σε exception) → `finishLogout(A)` (`SessionCleanupService.instance.finishLogout`, best-effort) → post-frame `onSessionExpired`/`onAccountSwitched` με retry μέχρι `true` → `detachLock` (`SessionLockService.instance.detach()`) **μετά** την πλοήγηση.
+  - Callbacks (composition root, `main.dart`): `onSessionExpired` → `LoginRegisterPage(initialMessage: MessagePolicy.sessionExpired)` με zero transition· `onAccountSwitched` → `AppStart`· και τα δύο `pushAndRemoveUntil((route) => false)`. Η σελίδα σύνδεσης δείχνει `takeMessage() ?? initialMessage` και ανακοινώνει το `initialMessage` (`announceError`).
+  - Expected sign-out hooks (`AuthService`): `signOut()`/`deleteCurrentUser()` σημειώνουν το uid πριν το auth call και καθαρίζουν σε αποτυχία· `signIn()`/`register()` σημειώνουν τον προηγούμενο uid όταν υπάρχει ήδη συνεδρία (Web/άλλη καρτέλα — η πλοήγηση γίνεται από τη σελίδα σύνδεσης) και καθαρίζουν αν επιστρέψει ο ίδιος χρήστης (`signIn`) ή σε `FirebaseAuthException`.
+  - `DeletionGuardService.detach()` και `SessionLockService.detach()` κατά το teardown του watcher: το `detachLock` μετά την πλοήγηση ώστε να μη φανούν δεδομένα της παλιάς συνεδρίας. Όριο: αν το Auth προλάβει να κλείσει τη συνεδρία πριν προλάβει ο watcher, μένουν οι per-uid προτιμήσεις και εμφανίζεται «Η συνεδρία έληξε» (L57).
 
 ### 5.8 Τοπική κατάσταση (SharedPreferences)
 
@@ -1312,6 +1323,7 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 | L54 | **Duplicate checks client-side (E154):** τα tags/accounts ελέγχουν μοναδικότητα ονόματος μόνο στον client (`GreekCollationPolicy.sortKey`)· ίδιο read→write παράθυρο με L52 | §5.22 |
 | L55 | **Auto cleanup tombstones (AUD-033):** μόνο `transactions`/`notifications`/`budgets`/`tags` με `deleted == true` (180 ημ./365 annulled)· `accounts` χωρίς cleanup, `categories`/`subcategories` μόνο χειροκίνητα· τρέχει μετά από confirmed online + reconcile· skip αν token clock εκτός ανοχής 10′ / εκκρεμεί session cleanup ή διαγραφή λογαριασμού· throttle 7 ημ. ανά χρήστη σε SharedPreferences (νέα συσκευή → ξανά)· μερική αποτυχία γράφει throttle και ξαναδοκιμάζει σε 7 ημ. | §5.14 |
 | L56 | **Μετά από auto purge (AUD-033):** μετά το restore window (365 ημ.) τα annulled legs δεν επιστρέφονται· offline transfer edit fast-path `set(merge:true)` χωρίς `deleted` σε λείπον purged doc απορρίπτεται από τα create rules (`isTombstoneCreate`/`isFullCreate`) και το batch αποτυγχάνει ολόκληρο (μαζί με τα increments υπολοίπων)· offline non-transfer edit σε purged doc (`batch.update` σε λείπον doc) απορρίπτεται από τον reconciler. | §5.8, §5.14, §5.17 |
+| L57 | **Auth session watcher (AUD-013):** το post-frame retry της πλοήγησης δεν έχει όριο (ο navigator υπάρχει μετά το `runApp`· το `stop()` το ακυρώνει με generation guard)· ο watcher δεν κάνει resume `getIdToken(true)` (Φάση 3 deferred — ανάκληση/λήξη εκτός ενεργού session ανιχνεύεται όταν αλλάξει το auth state)· αν το `DeletionGuardService`/Auth προλάβει το teardown του watcher, μένουν οι per-uid προτιμήσεις και εμφανίζεται «Η συνεδρία έληξε»· πιθανή διπλή ανάγνωση TalkBack (`announceError` + liveRegion) στο `LoginRegisterPage` εκκρεμεί έλεγχο στη συσκευή. | §4.1, §5.7 |
 
 ---
 

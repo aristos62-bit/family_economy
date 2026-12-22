@@ -15,6 +15,7 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:family_economy/core/services/deletion_guard_service.dart';
 import 'package:family_economy/core/services/session_cleanup_service.dart';
 import 'package:family_economy/core/services/session_lock_service.dart';
 import 'package:family_economy/core/utils/auth_session_policy.dart';
@@ -35,11 +36,14 @@ class AuthSessionWatcher {
     AuthSessionUidStream? uidStream,
     AuthSessionFinishLogout? finishLogout,
     void Function()? detachLock,
+    Future<void> Function()? detachGuard,
   }) : _uidStream = uidStream ?? _defaultUidStream,
        _finishLogout =
            finishLogout ??
            ((uid) => SessionCleanupService.instance.finishLogout(uid)),
-       _detachLock = detachLock ?? _defaultDetachLock;
+       _detachLock = detachLock ?? _defaultDetachLock,
+       _detachGuard =
+           detachGuard ?? (() => DeletionGuardService.instance.detach());
 
   static final AuthSessionWatcher instance = AuthSessionWatcher();
 
@@ -51,6 +55,7 @@ class AuthSessionWatcher {
   final AuthSessionUidStream _uidStream;
   final AuthSessionFinishLogout _finishLogout;
   final void Function() _detachLock;
+  final Future<void> Function() _detachGuard;
 
   /// Πλοήγηση στο login με μήνυμα λήξης συνεδρίας. `true` = έγινε.
   /// Το composition root (`main.dart`) το ορίζει, ώστε το `core/` να μη
@@ -144,6 +149,12 @@ class AuthSessionWatcher {
     // AUD-013: το teardown του A δεν ακυρώνεται από νέο sign-in· μόνο το
     // `stop()` (generation) μπορεί να το σταματήσει.
     final previous = previousUid!;
+    // Πριν από το cleanup: ο guard δεν πρέπει να ακούει τον παλιό χρήστη.
+    try {
+      await _detachGuard();
+    } catch (e) {
+      DebugConfig.print('⚠️ auth session watcher: detach guard failed: $e');
+    }
     try {
       await _finishLogout(previous);
     } catch (e) {
