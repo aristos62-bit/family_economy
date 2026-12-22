@@ -13,6 +13,7 @@ import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/firestore_cache_policy.dart';
+import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/services/database_cleanup_service.dart';
 import 'package:family_economy/core/services/session_cleanup_service.dart';
 import 'package:family_economy/core/services/offline_transaction_reconciler.dart';
@@ -20,12 +21,14 @@ import 'package:family_economy/core/accessibility/accessibility_service.dart';
 
 // ✅ Offline support imports
 import 'package:family_economy/core/services/auth_service.dart';
+import 'package:family_economy/core/services/auth_session_watcher.dart';
 import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/services/deletion_guard_service.dart';
 import 'package:family_economy/core/services/session_lock_service.dart';
 import 'package:family_economy/core/widgets/lock_gate.dart';
 import 'package:family_economy/core/widgets/privacy_shield.dart';
 import 'package:family_economy/core/widgets/startup_error_view.dart';
+import 'package:family_economy/presentation/auth/app_start.dart';
 import 'package:family_economy/presentation/auth/login_page.dart';
 
 // ✅ ΝΕΟΣ: Scheduled transactions
@@ -174,6 +177,7 @@ Future<void> _startApplication() async {
 
 @visibleForTesting
 void resetStartupForTest() {
+  AuthSessionWatcher.instance.stop();
   _themeProvider = null;
   _connectivityService = null;
   _startupAttempted = false;
@@ -320,6 +324,35 @@ Future<void> _bootstrap({
     );
   };
 
+  // AUD-013: αντίδραση σε αλλαγή auth state μετά την εκκίνηση.
+  // Η πλοήγηση ανήκει στο composition root· ο watcher καλεί τα callbacks
+  // post-frame και επαναλαμβάνει αν ο navigator δεν είναι έτοιμος.
+  final authSessionWatcher = AuthSessionWatcher.instance;
+  authSessionWatcher.onSessionExpired = () {
+    final navigator = navigatorKey.currentState;
+    if (navigator == null) return false;
+    navigator.pushAndRemoveUntil(
+      PageRouteBuilder(
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+        pageBuilder: (_, _, _) => const LoginRegisterPage(
+          initialMessage: MessagePolicy.sessionExpired,
+        ),
+      ),
+      (route) => false,
+    );
+    return true;
+  };
+  authSessionWatcher.onAccountSwitched = () {
+    final navigator = navigatorKey.currentState;
+    if (navigator == null) return false;
+    navigator.pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const AppStart()),
+      (route) => false,
+    );
+    return true;
+  };
+
   DebugConfig.startup("runApp starting");
   runApp(
     MultiProvider(
@@ -333,6 +366,7 @@ Future<void> _bootstrap({
       child: const MyApp(),
     ),
   );
+  AuthSessionWatcher.instance.start();
 }
 
 class MyApp extends StatelessWidget {

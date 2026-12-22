@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:family_economy/core/data/schema.dart';
 import 'package:family_economy/core/data/user_doc_policy.dart';
 import 'package:family_economy/core/errors/user_message_exception.dart';
+import 'package:family_economy/core/services/auth_session_watcher.dart';
 import 'package:family_economy/core/services/deletion_guard_service.dart';
 import 'package:family_economy/core/services/session_cleanup_service.dart';
 import 'package:family_economy/core/services/session_lock_service.dart';
@@ -287,6 +288,7 @@ class AuthService {
     await DeletionGuardService.instance.detach();
     SessionLockService.instance.detach();
 
+    AuthSessionWatcher.instance.markExpectedSignOut(uid);
     try {
       await _auth.signOut();
     } catch (e) {
@@ -294,6 +296,7 @@ class AuthService {
         await _finishSignOut(cleanup, uid);
         return;
       }
+      AuthSessionWatcher.instance.clearExpectedSignOut(uid);
       await cleanup.cancelPending();
       rethrow;
     }
@@ -350,6 +353,7 @@ class AuthService {
     final cleanup = SessionCleanupService.instance;
     await cleanup.markPending(SessionCleanupMode.deletion, uid);
 
+    AuthSessionWatcher.instance.markExpectedSignOut(uid);
     try {
       await user.delete();
     } on FirebaseAuthException catch (e) {
@@ -357,6 +361,7 @@ class AuthService {
         await _finishDeletion(cleanup, uid);
         return;
       }
+      AuthSessionWatcher.instance.clearExpectedSignOut(uid);
       await cleanup.cancelPending();
       throw AuthFlowException(mapFirebaseError(e), code: e.code);
     } catch (e) {
@@ -364,6 +369,7 @@ class AuthService {
         await _finishDeletion(cleanup, uid);
         return;
       }
+      AuthSessionWatcher.instance.clearExpectedSignOut(uid);
       await cleanup.cancelPending();
       rethrow;
     }

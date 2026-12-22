@@ -33,7 +33,11 @@ import 'package:family_economy/services/notifications_service.dart';
 import 'package:family_economy/providers/tags_provider.dart';
 
 class LoginRegisterPage extends StatefulWidget {
-  const LoginRegisterPage({super.key});
+  const LoginRegisterPage({super.key, this.initialMessage});
+
+  /// AUD-013: μήνυμα προσγείωσης (π.χ. λήξη συνεδρίας)· υπερισχύει μόνο
+  /// όταν δεν υπάρχει εκκρεμές μήνυμα από το `DeletionGuardService`.
+  final String? initialMessage;
 
   @override
   State<LoginRegisterPage> createState() => _LoginRegisterPageState();
@@ -65,8 +69,13 @@ class _LoginRegisterPageState extends State<LoginRegisterPage> {
     _passwordController = TextEditingController();
     _confirmPassController = TextEditingController();
 
-    // SEC-006a: μήνυμα από το κλείδωμα της προηγούμενης συνεδρίας.
-    _errorMessage = DeletionGuardService.instance.takeMessage();
+    // SEC-006a/AUD-013: μήνυμα από το κλείδωμα της προηγούμενης συνεδρίας·
+    // αν δεν υπάρχει, ισχύει το μήνυμα της πλοήγησης (π.χ. λήξη συνεδρίας).
+    final pendingMessage = DeletionGuardService.instance.takeMessage();
+    _errorMessage = pendingMessage ?? widget.initialMessage;
+    if (pendingMessage == null && widget.initialMessage != null) {
+      AccessibilityService.announceError(widget.initialMessage!);
+    }
   }
 
   void _togglePasswordVisibility() {
