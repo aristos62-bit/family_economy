@@ -849,35 +849,39 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
     DateTime? date,
     void Function(DateTime) onSelected,
     VoidCallback onChanged,
-  ) => _buildCard(
-    context,
-    Semantics(
-      label: 'Επιλογή ημερομηνίας $label',
-      hint: 'Επιλέξτε ημερομηνία για το πεδίο $label',
-      button: true,
-      child: InkWell(
-        onTap: () async {
-          final d = await showDatePicker(
-            context: context,
-            initialDate: date ?? DateTime.now(),
-            firstDate: DateTime(2020),
-            lastDate: DateTime(2030),
-          );
-          if (d != null) {
-            onSelected(d);
-            setState(() {});
-            onChanged();
-          }
-        },
-        child: InputDecorator(
-          decoration: const InputDecoration(
-            border: InputBorder.none,
-          ).copyWith(labelText: label),
-          child: Text(date == null ? 'Επιλέξτε' : _formatDateLabel(date)),
+  ) {
+    Future<void> pickDate() async {
+      final d = await showDatePicker(
+        context: context,
+        initialDate: date ?? DateTime.now(),
+        firstDate: DateTime(2020),
+        lastDate: DateTime(2030),
+      );
+      if (d != null) {
+        onSelected(d);
+        setState(() {});
+        onChanged();
+      }
+    }
+
+    return _buildCard(
+      context,
+      AccessibilityService.semanticButton(
+        label: 'Επιλογή ημερομηνίας $label',
+        hint: 'Επιλέξτε ημερομηνία για το πεδίο $label',
+        onPressed: pickDate,
+        child: InkWell(
+          onTap: pickDate,
+          child: InputDecorator(
+            decoration: const InputDecoration(
+              border: InputBorder.none,
+            ).copyWith(labelText: label),
+            child: Text(date == null ? 'Επιλέξτε' : _formatDateLabel(date)),
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   /// ------------------------------------------------------------
   ///  Euro TextField (ίδια λειτουργία καθαρισμού)
@@ -1588,12 +1592,11 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                     Row(
                       children: [
                         Expanded(
-                          child: Semantics(
+                          child: AccessibilityService.semanticMaterialButton(
                             label: 'Ακύρωση',
                             hint:
                                 'Επιστρέφει χωρίς αποθήκευση του προϋπολογισμού',
-                            button: true,
-                            child: ElevatedButton(
+                            button: ElevatedButton(
                               onPressed: () => Navigator.pop(context),
                               style: ElevatedButton.styleFrom(
                                 backgroundColor: Theme.of(
@@ -1609,12 +1612,11 @@ class _InputBudgetPageState extends State<InputBudgetPage> {
                         ),
                         const SizedBox(width: 16),
                         Expanded(
-                          child: Semantics(
+                          child: AccessibilityService.semanticMaterialButton(
                             label: 'Αποθήκευση προϋπολογισμού',
                             hint:
                                 'Αποθηκεύει τον προϋπολογισμό και επιστρέφει στην προηγούμενη οθόνη',
-                            button: true,
-                            child: ElevatedButton(
+                            button: ElevatedButton(
                               onPressed: _isSubmitting
                                   ? null
                                   : () => _saveBudget(

@@ -194,9 +194,13 @@ class GeneralViewPageState extends State<GeneralViewPage> {
     final brightness = Theme.of(context).brightness;
 
     return Semantics(
+      container: true,
       button: true,
-      label: 'Επιλογή περιόδου $period',
       selected: isSelected,
+      enabled: true,
+      label: 'Επιλογή περιόδου $period',
+      excludeSemantics: true,
+      onTap: () => Navigator.pop(context, period),
       child: InkWell(
         onTap: () => Navigator.pop(context, period),
         child: Container(
@@ -271,7 +275,7 @@ class GeneralViewPageState extends State<GeneralViewPage> {
       final options = ['Σήμερα', 'Εβδομάδα', 'Μήνας', 'Έτος', 'Προσαρμοσμένο'];
 
       AccessibilityService.announcePolite(
-        'Άνοιξε διάλογος επιλογής περιόδου. Τρέχουσα: ${_formatPeriodLabel(selectedPeriod)}',
+        'Άνοιξε διάλογος επιλογής περιόδου. Επιλεγμένη περίοδος: ${_formatPeriodLabel(selectedPeriod)}',
       );
 
       final result = await showDialog<String>(
@@ -290,23 +294,25 @@ class GeneralViewPageState extends State<GeneralViewPage> {
               children: [
                 ...options.map((opt) {
                   if (opt == 'Προσαρμοσμένο') {
-                    return Semantics(
-                      button: true,
+                    Future<void> selectCustomPeriod() async {
+                      Navigator.pop(ctx);
+                      final customRange = await _pickCustomRange();
+                      if (customRange != null) {
+                        final customPeriod =
+                            'Custom_${customRange['start']}_${customRange['end']}';
+                        onPeriodChanged(customPeriod);
+                        AccessibilityService.announcePolite(
+                          'Επιλέχθηκε προσαρμοσμένη περίοδος: ${_formatPeriodLabel(customPeriod)}',
+                        );
+                      }
+                    }
+
+                    return AccessibilityService.semanticButton(
                       label: 'Επιλογή προσαρμοσμένης περιόδου',
                       hint: 'Ανοίγει επιλογή ημερομηνιών για προσαρμοσμένη περίοδο',
+                      onPressed: selectCustomPeriod,
                       child: InkWell(
-                        onTap: () async {
-                          Navigator.pop(ctx);
-                          final customRange = await _pickCustomRange();
-                          if (customRange != null) {
-                            final customPeriod =
-                                'Custom_${customRange['start']}_${customRange['end']}';
-                            onPeriodChanged(customPeriod);
-                            AccessibilityService.announcePolite(
-                              'Επιλέχθηκε προσαρμοσμένη περίοδος: ${_formatPeriodLabel(customPeriod)}',
-                            );
-                          }
-                        },
+                        onTap: selectCustomPeriod,
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                             vertical: 14,
@@ -349,10 +355,9 @@ class GeneralViewPageState extends State<GeneralViewPage> {
             ),
           ),
           actions: [
-            Semantics(
-              button: true,
+            AccessibilityService.semanticMaterialButton(
               label: 'Κλείσιμο χωρίς αλλαγή',
-              child: TextButton(
+              button: TextButton(
                 onPressed: () => Navigator.pop(ctx),
                 child: Text(
                   'Ακύρωση',
@@ -408,7 +413,7 @@ class GeneralViewPageState extends State<GeneralViewPage> {
                     const SizedBox(width: 8),
                     Semantics(
                       button: true,
-                      label: 'Αλλαγή περιόδου. Τρέχουσα: ${_formatPeriodLabel(selectedPeriod)}',
+                      label: 'Αλλαγή περιόδου. Επιλεγμένη περίοδος: ${_formatPeriodLabel(selectedPeriod)}',
                       excludeSemantics: true,
                       child: TextButton.icon(
                         onPressed: showPeriodDialog,

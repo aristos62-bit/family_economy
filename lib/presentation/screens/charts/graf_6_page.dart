@@ -325,12 +325,17 @@ class _Graf6PageState extends State<Graf6Page> {
     final isSelected = _filterType == value;
 
     return Semantics(
+      container: true,
       button: true,
       label: 'Φίλτρο $label',
       hint: 'Πατήστε για να φιλτράρετε τις κινήσεις ως $label',
       selected: isSelected,
+      enabled: true,
+      excludeSemantics: true,
+      onTap: () => _onFilterChanged(value),
       child: FilterChip(
         selected: isSelected,
+        onSelected: (_) => _onFilterChanged(value),
         label: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -354,7 +359,6 @@ class _Graf6PageState extends State<Graf6Page> {
             ),
           ],
         ),
-        onSelected: (_) => _onFilterChanged(value),
         backgroundColor: ColorsUI.getSurface(brightness),
         selectedColor: ColorsUI.getPrimary(brightness).withValues(alpha: 0.15),
         checkmarkColor: ColorsUI.getPrimary(brightness),

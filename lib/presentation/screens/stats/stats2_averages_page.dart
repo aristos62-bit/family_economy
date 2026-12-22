@@ -1072,10 +1072,9 @@ class _Stats2AveragesPageState extends State<Stats2AveragesPage> {
       surfaceTintColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
-      leading: Semantics(
-        button: true,
+      leading: AccessibilityService.semanticIconButton(
         label: 'Πίσω',
-        child: IconButton(
+        button: IconButton(
           icon: const ExcludeSemantics(child: Icon(Icons.arrow_back)),
           onPressed: () => Navigator.pop(context),
         ),
@@ -1091,10 +1090,9 @@ class _Stats2AveragesPageState extends State<Stats2AveragesPage> {
         ),
       ),
       actions: [
-        Semantics(
-          button: true,
+        AccessibilityService.semanticIconButton(
           label: 'Εξαγωγή σε Excel',
-          child: IconButton(
+          button: IconButton(
             icon: ExcludeSemantics(
               child: Icon(
                 Icons.table_chart,
@@ -1105,10 +1103,9 @@ class _Stats2AveragesPageState extends State<Stats2AveragesPage> {
             onPressed: _exportToExcel,
           ),
         ),
-        Semantics(
-          button: true,
+        AccessibilityService.semanticIconButton(
           label: 'Εξαγωγή σε PDF',
-          child: IconButton(
+          button: IconButton(
             icon: ExcludeSemantics(
               child: Icon(
                 Icons.picture_as_pdf,
@@ -1149,9 +1146,10 @@ class _Stats2AveragesPageState extends State<Stats2AveragesPage> {
             const SizedBox(height: 10),
             Row(children: [
               Expanded(
-                child: Semantics(
-                  button: true,
-                  label: 'Ημερομηνία από. ${_fromDate == null ? 'Μη επιλεγμένη' : _dateFormat.format(_fromDate!)}',
+                child: AccessibilityService.semanticButton(
+                  label:
+                      'Ημερομηνία από. ${_fromDate == null ? 'Μη επιλεγμένη' : _dateFormat.format(_fromDate!)}',
+                  onPressed: () => _pickDate(isFrom: true),
                   child: InkWell(
                     onTap: () => _pickDate(isFrom: true),
                     child: InputDecorator(
@@ -1172,9 +1170,10 @@ class _Stats2AveragesPageState extends State<Stats2AveragesPage> {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: Semantics(
-                  button: true,
-                  label: 'Ημερομηνία έως. ${_toDate == null ? 'Μη επιλεγμένη' : _dateFormat.format(_toDate!)}',
+                child: AccessibilityService.semanticButton(
+                  label:
+                      'Ημερομηνία έως. ${_toDate == null ? 'Μη επιλεγμένη' : _dateFormat.format(_toDate!)}',
+                  onPressed: () => _pickDate(isFrom: false),
                   child: InkWell(
                     onTap: () => _pickDate(isFrom: false),
                     child: InputDecorator(

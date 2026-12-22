@@ -256,9 +256,13 @@ class _ViewOptionPageState extends State<ViewOptionPage> {
           children: _periodOptions.map((p) {
             final isSelected = p == currentPeriod;
             return Semantics(
+              container: true,
               button: true,
-              label: 'Επιλογή περιόδου $p',
               selected: isSelected,
+              enabled: true,
+              label: 'Επιλογή περιόδου $p',
+              excludeSemantics: true,
+              onTap: () => Navigator.pop(context, p),
               child: InkWell(
                 onTap: () => Navigator.pop(context, p),
                 child: Container(

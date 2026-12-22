@@ -888,11 +888,14 @@ class CategoriesProvider extends ChangeNotifier {
       final normalizedKey = CategoryLifecyclePolicy.nameKey(
         validation.normalizedName,
       );
-      if (_hasDuplicateCategory(
-        existing.type,
-        normalizedKey,
-        exceptUuid: categoryId,
-      )) {
+      final unchangedName =
+          CategoryLifecyclePolicy.nameKey(existing.name) == normalizedKey;
+      if (!unchangedName &&
+          _hasDuplicateCategory(
+            existing.type,
+            normalizedKey,
+            exceptUuid: categoryId,
+          )) {
         return const CategoryWriteResult.rejected(
           CategoryWriteRejection.duplicateCategoryName,
         );
@@ -930,11 +933,16 @@ class CategoriesProvider extends ChangeNotifier {
     final normalizedKey = CategoryLifecyclePolicy.nameKey(
       validation.normalizedName,
     );
-    if (_hasDuplicateSubcategory(
-      categoryId,
-      normalizedKey,
-      exceptUuid: subcategoryId,
-    )) {
+    final existing = findSubcategoryByUuid(categoryId, subcategoryId);
+    final unchangedName =
+        existing != null &&
+            CategoryLifecyclePolicy.nameKey(existing.name) == normalizedKey;
+    if (!unchangedName &&
+        _hasDuplicateSubcategory(
+          categoryId,
+          normalizedKey,
+          exceptUuid: subcategoryId,
+        )) {
       return const CategoryWriteResult.rejected(
         CategoryWriteRejection.duplicateSubcategoryName,
       );

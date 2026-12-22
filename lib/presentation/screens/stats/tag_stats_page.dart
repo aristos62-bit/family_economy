@@ -166,11 +166,14 @@ class _TagStatsPageState extends State<TagStatsPage> {
   // HELPERS – ACCOUNTS (ΝΕΟ)
   // ──────────────────────────────────────────────────────────
 
-  void _onToggleAccount(String accountId, bool? value) {
+  void _onToggleAccount(String accountId, bool? value, String name) {
     setState(() {
       _selectedAccounts[accountId] = value ?? false;
       _lastReportRows = [];
     });
+    AccessibilityService.announcePolite(
+      (value ?? false) ? '$name επιλέχθηκε' : '$name αποεπιλέχθηκε',
+    );
   }
 
   bool _hasSelectedAccounts() => _selectedAccounts.values.any((v) => v == true);
@@ -179,11 +182,22 @@ class _TagStatsPageState extends State<TagStatsPage> {
   // HELPERS – TAGS
   // ──────────────────────────────────────────────────────────
 
-  void _onToggleTag(String tagId, bool? value) {
+  void _onToggleTag(String tagId, bool? value, String name) {
     setState(() {
       _selectedTags[tagId] = value ?? false;
       _lastReportRows = [];
     });
+    AccessibilityService.announcePolite(
+      (value ?? false) ? '$name επιλέχθηκε' : '$name αποεπιλέχθηκε',
+    );
+  }
+
+  void _onToggleComments(bool? value) {
+    final next = value ?? !_includeComments;
+    setState(() => _includeComments = next);
+    AccessibilityService.announcePolite(
+      next ? 'Συμπερίληψη σχολίων ενεργή' : 'Συμπερίληψη σχολίων ανενεργή',
+    );
   }
 
   void _selectAllTags(List<TagModel> tags) {
@@ -576,19 +590,17 @@ class _TagStatsPageState extends State<TagStatsPage> {
             ),
           ),
           actions: [
-            Semantics(
-              button: true,
+            AccessibilityService.semanticMaterialButton(
               label: 'Εξαγωγή σε Excel',
-              child: TextButton.icon(
+              button: TextButton.icon(
                 onPressed: _exportToExcel,
                 icon: const ExcludeSemantics(child: Icon(Icons.table_chart)),
                 label: const Text('Excel'),
               ),
             ),
-            Semantics(
-              button: true,
+            AccessibilityService.semanticMaterialButton(
               label: 'Εξαγωγή σε PDF',
-              child: TextButton.icon(
+              button: TextButton.icon(
                 onPressed: _exportToPdf,
                 icon: const ExcludeSemantics(child: Icon(Icons.picture_as_pdf)),
                 label: const Text('PDF'),
@@ -1260,9 +1272,9 @@ class _TagStatsPageState extends State<TagStatsPage> {
       ),
       child: Row(
         children: [
-          Semantics(
-            button: true,
+          AccessibilityService.semanticButton(
             label: 'Πίσω',
+            onPressed: () => Navigator.pop(context),
             child: InkWell(
               onTap: () => Navigator.pop(context),
               borderRadius: BorderRadius.circular(20),
@@ -1557,11 +1569,11 @@ class _TagStatsPageState extends State<TagStatsPage> {
             Row(
               children: [
                 Expanded(
-                  child: Semantics(
-                    button: true,
+                  child: AccessibilityService.semanticButton(
                     label:
                         'Ημερομηνία από. '
                         '${_fromDate == null ? 'Μη επιλεγμένη' : _dateFormat.format(_fromDate!)}',
+                    onPressed: () => _pickDate(isFrom: true),
                     child: InkWell(
                       onTap: () => _pickDate(isFrom: true),
                       child: InputDecorator(
@@ -1586,11 +1598,11 @@ class _TagStatsPageState extends State<TagStatsPage> {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Semantics(
-                    button: true,
+                  child: AccessibilityService.semanticButton(
                     label:
                         'Ημερομηνία έως. '
                         '${_toDate == null ? 'Μη επιλεγμένη' : _dateFormat.format(_toDate!)}',
+                    onPressed: () => _pickDate(isFrom: false),
                     child: InkWell(
                       onTap: () => _pickDate(isFrom: false),
                       child: InputDecorator(
@@ -1654,14 +1666,15 @@ class _TagStatsPageState extends State<TagStatsPage> {
             Row(
               children: [
                 Expanded(
-                  child: Semantics(
+                  child: AccessibilityService.semanticButton(
                     label:
                         'Έσοδα, '
                         '${_movementType == 'income' ? 'επιλεγμένο' : 'μη επιλεγμένο'}',
+                    onPressed: () => _onToggleMovementType('income'),
                     child: CheckboxListTile(
                       dense: true,
                       controlAffinity: ListTileControlAffinity.leading,
-                      title: const ExcludeSemantics(child: Text('Έσοδα')),
+                      title: const Text('Έσοδα'),
                       value: _movementType == 'income',
                       activeColor: ColorsUI.getIncomeColor(context.brightness),
                       onChanged: (_) => _onToggleMovementType('income'),
@@ -1669,14 +1682,15 @@ class _TagStatsPageState extends State<TagStatsPage> {
                   ),
                 ),
                 Expanded(
-                  child: Semantics(
+                  child: AccessibilityService.semanticButton(
                     label:
                         'Έξοδα, '
                         '${_movementType == 'expense' ? 'επιλεγμένο' : 'μη επιλεγμένο'}',
+                    onPressed: () => _onToggleMovementType('expense'),
                     child: CheckboxListTile(
                       dense: true,
                       controlAffinity: ListTileControlAffinity.leading,
-                      title: const ExcludeSemantics(child: Text('Έξοδα')),
+                      title: const Text('Έξοδα'),
                       value: _movementType == 'expense',
                       activeColor: ColorsUI.getExpenseColor(context.brightness),
                       onChanged: (_) => _onToggleMovementType('expense'),
@@ -1725,17 +1739,27 @@ class _TagStatsPageState extends State<TagStatsPage> {
               final selected = _selectedAccounts[acc.uuid] ?? false;
               final balanceText =
                   'Υπόλοιπο: ${CurrencyFormatter.format(acc.currentBalance)}';
-              return CheckboxListTile(
-                dense: true,
-                controlAffinity: ListTileControlAffinity.leading,
-                title: Text(acc.name),
-                subtitle: Text(
-                  acc.isArchived
-                      ? '$balanceText · Αρχειοθετημένος'
-                      : balanceText,
+              return AccessibilityService.semanticButton(
+                label:
+                    '${acc.name}'
+                    '${acc.isArchived ? ', Αρχειοθετημένος' : ''}, '
+                    '$balanceText, '
+                    '${selected ? 'επιλεγμένο' : 'μη επιλεγμένο'}',
+                onPressed: () =>
+                    _onToggleAccount(acc.uuid, !selected, acc.name),
+                child: CheckboxListTile(
+                  dense: true,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(acc.name),
+                  subtitle: Text(
+                    acc.isArchived
+                        ? '$balanceText · Αρχειοθετημένος'
+                        : balanceText,
+                  ),
+                  value: selected,
+                  onChanged: (val) =>
+                      _onToggleAccount(acc.uuid, val, acc.name),
                 ),
-                value: selected,
-                onChanged: (val) => _onToggleAccount(acc.uuid, val),
               );
             }),
           ],
@@ -1787,10 +1811,9 @@ class _TagStatsPageState extends State<TagStatsPage> {
                 ),
                 Row(
                   children: [
-                    Semantics(
-                      button: true,
+                    AccessibilityService.semanticMaterialButton(
                       label: 'Επιλογή όλων tags',
-                      child: TextButton(
+                      button: TextButton(
                         onPressed: () => _selectAllTags(tags),
                         style: TextButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -1804,10 +1827,9 @@ class _TagStatsPageState extends State<TagStatsPage> {
                         ),
                       ),
                     ),
-                    Semantics(
-                      button: true,
+                    AccessibilityService.semanticMaterialButton(
                       label: 'Καθαρισμός επιλογής tags',
-                      child: TextButton(
+                      button: TextButton(
                         onPressed: () => _clearAllTags(tags),
                         style: TextButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -1840,37 +1862,36 @@ class _TagStatsPageState extends State<TagStatsPage> {
                 tagColor = context.cPrimary;
               }
 
-              return Semantics(
+              return AccessibilityService.semanticButton(
                 label:
                     '${tag.name}, '
                     '${selected ? 'επιλεγμένο' : 'μη επιλεγμένο'}',
+                onPressed: () => _onToggleTag(tag.uuid, !selected, tag.name),
                 child: CheckboxListTile(
                   dense: true,
                   controlAffinity: ListTileControlAffinity.leading,
                   activeColor: tagColor,
                   value: selected,
-                  onChanged: (val) => _onToggleTag(tag.uuid, val),
-                  title: ExcludeSemantics(
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 12,
-                          height: 12,
-                          decoration: BoxDecoration(
-                            color: tagColor,
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: context.cText2.withValues(alpha: 0.30),
-                            ),
+                  onChanged: (val) => _onToggleTag(tag.uuid, val, tag.name),
+                  title: Row(
+                    children: [
+                      Container(
+                        width: 12,
+                        height: 12,
+                        decoration: BoxDecoration(
+                          color: tagColor,
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: context.cText2.withValues(alpha: 0.30),
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Text(
-                          tag.name,
-                          style: TextStyle(color: context.cText, fontSize: 14),
-                        ),
-                      ],
-                    ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        tag.name,
+                        style: TextStyle(color: context.cText, fontSize: 14),
+                      ),
+                    ],
                   ),
                 ),
               );
@@ -2015,14 +2036,15 @@ class _TagStatsPageState extends State<TagStatsPage> {
       elevation: 2,
       color: context.cSurface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: Semantics(
+      child: AccessibilityService.semanticButton(
         label:
-            'Συμπερίληψη σχολίων, '
-            '${_includeComments ? 'ενεργό' : 'ανενεργό'}',
+            'Συμπερίληψη Σχολίων, '
+            '${_includeComments ? 'επιλεγμένο' : 'μη επιλεγμένο'}',
+        onPressed: () => _onToggleComments(!_includeComments),
         child: CheckboxListTile(
           dense: true,
           controlAffinity: ListTileControlAffinity.leading,
-          title: const ExcludeSemantics(child: Text('Συμπερίληψη Σχολίων')),
+          title: const Text('Συμπερίληψη Σχολίων'),
           subtitle: ExcludeSemantics(
             child: Text(
               'Εμφάνιση σχολίων κινήσεων στο report',
@@ -2030,7 +2052,7 @@ class _TagStatsPageState extends State<TagStatsPage> {
             ),
           ),
           value: _includeComments,
-          onChanged: (val) => setState(() => _includeComments = val ?? false),
+          onChanged: _onToggleComments,
         ),
       ),
     );
@@ -2164,11 +2186,9 @@ class _TagStatsPageState extends State<TagStatsPage> {
   }) {
     final onPrimary = context.cOnPrimary;
     return Center(
-      child: Semantics(
-        button: true,
+      child: AccessibilityService.semanticMaterialButton(
         label: 'Δημιουργία αναφοράς από Tags',
-        enabled: canGenerate && !_isGenerating,
-        child: ElevatedButton.icon(
+        button: ElevatedButton.icon(
           style: ElevatedButton.styleFrom(
             backgroundColor: canGenerate ? context.cPrimary : Colors.grey,
             foregroundColor: canGenerate ? onPrimary : Colors.white,

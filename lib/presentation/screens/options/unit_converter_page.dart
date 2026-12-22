@@ -988,9 +988,9 @@ class _ConverterPageState extends State<ConverterPage>
 
                 // SWAP
                 Center(
-                  child: Semantics(
-                    button: true,
+                  child: AccessibilityService.semanticButton(
                     label: 'Αντιστροφή μονάδων',
+                    onPressed: onSwap,
                     child: InkWell(
                       onTap: onSwap,
                       borderRadius: BorderRadius.circular(24),
@@ -1253,6 +1253,19 @@ class _ConverterPageState extends State<ConverterPage>
     final toName = _currencyNames[_toCurrency] ?? _toCurrency;
     final resultText = _toCurrCtrl.text.isNotEmpty ? _toCurrCtrl.text : '—';
 
+    void swapCurrencies() {
+      setState(() {
+        final tmp = _fromCurrency;
+        _fromCurrency = _toCurrency;
+        _toCurrency = tmp;
+        final tv = _fromCurrCtrl.text;
+        _fromCurrCtrl.text = _toCurrCtrl.text;
+        _toCurrCtrl.text = tv;
+        _currFromFocus = true;
+        _calcCurrency();
+      });
+    }
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -1320,10 +1333,9 @@ class _ConverterPageState extends State<ConverterPage>
                     ),
                   )
                 else
-                  Semantics(
-                    button: true,
+                  AccessibilityService.semanticIconButton(
                     label: 'Ανανέωση ισοτιμιών',
-                    child: IconButton(
+                    button: IconButton(
                       icon: Icon(
                         Icons.refresh_rounded,
                         color: _ratesUpdatedAt != null ? successColor : primary,
@@ -1448,20 +1460,11 @@ class _ConverterPageState extends State<ConverterPage>
 
             // Swap button
             Center(
-              child: Semantics(
-                button: true,
+              child: AccessibilityService.semanticButton(
                 label: 'Αντιστροφή νομισμάτων',
+                onPressed: swapCurrencies,
                 child: InkWell(
-                  onTap: () => setState(() {
-                    final tmp = _fromCurrency;
-                    _fromCurrency = _toCurrency;
-                    _toCurrency = tmp;
-                    final tv = _fromCurrCtrl.text;
-                    _fromCurrCtrl.text = _toCurrCtrl.text;
-                    _toCurrCtrl.text = tv;
-                    _currFromFocus = true;
-                    _calcCurrency();
-                  }),
+                  onTap: swapCurrencies,
                   borderRadius: BorderRadius.circular(28),
                   child: Container(
                     margin: const EdgeInsets.symmetric(vertical: 6),
@@ -1563,10 +1566,9 @@ class _ConverterPageState extends State<ConverterPage>
                   ),
                   const SizedBox(height: 14),
                   // Αντιγραφή button
-                  Semantics(
-                    button: true,
+                  AccessibilityService.semanticMaterialButton(
                     label: 'Αντιγραφή αποτελέσματος',
-                    child: OutlinedButton.icon(
+                    button: OutlinedButton.icon(
                       onPressed: resultText == '—'
                           ? null
                           : () {
@@ -1739,6 +1741,45 @@ class _ConverterPageState extends State<ConverterPage>
     final successColor = isDark ? ColorsUI.successDark : ColorsUI.successLight;
     final connectivity = context.watch<ConnectivityService>();
 
+    Future<void> searchCrypto() async {
+      if (_cryptoCatalog.isEmpty) await _fetchCryptoCatalog();
+      if (!mounted) return;
+      final picked = await showModalBottomSheet<String>(
+        context: context,
+        backgroundColor: ColorsUI.getCard(brightness),
+        isScrollControlled: true,
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        builder: (_) => _CryptoSearchSheet(
+          catalog: _cryptoCatalog,
+          watchedIds: _watchedIds,
+          brightness: brightness,
+        ),
+      );
+      if (picked != null && !_watchedIds.contains(picked)) {
+        setState(() => _watchedIds.add(picked));
+        _saveWatchedIds();
+
+        // Περίμενε την υπόλοιπη ώρα του cooldown αντί να το μηδενίζεις
+        final now = DateTime.now();
+        final waitMs = _lastRefresh == null
+            ? 0
+            : (30000 -
+                      now.difference(_lastRefresh!).inMilliseconds)
+                  .clamp(0, 30000);
+
+        if (waitMs == 0) {
+          _refreshWatchedPrices();
+        } else {
+          DebugConfig.print('⏳ Νέο coin — refresh σε ${waitMs}ms');
+          Future.delayed(Duration(milliseconds: waitMs), () {
+            if (mounted) _refreshWatchedPrices();
+          });
+        }
+      }
+    }
+
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -1759,57 +1800,12 @@ class _ConverterPageState extends State<ConverterPage>
           const SizedBox(height: 8),
 
           // Κουμπί αναζήτησης / προσθήκης
-          Semantics(
-            button: true,
+          AccessibilityService.semanticButton(
             label: 'Αναζήτηση και προσθήκη crypto',
+            onPressed: _catalogLoading ? null : searchCrypto,
             child: InkWell(
               borderRadius: BorderRadius.circular(12),
-              onTap: _catalogLoading
-                  ? null
-                  : () async {
-                      if (_cryptoCatalog.isEmpty) await _fetchCryptoCatalog();
-                      if (!mounted) return;
-                      final picked = await showModalBottomSheet<String>(
-                        context: context,
-                        backgroundColor: ColorsUI.getCard(brightness),
-                        isScrollControlled: true,
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: BorderRadius.vertical(
-                            top: Radius.circular(20),
-                          ),
-                        ),
-                        builder: (_) => _CryptoSearchSheet(
-                          catalog: _cryptoCatalog,
-                          watchedIds: _watchedIds,
-                          brightness: brightness,
-                        ),
-                      );
-                      if (picked != null && !_watchedIds.contains(picked)) {
-                        setState(() => _watchedIds.add(picked));
-                        _saveWatchedIds();
-
-                        // Περίμενε την υπόλοιπη ώρα του cooldown αντί να το μηδενίζεις
-                        final now = DateTime.now();
-                        final waitMs = _lastRefresh == null
-                            ? 0
-                            : (30000 -
-                                      now
-                                          .difference(_lastRefresh!)
-                                          .inMilliseconds)
-                                  .clamp(0, 30000);
-
-                        if (waitMs == 0) {
-                          _refreshWatchedPrices();
-                        } else {
-                          DebugConfig.print(
-                            '⏳ Νέο coin — refresh σε ${waitMs}ms',
-                          );
-                          Future.delayed(Duration(milliseconds: waitMs), () {
-                            if (mounted) _refreshWatchedPrices();
-                          });
-                        }
-                      }
-                    },
+              onTap: _catalogLoading ? null : searchCrypto,
               child: Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
@@ -1890,10 +1886,9 @@ class _ConverterPageState extends State<ConverterPage>
                     ),
                   )
                 else
-                  Semantics(
-                    button: true,
+                  AccessibilityService.semanticIconButton(
                     label: 'Ανανέωση τιμών',
-                    child: IconButton(
+                    button: IconButton(
                       icon: Icon(
                         Icons.refresh_rounded,
                         color: primary,
@@ -2216,10 +2211,9 @@ class _ConverterPageState extends State<ConverterPage>
 
                           if (result != '—' && result != '0') ...[
                             const SizedBox(height: 10),
-                            Semantics(
-                              button: true,
+                            AccessibilityService.semanticMaterialButton(
                               label: 'Αντιγραφή αποτελέσματος',
-                              child: OutlinedButton.icon(
+                              button: OutlinedButton.icon(
                                 onPressed: () {
                                   Clipboard.setData(
                                     ClipboardData(text: result),
@@ -2805,9 +2799,13 @@ class _DirectionBtn extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
+      container: true,
       button: true,
       selected: selected,
+      enabled: true,
       label: label,
+      excludeSemantics: true,
+      onTap: onTap,
       child: GestureDetector(
         onTap: onTap,
         child: AnimatedContainer(
@@ -3044,10 +3042,15 @@ class _WatchedCryptoCard extends StatelessWidget {
     final chColor = up ? successColor : errorColor;
 
     return Semantics(
-      label:
-          '${item?.name ?? id}, τιμή ${item != null ? _fmtPrice(item!.price) : "φόρτωση"} EUR',
+      container: true,
       button: true,
+      enabled: true,
+      label:
+          '${item?.name ?? id}, τιμή ${item != null ? _fmtPrice(item!.price) : "φόρτωση"} EUR'
+          '${isSelectedFrom ? ", ΑΠΟ" : isSelectedTo ? ", ΣΕ" : ""}',
+      onTap: onSelect,
       child: GestureDetector(
+        excludeFromSemantics: true,
         onTap: onSelect,
         child: Container(
           margin: const EdgeInsets.only(bottom: 8),
@@ -3070,143 +3073,157 @@ class _WatchedCryptoCard extends StatelessWidget {
           child: Row(
             children: [
               if (item?.image != null)
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: Image.network(
-                    item!.image!,
-                    width: 34,
-                    height: 34,
-                    errorBuilder: (_, _, _) => _CryptoFallbackIcon(
-                      symbol: item!.symbol.isNotEmpty ? item!.symbol[0] : '?',
-                      primary: primary,
+                ExcludeSemantics(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: Image.network(
+                      item!.image!,
+                      width: 34,
+                      height: 34,
+                      errorBuilder: (_, _, _) => _CryptoFallbackIcon(
+                        symbol: item!.symbol.isNotEmpty ? item!.symbol[0] : '?',
+                        primary: primary,
+                      ),
                     ),
                   ),
                 )
               else
-                _CryptoFallbackIcon(
-                  symbol: (item?.symbol ?? id).isNotEmpty
-                      ? (item?.symbol ?? id)[0].toUpperCase()
-                      : '?',
-                  primary: primary,
+                ExcludeSemantics(
+                  child: _CryptoFallbackIcon(
+                    symbol: (item?.symbol ?? id).isNotEmpty
+                        ? (item?.symbol ?? id)[0].toUpperCase()
+                        : '?',
+                    primary: primary,
+                  ),
                 ),
 
               const SizedBox(width: 10),
 
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      item?.name ?? id,
-                      style: TextStyle(
-                        color: textPrimary,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
+                child: ExcludeSemantics(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item?.name ?? id,
+                        style: TextStyle(
+                          color: textPrimary,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
                       ),
-                    ),
-                    Text(
-                      item?.symbol ?? '',
-                      style: TextStyle(color: textSecondary, fontSize: 11),
-                    ),
-                  ],
+                      Text(
+                        item?.symbol ?? '',
+                        style: TextStyle(color: textSecondary, fontSize: 11),
+                      ),
+                    ],
+                  ),
                 ),
               ),
 
               if (item != null)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text(
-                      '${_fmtPrice(item!.price)} €',
-                      style: TextStyle(
-                        color: textPrimary,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
+                ExcludeSemantics(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        '${_fmtPrice(item!.price)} €',
+                        style: TextStyle(
+                          color: textPrimary,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 13,
+                        ),
                       ),
-                    ),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        ExcludeSemantics(
-                          child: Icon(
-                            up
-                                ? Icons.arrow_drop_up_rounded
-                                : Icons.arrow_drop_down_rounded,
-                            color: chColor,
-                            size: 15,
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          ExcludeSemantics(
+                            child: Icon(
+                              up
+                                  ? Icons.arrow_drop_up_rounded
+                                  : Icons.arrow_drop_down_rounded,
+                              color: chColor,
+                              size: 15,
+                            ),
                           ),
-                        ),
-                        Text(
-                          NumberDisplay.percent(
-                            item!.change24h.abs(),
-                            decimals: 2,
+                          Text(
+                            NumberDisplay.percent(
+                              item!.change24h.abs(),
+                              decimals: 2,
+                            ),
+                            style: TextStyle(
+                              color: chColor,
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
-                          style: TextStyle(
-                            color: chColor,
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                        ],
+                      ),
+                    ],
+                  ),
                 )
               else
-                Text(
-                  'Ενημέρωση...',
-                  style: TextStyle(
-                    color: ColorsUI.getPrimary(brightness),
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
+                ExcludeSemantics(
+                  child: Text(
+                    'Ενημέρωση...',
+                    style: TextStyle(
+                      color: ColorsUI.getPrimary(brightness),
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
 
               const SizedBox(width: 6),
 
               if (isSelectedFrom)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: primary.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    'ΑΠΟ',
-                    style: TextStyle(
-                      color: primary,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
+                ExcludeSemantics(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: primary.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      'ΑΠΟ',
+                      style: TextStyle(
+                        color: primary,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 )
               else if (isSelectedTo)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: infoColor.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(6),
-                  ),
-                  child: Text(
-                    'ΣΕ',
-                    style: TextStyle(
-                      color: infoColor,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
+                ExcludeSemantics(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: infoColor.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Text(
+                      'ΣΕ',
+                      style: TextStyle(
+                        color: infoColor,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ),
 
               const SizedBox(width: 4),
 
-              Semantics(
-                button: true,
+              AccessibilityService.semanticButton(
                 label: 'Αφαίρεση',
+                onPressed: onRemove,
                 child: InkWell(
                   onTap: onRemove,
                   borderRadius: BorderRadius.circular(12),

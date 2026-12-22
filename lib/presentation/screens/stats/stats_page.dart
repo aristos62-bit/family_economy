@@ -124,6 +124,11 @@ class _StatsPageState extends State<StatsPage> {
         }
       }
     });
+    AccessibilityService.announcePolite(
+      isFrom
+          ? 'Ημερομηνία από: ${_dateFormat.format(picked)}'
+          : 'Ημερομηνία έως: ${_dateFormat.format(picked)}',
+    );
   }
 
   void _onToggleMovementType(String type) {
@@ -139,6 +144,30 @@ class _StatsPageState extends State<StatsPage> {
       _expandedCategories.clear();
       _lastReportRows = [];
     });
+    AccessibilityService.announcePolite(
+      _movementType == null
+          ? 'Τύπος κινήσεων αποεπιλέχθηκε'
+          : (_movementType == 'income'
+                ? 'Επιλέχθηκαν Έσοδα'
+                : 'Επιλέχθηκαν Έξοδα'),
+    );
+  }
+
+  void _onToggleAccount(String accountId, bool? value, String name) {
+    setState(() {
+      _selection.setAccountSelection(accountId, value ?? false);
+    });
+    AccessibilityService.announcePolite(
+      (value ?? false) ? '$name επιλέχθηκε' : '$name αποεπιλέχθηκε',
+    );
+  }
+
+  void _onToggleComments(bool? value) {
+    final next = value ?? !_includeComments;
+    setState(() => _includeComments = next);
+    AccessibilityService.announcePolite(
+      next ? 'Συμπερίληψη σχολίων ενεργή' : 'Συμπερίληψη σχολίων ανενεργή',
+    );
   }
 
   void _toggleCategoryExpansion(String categoryId) {
@@ -151,10 +180,11 @@ class _StatsPageState extends State<StatsPage> {
   void _onCategoryChanged(
     String categoryId,
     bool? value, {
+    required String name,
     required List<SubcategoryModel> subs,
   }) {
+    final selected = value ?? false;
     setState(() {
-      final selected = value ?? false;
       _selection.setCategorySelection(
         categoryId,
         selected,
@@ -162,13 +192,17 @@ class _StatsPageState extends State<StatsPage> {
       );
       if (selected) _expandedCategories[categoryId] = true;
     });
+    AccessibilityService.announcePolite(
+      selected ? '$name επιλέχθηκε' : '$name αποεπιλέχθηκε',
+    );
   }
 
   void _onSubcategoryChanged(
     String categoryId,
     String subcategoryId,
-    bool? value,
-  ) {
+    bool? value, {
+    required String name,
+  }) {
     setState(() {
       _selection.setSubcategorySelection(
         categoryId,
@@ -176,6 +210,9 @@ class _StatsPageState extends State<StatsPage> {
         value ?? false,
       );
     });
+    AccessibilityService.announcePolite(
+      (value ?? false) ? '$name επιλέχθηκε' : '$name αποεπιλέχθηκε',
+    );
   }
 
   bool _hasSelectedSubcategories(
@@ -1101,9 +1138,9 @@ class _StatsPageState extends State<StatsPage> {
                   ),
                   child: Row(
                     children: [
-                      Semantics(
-                        button: true,
+                      AccessibilityService.semanticButton(
                         label: 'Πίσω',
+                        onPressed: () => Navigator.pop(context),
                         child: InkWell(
                           onTap: () => Navigator.pop(context),
                           child: Container(
@@ -1281,10 +1318,10 @@ class _StatsPageState extends State<StatsPage> {
             Row(
               children: [
                 Expanded(
-                  child: Semantics(
-                    button: true,
+                  child: AccessibilityService.semanticButton(
                     label:
-                        'Ημερομηνία από. Τρέχουσα: ${_fromDate == null ? 'Μη επιλεγμένη' : _dateFormat.format(_fromDate!)}',
+                        'Ημερομηνία από: ${_fromDate == null ? 'Μη επιλεγμένη' : _dateFormat.format(_fromDate!)}',
+                    onPressed: () => _pickDate(isFrom: true),
                     child: InkWell(
                       onTap: () => _pickDate(isFrom: true),
                       child: InputDecorator(
@@ -1309,10 +1346,10 @@ class _StatsPageState extends State<StatsPage> {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: Semantics(
-                    button: true,
+                  child: AccessibilityService.semanticButton(
                     label:
-                        'Ημερομηνία έως. Τρέχουσα: ${_toDate == null ? 'Μη επιλεγμένη' : _dateFormat.format(_toDate!)}',
+                        'Ημερομηνία έως: ${_toDate == null ? 'Μη επιλεγμένη' : _dateFormat.format(_toDate!)}',
+                    onPressed: () => _pickDate(isFrom: false),
                     child: InkWell(
                       onTap: () => _pickDate(isFrom: false),
                       child: InputDecorator(
@@ -1372,21 +1409,33 @@ class _StatsPageState extends State<StatsPage> {
             Row(
               children: [
                 Expanded(
-                  child: CheckboxListTile(
-                    dense: true,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    title: const Text('Έσοδα'),
-                    value: _movementType == 'income',
-                    onChanged: (_) => _onToggleMovementType('income'),
+                  child: AccessibilityService.semanticButton(
+                    label:
+                        'Έσοδα, '
+                        '${_movementType == 'income' ? 'επιλεγμένο' : 'μη επιλεγμένο'}',
+                    onPressed: () => _onToggleMovementType('income'),
+                    child: CheckboxListTile(
+                      dense: true,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: const Text('Έσοδα'),
+                      value: _movementType == 'income',
+                      onChanged: (_) => _onToggleMovementType('income'),
+                    ),
                   ),
                 ),
                 Expanded(
-                  child: CheckboxListTile(
-                    dense: true,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    title: const Text('Έξοδα'),
-                    value: _movementType == 'expense',
-                    onChanged: (_) => _onToggleMovementType('expense'),
+                  child: AccessibilityService.semanticButton(
+                    label:
+                        'Έξοδα, '
+                        '${_movementType == 'expense' ? 'επιλεγμένο' : 'μη επιλεγμένο'}',
+                    onPressed: () => _onToggleMovementType('expense'),
+                    child: CheckboxListTile(
+                      dense: true,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: const Text('Έξοδα'),
+                      value: _movementType == 'expense',
+                      onChanged: (_) => _onToggleMovementType('expense'),
+                    ),
                   ),
                 ),
               ],
@@ -1428,21 +1477,27 @@ class _StatsPageState extends State<StatsPage> {
                   _selection.selectedAccounts[acc.uuid] ?? false;
               final balanceText =
                   'Υπόλοιπο: ${CurrencyFormatter.format(acc.currentBalance)}';
-              return CheckboxListTile(
-                dense: true,
-                controlAffinity: ListTileControlAffinity.leading,
-                title: Text(acc.name),
-                subtitle: Text(
-                  acc.isArchived
-                      ? '$balanceText · Αρχειοθετημένος'
-                      : balanceText,
+              return AccessibilityService.semanticButton(
+                label:
+                    '${acc.name}'
+                    '${acc.isArchived ? ', Αρχειοθετημένος' : ''}, '
+                    '$balanceText, '
+                    '${selected ? 'επιλεγμένο' : 'μη επιλεγμένο'}',
+                onPressed: () =>
+                    _onToggleAccount(acc.uuid, !selected, acc.name),
+                child: CheckboxListTile(
+                  dense: true,
+                  controlAffinity: ListTileControlAffinity.leading,
+                  title: Text(acc.name),
+                  subtitle: Text(
+                    acc.isArchived
+                        ? '$balanceText · Αρχειοθετημένος'
+                        : balanceText,
+                  ),
+                  value: selected,
+                  onChanged: (val) =>
+                      _onToggleAccount(acc.uuid, val, acc.name),
                 ),
-                value: selected,
-                onChanged: (val) => setState(() =>
-                    _selection.setAccountSelection(
-                      acc.uuid,
-                      val ?? false,
-                    )),
               );
             }),
           ],
@@ -1492,22 +1547,36 @@ class _StatsPageState extends State<StatsPage> {
                   Row(
                     children: [
                       Expanded(
-                        child: CheckboxListTile(
-                          dense: true,
-                          controlAffinity: ListTileControlAffinity.leading,
-                          title: Text(cat.name),
-                          value: catSelected,
-                          onChanged: (val) =>
-                              _onCategoryChanged(cat.uuid, val, subs: subs),
+                        child: AccessibilityService.semanticButton(
+                          label:
+                              '${cat.name}, '
+                              '${catSelected ? 'επιλεγμένο' : 'μη επιλεγμένο'}',
+                          onPressed: () => _onCategoryChanged(
+                            cat.uuid,
+                            !catSelected,
+                            name: cat.name,
+                            subs: subs,
+                          ),
+                          child: CheckboxListTile(
+                            dense: true,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            title: Text(cat.name),
+                            value: catSelected,
+                            onChanged: (val) => _onCategoryChanged(
+                              cat.uuid,
+                              val,
+                              name: cat.name,
+                              subs: subs,
+                            ),
+                          ),
                         ),
                       ),
                       if (subs.isNotEmpty)
-                        Semantics(
-                          button: true,
+                        AccessibilityService.semanticIconButton(
                           label: isExpanded
                               ? 'Σύμπτυξη κατηγορίας ${cat.name}'
                               : 'Ανάπτυξη κατηγορίας ${cat.name}',
-                          child: IconButton(
+                          button: IconButton(
                             icon: ExcludeSemantics(
                               child: Icon(
                                 isExpanded
@@ -1532,19 +1601,31 @@ class _StatsPageState extends State<StatsPage> {
                                 false;
                             return Column(
                               children: [
-                                CheckboxListTile(
-                                  dense: true,
-                                  controlAffinity:
-                                      ListTileControlAffinity.leading,
-                                  title: Text(
-                                    s.name,
-                                    style: const TextStyle(fontSize: 12),
-                                  ),
-                                  value: selected,
-                                  onChanged: (val) => _onSubcategoryChanged(
+                                AccessibilityService.semanticButton(
+                                  label:
+                                      '${s.name}, '
+                                      '${selected ? 'επιλεγμένο' : 'μη επιλεγμένο'}',
+                                  onPressed: () => _onSubcategoryChanged(
                                     cat.uuid,
                                     s.uuid,
-                                    val,
+                                    !selected,
+                                    name: s.name,
+                                  ),
+                                  child: CheckboxListTile(
+                                    dense: true,
+                                    controlAffinity:
+                                        ListTileControlAffinity.leading,
+                                    title: Text(
+                                      s.name,
+                                      style: const TextStyle(fontSize: 12),
+                                    ),
+                                    value: selected,
+                                    onChanged: (val) => _onSubcategoryChanged(
+                                      cat.uuid,
+                                      s.uuid,
+                                      val,
+                                      name: s.name,
+                                    ),
                                   ),
                                 ),
                                 ExcludeSemantics(
@@ -1671,14 +1752,20 @@ class _StatsPageState extends State<StatsPage> {
       elevation: 2,
       color: context.cSurface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-      child: CheckboxListTile(
-        controlAffinity: ListTileControlAffinity.leading,
-        title: const Text('Σχόλια κινήσεων'),
-        subtitle: const Text(
-          'Αν επιλεγεί, στο report θα εμφανίζονται και τα σχόλια των κινήσεων',
+      child: AccessibilityService.semanticButton(
+        label:
+            'Σχόλια κινήσεων, '
+            '${_includeComments ? 'επιλεγμένο' : 'μη επιλεγμένο'}',
+        onPressed: () => _onToggleComments(!_includeComments),
+        child: CheckboxListTile(
+          controlAffinity: ListTileControlAffinity.leading,
+          title: const Text('Σχόλια κινήσεων'),
+          subtitle: const Text(
+            'Αν επιλεγεί, στο report θα εμφανίζονται και τα σχόλια των κινήσεων',
+          ),
+          value: _includeComments,
+          onChanged: _onToggleComments,
         ),
-        value: _includeComments,
-        onChanged: (val) => setState(() => _includeComments = val ?? false),
       ),
     );
   }
@@ -1816,11 +1903,9 @@ class _StatsPageState extends State<StatsPage> {
     final onPrimary = context.cOnPrimary;
 
     return Center(
-      child: Semantics(
-        button: true,
+      child: AccessibilityService.semanticMaterialButton(
         label: 'Δημιουργία αναφοράς',
-        enabled: canGenerate && !_isGenerating,
-        child: ElevatedButton.icon(
+        button: ElevatedButton.icon(
           style: ElevatedButton.styleFrom(
             backgroundColor: canGenerate ? context.cPrimary : Colors.grey,
             foregroundColor: canGenerate ? onPrimary : Colors.white,

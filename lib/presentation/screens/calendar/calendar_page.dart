@@ -253,7 +253,7 @@ class _CalendarPageState extends State<CalendarPage> {
           ),
 
           Semantics(
-            label: 'Τρέχων μήνας: ${_getMonthYearText(_selectedMonth)}',
+            label: 'Μήνας: ${_getMonthYearText(_selectedMonth)}',
             header: true,
             child: Text(
               _getMonthYearText(_selectedMonth),
@@ -1513,10 +1513,9 @@ class _TransactionListSheet extends StatelessWidget {
                   ).copyWith(fontWeight: FontWeight.w600),
                 ),
                 const Spacer(),
-                Semantics(
-                  button: true,
+                AccessibilityService.semanticIconButton(
                   label: 'Κλείσιμο',
-                  child: IconButton(
+                  button: IconButton(
                     onPressed: () => Navigator.pop(context),
                     icon: ExcludeSemantics(
                       child: Icon(

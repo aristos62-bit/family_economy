@@ -318,9 +318,9 @@ class _Stats3PageState extends State<Stats3Page> {
         child: Row(
           children: [
             // back
-            Semantics(
-              button: true,
+            AccessibilityService.semanticButton(
               label: 'Πίσω',
+              onPressed: () => Navigator.pop(context),
               child: InkWell(
                 onTap: () => Navigator.pop(context),
                 borderRadius: BorderRadius.circular(30),
@@ -359,10 +359,9 @@ class _Stats3PageState extends State<Stats3Page> {
               ),
             ),
             // Export actions
-            Semantics(
-              button: true,
+            AccessibilityService.semanticIconButton(
               label: 'Εξαγωγή σε Excel',
-              child: IconButton(
+              button: IconButton(
                 icon: ExcludeSemantics(
                   child: Icon(Icons.table_chart, color: context.cOnPrimary),
                 ),
@@ -370,10 +369,9 @@ class _Stats3PageState extends State<Stats3Page> {
                 onPressed: _exportToExcel,
               ),
             ),
-            Semantics(
-              button: true,
+            AccessibilityService.semanticIconButton(
               label: 'Εξαγωγή σε PDF',
-              child: IconButton(
+              button: IconButton(
                 icon: ExcludeSemantics(
                   child: Icon(Icons.picture_as_pdf, color: context.cOnPrimary),
                 ),
@@ -399,10 +397,9 @@ class _Stats3PageState extends State<Stats3Page> {
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Semantics(
-              button: true,
+            AccessibilityService.semanticIconButton(
               label: 'Προηγούμενο έτος',
-              child: IconButton(
+              button: IconButton(
                 icon: ExcludeSemantics(
                   child: Icon(
                     Icons.chevron_left,
@@ -429,11 +426,9 @@ class _Stats3PageState extends State<Stats3Page> {
               ),
             ),
             const SizedBox(width: 8),
-            Semantics(
-              button: true,
+            AccessibilityService.semanticIconButton(
               label: 'Επόμενο έτος',
-              enabled: canNext,
-              child: IconButton(
+              button: IconButton(
                 icon: ExcludeSemantics(
                   child: Icon(
                     Icons.chevron_right,
@@ -757,10 +752,9 @@ class _Stats3PageState extends State<Stats3Page> {
                   child: Row(
                     children: [
                       Expanded(
-                        child: Semantics(
-                          button: true,
+                        child: AccessibilityService.semanticMaterialButton(
                           label: 'Εξαγωγή σε Excel',
-                          child: OutlinedButton.icon(
+                          button: OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
                               foregroundColor: const Color(0xFF217346),
                               side: const BorderSide(
@@ -785,10 +779,9 @@ class _Stats3PageState extends State<Stats3Page> {
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: Semantics(
-                          button: true,
+                        child: AccessibilityService.semanticMaterialButton(
                           label: 'Εξαγωγή σε PDF',
-                          child: OutlinedButton.icon(
+                          button: OutlinedButton.icon(
                             style: OutlinedButton.styleFrom(
                               foregroundColor: ColorsUI.getError(
                                 context.brightness,

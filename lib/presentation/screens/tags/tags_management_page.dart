@@ -195,10 +195,9 @@ class _TagsManagementPageState extends State<TagsManagementPage> {
                         ).copyWith(color: ColorsUI.getError(brightness)),
                       ),
                     ),
-                    Semantics(
-                      button: true,
+                    AccessibilityService.semanticIconButton(
                       label: 'Κλείσιμο μηνύματος σφάλματος',
-                      child: IconButton(
+                      button: IconButton(
                         icon: ExcludeSemantics(
                           child: Icon(
                             Icons.close_rounded,
@@ -237,10 +236,9 @@ class _TagsManagementPageState extends State<TagsManagementPage> {
                     ),
                   ),
                   suffixIcon: _searchQuery.isNotEmpty
-                      ? Semantics(
-                          button: true,
+                      ? AccessibilityService.semanticIconButton(
                           label: 'Καθαρισμός αναζήτησης',
-                          child: IconButton(
+                          button: IconButton(
                             icon: ExcludeSemantics(
                               child: Icon(
                                 Icons.clear_rounded,

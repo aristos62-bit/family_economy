@@ -275,6 +275,21 @@ class PurchaseHistorySheet extends StatelessWidget {
       builder: (dialogCtx) {
         return StatefulBuilder(
           builder: (ctx, setDialogState) {
+            Future<void> pickEditDate() async {
+              final picked = await showDatePicker(
+                context: ctx,
+                initialDate: editDate.toLocal(),
+                firstDate: DateTime(2000),
+                lastDate: DateTime.now(),
+                helpText: 'Ημερομηνία αγοράς',
+                cancelText: 'Άκυρο',
+                confirmText: 'Επιλογή',
+              );
+              if (picked != null) {
+                setDialogState(() => editDate = picked);
+              }
+            }
+
             return AlertDialog(
               title: Row(
                 children: [
@@ -293,25 +308,12 @@ class PurchaseHistorySheet extends StatelessWidget {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Semantics(
-                      button: true,
+                    AccessibilityService.semanticButton(
                       label: 'Ημερομηνία: ${fmt.format(editDate.toLocal())}',
+                      onPressed: pickEditDate,
                       child: InkWell(
                         borderRadius: BorderRadius.circular(8),
-                        onTap: () async {
-                          final picked = await showDatePicker(
-                            context: ctx,
-                            initialDate: editDate.toLocal(),
-                            firstDate: DateTime(2000),
-                            lastDate: DateTime.now(),
-                            helpText: 'Ημερομηνία αγοράς',
-                            cancelText: 'Άκυρο',
-                            confirmText: 'Επιλογή',
-                          );
-                          if (picked != null) {
-                            setDialogState(() => editDate = picked);
-                          }
-                        },
+                        onTap: pickEditDate,
                         child: Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 12,

@@ -356,7 +356,7 @@ class _Graf5PageState extends State<Graf5Page> {
     }
 
     return Semantics(
-        label: 'Επιλογή κατηγορίας εξόδων. Τρέχουσα: $_selectedCategoryName',
+        label: 'Επιλογή κατηγορίας εξόδων. Επιλεγμένη κατηγορία: $_selectedCategoryName',
         hint: 'Πατήστε για αλλαγή κατηγορίας',
         child: SizedBox(                      // ← αυτό εδώ είναι το κλειδί
           width: 200,                         // ← δοκίμασε 260–320

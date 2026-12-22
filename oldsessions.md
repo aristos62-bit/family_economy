@@ -25,9 +25,9 @@
 | | |
 |---|---|
 | Έκδοση | **2.4.27+67** |
-| Τελευταίο κεφάλαιο | **132** — AUD-031: επιβεβαίωση αλλαγής νομίσματος |
-| Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1311/1311** · rules emulator ✅ **151/151** (2.4.26+66) · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.18+58) · apk release ✅ (2.4.21+61) · apk debug ✅ (2.4.27+67) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.14+54) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.27+67) |
-| Επόμενη εκκρεμότητα | καμία ενεργή προτεραιότητα audit · απομένουν **E128** (P3), **E111** (χωρίς προτεραιότητα) και **AUD-006-R4** (Low) · σύνολο **9 ανοιχτά** (6 από τα 33 του audit + **AUD-006-R4** + **E111** + **E128**) στο `error_list.md` · «Μελλοντικά Features»: P4, F1 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Τελευταίο κεφάλαιο | **135** — E166: early-exit αμετάβλητου ονόματος σε `updateCategory`/`updateSubcategory` (follow-up E154) |
+| Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1321/1321** · rules emulator ✅ **151/151** (2.4.26+66) · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.18+58) · apk release ✅ (2.4.21+61) · apk debug ✅ (2.4.27+67) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.14+54) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.27+67) |
+| Επόμενη εκκρεμότητα | **E160** ✅ · **E164** ✅ · **E165** ✅ · **E166** ✅ · **E128** 🚫 WITHDRAWN (21/12/2026) · απομένουν **AUD-006-R4** (Low) + **E161–E163** · σύνολο **10 ανοιχτά** (6 από τα 33 του audit + **AUD-006-R4** + **E161–E163**) στο `error_list.md` · «Μελλοντικά Features»: P4, F1 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
@@ -165,14 +165,17 @@
 | 130 | 2026-12-20 | — | [AUD-033: αυτόματη εκκαθάριση tombstones soft-deleted δεδομένων](oldsessions/130-aud033-auto-purge.md) | `CleanupPolicy` retention 180/365 ημ./throttle 7 ημ./token clock/auto key· `DatabaseCleanupService.runAutoPurgeIfDue` με guards + κοινό lock + timeout/uid guard· `transactions`/`notifications`/`budgets`/`tags`· post-auth maintenance μετά reconcile· UI info κάρτα/Tags/busy· analyze 0/0/0, **1274/1274 → 1306/1306** (+32)· AUD-033 ✅ FIXED (`2.4.26+66`) |
 | 131 | 2026-12-20 | — | [AUD-033 review follow-up: σειρά throttle & διόρθωση L56](oldsessions/131-aud033-review-followup.md) | Early throttle read πριν από lock/δίκτυο + επανέλεγχος lock μετά το await· +1 test throttled (χωρίς token/pending κλήσεις)· rules emulator check partial `set(merge)` σε missing transaction → deny· L56 διόρθωση· analyze 0/0/0, **1306/1306 → 1307/1307** (+1), rules **150 → 151**· device test POCO X3 ✅ (`2.4.26+66`)· χωρίς bump |
 | 132 | 2026-12-21 | — | [AUD-031: επιβεβαίωση αλλαγής νομίσματος](oldsessions/132-aud031-currency-warning.md) | Νέο `CurrencyChangePolicy` (`requiresWarning`/`warningMessage`)· διάλογος επιβεβαίωσης πριν το save αλλαγής `default_currency` στο «Στοιχεία Χρήστη» (ακύρωση → κανένα write)· χωρίς μετατροπή ποσών· analyze 0/0/0, **1307/1307 → 1311/1311** (+4)· AUD-031 ✅ FIXED (`2.4.27+67`)· device test POCO X3 ✅ |
+| 133 | 2026-12-21 | — | [E111: ανακοίνωση SnackBar σε TalkBack & επαναλαμβανόμενες ίδιες ανακοινώσεις](oldsessions/133-e111-snackbar-announce.md) | Ρητή `AccessibilityService.announceLiveRegion` μετά το `showSnackBar` στον `AppMessenger` (χωρίς πρόσθετο Semantics/liveRegion wrapper)· μηδενισμός ίδιας τιμής στο `announcementNotifier` ώστε να τρέχει ξανά ο listener· αφαίρεση προσωρινών debug logs· analyze 0/0/0, **1311/1311**· E111 ✅ FIXED (χωρίς bump)· νέα E160–E163 OPEN· device test POCO X3 ✅ |
+| 134 | 2026-12-21 | — | [E160/E164/E165: SPoT semantic helpers, checkboxes & ανακοινώσεις TalkBack](oldsessions/134-e160-e164-talkback-budget.md) | E160 ✅: `semanticButton`/`semanticIconButton`/`semanticMaterialButton` (+7 tests), pilot + «Κινήσεις» + Budget + Tags/Στατιστικά + υπόλοιπα 36 σημεία σε 11 αρχεία (46/46), custom labels/ανακοινώσεις checkboxes (`tag_stats_page`, `stats_page`), side-effect fixes, αφαίρεση «Τρέχουσα/Τρέχον» από labels επιλογής· E164: `FocusManager.instance.primaryFocus?.unfocus()` στη ροή προγραμματισμένης κίνησης· E165: `container: true` + αφαίρεση hint + `ExcludeSemantics` σε κάρτα/κατηγορίες Προϋπολογισμών· analyze 0/0/0, **1318/1318**· device test POCO X3 ✅ |
+| 135 | 2026-12-21 | — | [E166: early-exit αμετάβλητου ονόματος σε updateCategory/updateSubcategory](oldsessions/135-e166-category-unchanged-name.md) | E166 ✅: guard `nameKey(existing.name) == nameKey(validation.normalizedName)` σε `updateCategory`/`updateSubcategory` (reuse `findSubcategoryByUuid`), ώστε edit μόνο εικονιδίου να μην απορρίπτεται ως duplicate από legacy ζεύγος τόνων· +3 tests (`categories_provider_test`: 34/34)· analyze 0/0/0, **1321/1321** |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **132** (01–132) |
+| Κεφάλαια στον φάκελο | **134** (01–134) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **7870** |
+| Σύνολο γραμμών κεφαλαίων | **7993** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

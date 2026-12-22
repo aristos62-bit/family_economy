@@ -312,6 +312,24 @@ class _PurchaseCardState extends State<PurchaseCard> {
   }
 
   Widget _buildDatePicker(Brightness brightness, DateFormat fmt) {
+    Future<void> pickDate() async {
+      final picked = await showDatePicker(
+        context: context,
+        initialDate: _selectedDate,
+        firstDate: DateTime(2000),
+        lastDate: DateTime.now(),
+        helpText: 'Ημερομηνία αγοράς πετρελαίου',
+        cancelText: 'Άκυρο',
+        confirmText: 'Επιλογή',
+      );
+      if (picked != null) {
+        setState(() => _selectedDate = picked);
+        AccessibilityService.announcePolite(
+          'Ημερομηνία αγοράς: ${fmt.format(picked)}',
+        );
+      }
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -322,29 +340,13 @@ class _PurchaseCardState extends State<PurchaseCard> {
           ).copyWith(color: ColorsUI.getTextSecondary(brightness)),
         ),
         const SizedBox(height: 6),
-        Semantics(
-          button: true,
+        AccessibilityService.semanticButton(
           label:
-              'Επιλογή ημερομηνίας αγοράς. Τρέχουσα: ${fmt.format(_selectedDate)}',
+              'Επιλογή ημερομηνίας αγοράς. Επιλεγμένη ημερομηνία: ${fmt.format(_selectedDate)}',
+          onPressed: pickDate,
           child: InkWell(
             borderRadius: BorderRadius.circular(12),
-            onTap: () async {
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: _selectedDate,
-                firstDate: DateTime(2000),
-                lastDate: DateTime.now(),
-                helpText: 'Ημερομηνία αγοράς πετρελαίου',
-                cancelText: 'Άκυρο',
-                confirmText: 'Επιλογή',
-              );
-              if (picked != null) {
-                setState(() => _selectedDate = picked);
-                AccessibilityService.announcePolite(
-                  'Ημερομηνία αγοράς: ${fmt.format(picked)}',
-                );
-              }
-            },
+            onTap: pickDate,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
               decoration: BoxDecoration(

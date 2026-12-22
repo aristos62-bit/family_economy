@@ -61,6 +61,11 @@ class AccessibilityService {
     _debounceTimer?.cancel();
     _debounceTimer = Timer(_debounceDelay, () {
       try {
+        // Το ValueNotifier δεν ειδοποιεί όταν η τιμή μένει ίδια· μηδένισε
+        // ενδιάμεσα ώστε να τρέξει ξανά ο listener για το ίδιο μήνυμα.
+        if (announcementNotifier.value == cleaned) {
+          announcementNotifier.value = '';
+        }
         announcementNotifier.value = cleaned;
         DebugConfig.print('🔊 Accessibility announce: $cleaned');
       } catch (e) {
@@ -189,6 +194,63 @@ class AccessibilityService {
       excludeSemantics: true,
 
       child: InkWell(onTap: canTap ? onPressed : null, child: child),
+    );
+  }
+
+  /// E160: SPoT για κουμπιά (Material ή custom) που χρειάζονται ρητό label.
+  ///
+  /// Δημιουργεί ΕΝΑ semantic node με [label], ρόλο κουμπιού, κατάσταση
+  /// enabled/disabled από το [onPressed] και tap action — αντί για δύο nodes
+  /// (εξωτερικό μη-clickable label + εσωτερικό clickable κουμπί χωρίς label).
+  /// Το [child] μένει κανονικό κουμπί (π.χ. TextButton/IconButton) και παίρνει
+  /// το ίδιο [onPressed].
+  static Widget semanticButton({
+    required String label,
+    required VoidCallback? onPressed,
+    String? hint,
+    required Widget child,
+  }) {
+    return Semantics(
+      container: true,
+      label: label,
+      hint: hint,
+      button: true,
+      enabled: onPressed != null,
+      excludeSemantics: true,
+      onTap: onPressed,
+      child: child,
+    );
+  }
+
+  /// E160: έκδοση του [semanticButton] για [IconButton] — παίρνει το
+  /// `onPressed` κατευθείαν από το [button], ώστε να μη διπλασιάζεται το
+  /// callback (π.χ. σε μεγάλα closures) και να μένει συγχρονισμένο το enabled.
+  static Widget semanticIconButton({
+    required String label,
+    required IconButton button,
+    String? hint,
+  }) {
+    return semanticButton(
+      label: label,
+      hint: hint,
+      onPressed: button.onPressed,
+      child: button,
+    );
+  }
+
+  /// E160: έκδοση του [semanticButton] για Material buttons
+  /// ([ElevatedButton], [TextButton], [OutlinedButton] — όλα [ButtonStyleButton])·
+  /// παίρνει το `onPressed` κατευθείαν από το [button].
+  static Widget semanticMaterialButton({
+    required String label,
+    required ButtonStyleButton button,
+    String? hint,
+  }) {
+    return semanticButton(
+      label: label,
+      hint: hint,
+      onPressed: button.onPressed,
+      child: button,
     );
   }
 

@@ -342,9 +342,9 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
         ),
 
         actions: [
-          Semantics(
-            button: true,
+          AccessibilityService.semanticButton(
             label: 'Ακύρωση διαγραφής',
+            onPressed: () => Navigator.pop(context, false),
             child: TextButton(
               onPressed: () => Navigator.pop(context, false),
               child: Text(
@@ -355,9 +355,9 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
               ),
             ),
           ),
-          Semantics(
-            button: true,
+          AccessibilityService.semanticButton(
             label: 'Επιβεβαίωση διαγραφής κίνησης',
+            onPressed: () => Navigator.pop(context, true),
             child: ElevatedButton(
               onPressed: () => Navigator.pop(context, true),
               style: ElevatedButton.styleFrom(
@@ -595,10 +595,9 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
         appBar: AppBar(
           backgroundColor: ColorsUI.getSurface(brightness),
           elevation: 0,
-          leading: Semantics(
-            button: true,
+          leading: AccessibilityService.semanticIconButton(
             label: 'Επιστροφή',
-            child: IconButton(
+            button: IconButton(
               icon: ExcludeSemantics(
                 child: Icon(
                   Icons.arrow_back_ios_new,
@@ -610,10 +609,9 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
             ),
           ),
           actions: [
-            Semantics(
-              button: true,
+            AccessibilityService.semanticIconButton(
               label: 'Επιλογή χρονικού διαστήματος',
-              child: IconButton(
+              button: IconButton(
                 icon: ExcludeSemantics(
                   child: Icon(
                     Icons.date_range,
@@ -1030,10 +1028,9 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
                         Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Semantics(
-                              button: true,
+                            AccessibilityService.semanticIconButton(
                               label: 'Επεξεργασία κίνησης $displayTitle',
-                              child: IconButton(
+                              button: IconButton(
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(
                                   minWidth: 28,
@@ -1090,10 +1087,11 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
                                                 ),
                                               ),
                                               actions: [
-                                                Semantics(
-                                                  button: true,
+                                                AccessibilityService.semanticButton(
                                                   label:
                                                       'Κλείσιμο ενημέρωσης μεταφοράς',
+                                                  onPressed: () =>
+                                                      Navigator.pop(dCtx),
                                                   child: TextButton(
                                                     onPressed: () =>
                                                         Navigator.pop(dCtx),
@@ -1448,10 +1446,9 @@ class _TransactionsShowPageState extends State<TransactionsShowPage> {
                                       }),
                               ),
                             ),
-                            Semantics(
-                              button: true,
+                            AccessibilityService.semanticIconButton(
                               label: 'Διαγραφή κίνησης $displayTitle',
-                              child: IconButton(
+                              button: IconButton(
                                 padding: EdgeInsets.zero,
                                 constraints: const BoxConstraints(
                                   minWidth: 28,

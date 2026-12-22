@@ -236,10 +236,9 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
                     ),
                   ),
                 ),
-                Semantics(
-                  button: true,
+                AccessibilityService.semanticIconButton(
                   label: 'Κλείσιμο',
-                  child: IconButton(
+                  button: IconButton(
                     tooltip: 'Κλείσιμο',
                     onPressed: () => Navigator.pop(context),
                     icon: ExcludeSemantics(
@@ -491,10 +490,9 @@ class _TransactionEditSheetState extends State<TransactionEditSheet> {
               const SizedBox(height: 12),
             ],
 
-            Semantics(
-              button: true,
+            AccessibilityService.semanticMaterialButton(
               label: 'Αποθήκευση κίνησης',
-              child: ElevatedButton.icon(
+              button: ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
                   minimumSize: const Size(double.infinity, 48),
                   backgroundColor: ColorsUI.getSuccess(brightness),

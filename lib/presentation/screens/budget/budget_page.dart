@@ -384,10 +384,9 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                 const SizedBox(height: 20),
 
                 // New Start Date
-                Semantics(
-                  button: true,
+                AccessibilityService.semanticMaterialButton(
                   label: 'Επιλογή νέας ημερομηνίας έναρξης',
-                  child: OutlinedButton.icon(
+                  button: OutlinedButton.icon(
                     onPressed: () async {
                       final picked = await showDatePicker(
                         context: context,
@@ -424,10 +423,9 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                 const SizedBox(height: 12),
 
                 // New End Date
-                Semantics(
-                  button: true,
+                AccessibilityService.semanticMaterialButton(
                   label: 'Επιλογή νέας ημερομηνίας λήξης',
-                  child: OutlinedButton.icon(
+                  button: OutlinedButton.icon(
                     onPressed: newStartDate == null
                         ? null
                         : () async {
@@ -504,18 +502,16 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
             ),
           ),
           actions: [
-            Semantics(
-              button: true,
+            AccessibilityService.semanticMaterialButton(
               label: 'Ακύρωση μετακίνησης',
-              child: TextButton(
+              button: TextButton(
                 onPressed: () => Navigator.pop(dialogContext, false),
                 child: Text('Άκυρο', style: TextStyle(color: context.cText2)),
               ),
             ),
-            Semantics(
-              button: true,
+            AccessibilityService.semanticMaterialButton(
               label: 'Επιβεβαίωση μετακίνησης προϋπολογισμού',
-              child: ElevatedButton(
+              button: ElevatedButton(
                 onPressed: newStartDate != null && newEndDate != null
                     ? () => Navigator.pop(dialogContext, true)
                     : null,
@@ -701,10 +697,9 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                 ).copyWith(color: errorColor),
               ),
             ),
-            Semantics(
-              button: true,
+            AccessibilityService.semanticIconButton(
               label: 'Κλείσιμο μηνύματος σφάλματος',
-              child: IconButton(
+              button: IconButton(
                 icon: ExcludeSemantics(
                   child: Icon(Icons.close_rounded, size: 16, color: errorColor),
                 ),
@@ -769,10 +764,9 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                     ).copyWith(color: context.cText2),
                   ),
                   const SizedBox(height: 8),
-                  Semantics(
-                    button: true,
+                  AccessibilityService.semanticMaterialButton(
                     label: 'Καθαρισμός παλιών προϋπολογισμών συνόλου',
-                    child: OutlinedButton(
+                    button: OutlinedButton(
                       onPressed: () =>
                           _confirmCleanupLegacyTotalBudgets(legacyTotals),
                       child: const Text('Καθαρισμός παλιών συνόλων'),
@@ -961,12 +955,12 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                             }
 
                             return Semantics(
+                              container: true,
                               label:
                                   'Προϋπολογισμός ${firstBudget.name ?? 'Χωρίς όνομα'}, '
                                   'Λογαριασμός: ${firstBudget.accountName ?? 'Όλοι'}, '
                                   'Περίοδος από ${_formatDate(firstBudget.startDateIso ?? '')} '
                                   'έως ${_formatDate(firstBudget.endDateIso ?? '')}',
-                              hint: 'Πατήστε για επιλογές ή λεπτομέρειες',
                               child: Container(
                                 margin: const EdgeInsets.symmetric(
                                   horizontal: 6,
@@ -1001,20 +995,22 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                           child: Row(
                                             children: [
                                               Flexible(
-                                                child: Text(
-                                                  (firstBudget.name ?? '')
-                                                              .toString()
-                                                              .isNotEmpty ==
-                                                          true
-                                                      ? firstBudget.name!
-                                                      : 'Προϋπολογισμός',
-                                                  style: TextStyle(
-                                                    fontSize: 15,
-                                                    fontWeight: FontWeight.bold,
-                                                    color: context.cText,
+                                                child: ExcludeSemantics(
+                                                  child: Text(
+                                                    (firstBudget.name ?? '')
+                                                                .toString()
+                                                                .isNotEmpty ==
+                                                            true
+                                                        ? firstBudget.name!
+                                                        : 'Προϋπολογισμός',
+                                                    style: TextStyle(
+                                                      fontSize: 15,
+                                                      fontWeight: FontWeight.bold,
+                                                      color: context.cText,
+                                                    ),
+                                                    overflow:
+                                                        TextOverflow.ellipsis,
                                                   ),
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
                                                 ),
                                               ),
                                             ],
@@ -1058,47 +1054,56 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                               width: 1,
                                             ),
                                           ),
-                                          child: Text(
-                                            firstBudget.accountName ?? 'Όλοι',
-                                            style: TextStyle(
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w500,
-                                              color:
-                                                  firstBudget.accountName !=
-                                                      null
-                                                  ? ColorsUI.getInfo(
-                                                      context.brightness,
-                                                    )
-                                                  : context.cText2,
+                                          child: ExcludeSemantics(
+                                            child: Text(
+                                              firstBudget.accountName ?? 'Όλοι',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.w500,
+                                                color:
+                                                    firstBudget.accountName !=
+                                                        null
+                                                    ? ColorsUI.getInfo(
+                                                        context.brightness,
+                                                      )
+                                                    : context.cText2,
+                                              ),
                                             ),
                                           ),
                                         ),
                                         Builder(
-                                          builder: (buttonContext) => Semantics(
-                                            button: true,
-                                            label:
-                                                'Μενού επιλογών προϋπολογισμού',
-                                            hint: 'Επεξεργασία ή διαγραφή',
-                                            child: InkWell(
-                                              onTap: () => _showBudgetMenu(
-                                                buttonContext,
-                                                group,
-                                                budgetsP,
-                                              ),
-                                              child: Padding(
-                                                padding: const EdgeInsets.all(
-                                                  4,
-                                                ),
-                                                child: ExcludeSemantics(
-                                                  child: Icon(
-                                                    Icons.more_vert,
-                                                    size: 20,
-                                                    color: context.cText2,
+                                          builder: (buttonContext) {
+                                            void openMenu() =>
+                                                _showBudgetMenu(
+                                                  buttonContext,
+                                                  group,
+                                                  budgetsP,
+                                                );
+                                            return AccessibilityService
+                                                .semanticButton(
+                                                  label:
+                                                      'Μενού επιλογών προϋπολογισμού',
+                                                  hint:
+                                                      'Επεξεργασία ή διαγραφή',
+                                                  onPressed: openMenu,
+                                                  child: InkWell(
+                                                    onTap: openMenu,
+                                                    child: Padding(
+                                                      padding:
+                                                          const EdgeInsets.all(
+                                                            4,
+                                                          ),
+                                                      child: ExcludeSemantics(
+                                                        child: Icon(
+                                                          Icons.more_vert,
+                                                          size: 20,
+                                                          color: context.cText2,
+                                                        ),
+                                                      ),
+                                                    ),
                                                   ),
-                                                ),
-                                              ),
-                                            ),
-                                          ),
+                                                );
+                                          },
                                         ),
                                       ],
                                     ),
@@ -1106,12 +1111,14 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                     const SizedBox(height: 8),
 
                                     // Χρονική διάρκεια
-                                    Text(
-                                      '${_formatDate(firstBudget.startDateIso ?? '')} - ${_formatDate(firstBudget.endDateIso ?? '')}',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        color: context.cText2,
-                                        fontWeight: FontWeight.w500,
+                                    ExcludeSemantics(
+                                      child: Text(
+                                        '${_formatDate(firstBudget.startDateIso ?? '')} - ${_formatDate(firstBudget.endDateIso ?? '')}',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: context.cText2,
+                                          fontWeight: FontWeight.w500,
+                                        ),
                                       ),
                                     ),
 
@@ -1166,8 +1173,22 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                       final hasSubcats = subBudgets.isNotEmpty;
                                       final isExpanded = _expandedCategoryKeys
                                           .contains(b.budgetUuid);
+                                      void toggleExpanded() {
+                                        setState(() {
+                                          if (isExpanded) {
+                                            _expandedCategoryKeys.remove(
+                                              b.budgetUuid,
+                                            );
+                                          } else {
+                                            _expandedCategoryKeys.add(
+                                              b.budgetUuid,
+                                            );
+                                          }
+                                        });
+                                      }
 
                                       return Semantics(
+                                        container: true,
                                         label:
                                             'Κατηγορία ${b.categoryName}, '
                                             'ποσό ${CurrencyFormatter.format(amount)}, '
@@ -1179,21 +1200,7 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                             // ── Γραμμή κατηγορίας ──
                                             GestureDetector(
                                               onTap: hasSubcats
-                                                  ? () {
-                                                      setState(() {
-                                                        if (isExpanded) {
-                                                          _expandedCategoryKeys
-                                                              .remove(
-                                                                b.budgetUuid,
-                                                              );
-                                                        } else {
-                                                          _expandedCategoryKeys
-                                                              .add(
-                                                                b.budgetUuid,
-                                                              );
-                                                        }
-                                                      });
-                                                    }
+                                                  ? toggleExpanded
                                                   : null,
                                               child: Padding(
                                                 padding: const EdgeInsets.only(
@@ -1256,45 +1263,38 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                                           Row(
                                                             children: [
                                                               Expanded(
-                                                                child: Text(
-                                                                  b.categoryName ??
-                                                                      '',
-                                                                  style: TextStyle(
-                                                                    fontSize:
-                                                                        12,
-                                                                    fontWeight:
-                                                                        FontWeight
-                                                                            .w600,
-                                                                    color: context
-                                                                        .cText,
+                                                                child: ExcludeSemantics(
+                                                                  child: Text(
+                                                                    b.categoryName ??
+                                                                        '',
+                                                                    style: TextStyle(
+                                                                      fontSize:
+                                                                          12,
+                                                                      fontWeight:
+                                                                          FontWeight
+                                                                              .w600,
+                                                                      color: context
+                                                                          .cText,
+                                                                    ),
+                                                                    overflow:
+                                                                        TextOverflow
+                                                                            .ellipsis,
                                                                   ),
-                                                                  overflow:
-                                                                      TextOverflow
-                                                                          .ellipsis,
                                                                 ),
                                                               ),
                                                               if (hasSubcats)
-                                                                Semantics(
-                                                                  button: true,
-                                                                  label:
-                                                                      isExpanded
-                                                                      ? 'Σύμπτυξη υποκατηγοριών για ${b.categoryName}'
-                                                                      : 'Ανάπτυξη υποκατηγοριών για ${b.categoryName}',
-                                                                  child: GestureDetector(
-                                                                    onTap: () {
-                                                                      setState(() {
-                                                                        if (isExpanded) {
-                                                                          _expandedCategoryKeys.remove(
-                                                                            b.budgetUuid,
-                                                                          );
-                                                                        } else {
-                                                                          _expandedCategoryKeys.add(
-                                                                            b.budgetUuid,
-                                                                          );
-                                                                        }
-                                                                      });
-                                                                    },
-                                                                    child: Padding(
+                                                                AccessibilityService
+                                                                    .semanticButton(
+                                                                      label:
+                                                                          isExpanded
+                                                                          ? 'Σύμπτυξη υποκατηγοριών για ${b.categoryName}'
+                                                                          : 'Ανάπτυξη υποκατηγοριών για ${b.categoryName}',
+                                                                      onPressed:
+                                                                          toggleExpanded,
+                                                                      child: GestureDetector(
+                                                                        onTap:
+                                                                            toggleExpanded,
+                                                                        child: Padding(
                                                                       padding:
                                                                           const EdgeInsets.only(
                                                                             left:
@@ -1368,56 +1368,60 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                                             height: 2,
                                                           ),
                                                           // Ξοδεμένο + Ποσοστό
-                                                          Row(
-                                                            mainAxisAlignment:
-                                                                MainAxisAlignment
-                                                                    .spaceBetween,
-                                                            children: [
-                                                              Text(
-                                                                CurrencyFormatter.format(
-                                                                  spent,
+                                                          ExcludeSemantics(
+                                                            child: Row(
+                                                              mainAxisAlignment:
+                                                                  MainAxisAlignment
+                                                                      .spaceBetween,
+                                                              children: [
+                                                                Text(
+                                                                  CurrencyFormatter.format(
+                                                                    spent,
+                                                                  ),
+                                                                  style: TextStyle(
+                                                                    fontSize: 11,
+                                                                    color:
+                                                                        overspent
+                                                                        ? errorColor
+                                                                        : context
+                                                                              .cText2,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w600,
+                                                                  ),
                                                                 ),
-                                                                style: TextStyle(
-                                                                  fontSize: 11,
-                                                                  color:
-                                                                      overspent
-                                                                      ? errorColor
-                                                                      : context
-                                                                            .cText2,
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .w600,
+                                                                Text(
+                                                                  '${(pct * 100).toStringAsFixed(0)}%',
+                                                                  style: TextStyle(
+                                                                    fontSize: 11,
+                                                                    color:
+                                                                        overspent
+                                                                        ? errorColor
+                                                                        : successColor,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .bold,
+                                                                  ),
                                                                 ),
-                                                              ),
-                                                              Text(
-                                                                '${(pct * 100).toStringAsFixed(0)}%',
-                                                                style: TextStyle(
-                                                                  fontSize: 11,
-                                                                  color:
-                                                                      overspent
-                                                                      ? errorColor
-                                                                      : successColor,
-                                                                  fontWeight:
-                                                                      FontWeight
-                                                                          .bold,
-                                                                ),
-                                                              ),
-                                                            ],
+                                                              ],
+                                                            ),
                                                           ),
                                                         ],
                                                       ),
                                                     ),
                                                     const SizedBox(width: 8),
                                                     // Δεσμευμένο ποσό
-                                                    Text(
-                                                      CurrencyFormatter.format(
-                                                        amount,
-                                                      ),
-                                                      style: TextStyle(
-                                                        fontSize: 13,
-                                                        fontWeight:
-                                                            FontWeight.bold,
-                                                        color: context.cText,
+                                                    ExcludeSemantics(
+                                                      child: Text(
+                                                        CurrencyFormatter.format(
+                                                          amount,
+                                                        ),
+                                                        style: TextStyle(
+                                                          fontSize: 13,
+                                                          fontWeight:
+                                                              FontWeight.bold,
+                                                          color: context.cText,
+                                                        ),
                                                       ),
                                                     ),
                                                   ],
@@ -1432,13 +1436,15 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                                   left: 36,
                                                   bottom: 6,
                                                 ),
-                                                child: Text(
-                                                  'Υποκατηγορίες',
-                                                  style: TextStyle(
-                                                    fontSize: 10,
-                                                    fontWeight: FontWeight.w600,
-                                                    color: context.cText2,
-                                                    letterSpacing: 0.5,
+                                                child: ExcludeSemantics(
+                                                  child: Text(
+                                                    'Υποκατηγορίες',
+                                                    style: TextStyle(
+                                                      fontSize: 10,
+                                                      fontWeight: FontWeight.w600,
+                                                      color: context.cText2,
+                                                      letterSpacing: 0.5,
+                                                    ),
                                                   ),
                                                 ),
                                               ),
@@ -1474,6 +1480,7 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                                     '';
 
                                                 return Semantics(
+                                                  container: true,
                                                   label:
                                                       'Υποκατηγορία $subcatName, '
                                                       'ποσό ${CurrencyFormatter.format(subAmount)}, '
@@ -1515,33 +1522,37 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                                                         .spaceBetween,
                                                                 children: [
                                                                   Expanded(
+                                                                    child: ExcludeSemantics(
+                                                                      child: Text(
+                                                                        subcatName,
+                                                                        style: TextStyle(
+                                                                          fontSize:
+                                                                              11,
+                                                                          fontWeight:
+                                                                              FontWeight.w500,
+                                                                          color: context
+                                                                              .cText,
+                                                                        ),
+                                                                        overflow:
+                                                                            TextOverflow
+                                                                                .ellipsis,
+                                                                      ),
+                                                                    ),
+                                                                  ),
+                                                                  ExcludeSemantics(
                                                                     child: Text(
-                                                                      subcatName,
+                                                                      CurrencyFormatter.format(
+                                                                        subAmount,
+                                                                      ),
                                                                       style: TextStyle(
                                                                         fontSize:
                                                                             11,
                                                                         fontWeight:
-                                                                            FontWeight.w500,
+                                                                            FontWeight
+                                                                                .bold,
                                                                         color: context
                                                                             .cText,
                                                                       ),
-                                                                      overflow:
-                                                                          TextOverflow
-                                                                              .ellipsis,
-                                                                    ),
-                                                                  ),
-                                                                  Text(
-                                                                    CurrencyFormatter.format(
-                                                                      subAmount,
-                                                                    ),
-                                                                    style: TextStyle(
-                                                                      fontSize:
-                                                                          11,
-                                                                      fontWeight:
-                                                                          FontWeight
-                                                                              .bold,
-                                                                      color: context
-                                                                          .cText,
                                                                     ),
                                                                   ),
                                                                 ],
@@ -1588,39 +1599,41 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
                                                                 height: 3,
                                                               ),
                                                               // Απομένουν + %
-                                                              Row(
-                                                                mainAxisAlignment:
-                                                                    MainAxisAlignment
-                                                                        .spaceBetween,
-                                                                children: [
-                                                                  Text(
-                                                                    subOverspent
-                                                                        ? 'Υπέρβαση ${CurrencyFormatter.format(subRemaining.abs())}'
-                                                                        : 'Απομένουν ${CurrencyFormatter.format(subRemaining.abs())}',
-                                                                    style: TextStyle(
-                                                                      fontSize:
-                                                                          10,
-                                                                      color:
-                                                                          subOverspent
-                                                                          ? errorColor
-                                                                          : context.cText2,
+                                                              ExcludeSemantics(
+                                                                child: Row(
+                                                                  mainAxisAlignment:
+                                                                      MainAxisAlignment
+                                                                          .spaceBetween,
+                                                                  children: [
+                                                                    Text(
+                                                                      subOverspent
+                                                                          ? 'Υπέρβαση ${CurrencyFormatter.format(subRemaining.abs())}'
+                                                                          : 'Απομένουν ${CurrencyFormatter.format(subRemaining.abs())}',
+                                                                      style: TextStyle(
+                                                                        fontSize:
+                                                                            10,
+                                                                        color:
+                                                                            subOverspent
+                                                                            ? errorColor
+                                                                            : context.cText2,
+                                                                      ),
                                                                     ),
-                                                                  ),
-                                                                  Text(
-                                                                    '${(subPct * 100).toStringAsFixed(0)}%',
-                                                                    style: TextStyle(
-                                                                      fontSize:
-                                                                          10,
-                                                                      fontWeight:
-                                                                          FontWeight
-                                                                              .bold,
-                                                                      color:
-                                                                          subOverspent
-                                                                          ? errorColor
-                                                                          : successColor,
+                                                                    Text(
+                                                                      '${(subPct * 100).toStringAsFixed(0)}%',
+                                                                      style: TextStyle(
+                                                                        fontSize:
+                                                                            10,
+                                                                        fontWeight:
+                                                                            FontWeight
+                                                                                .bold,
+                                                                        color:
+                                                                            subOverspent
+                                                                            ? errorColor
+                                                                            : successColor,
+                                                                      ),
                                                                     ),
-                                                                  ),
-                                                                ],
+                                                                  ],
+                                                                ),
                                                               ),
                                                             ],
                                                           ),
@@ -1648,6 +1661,7 @@ class _BudgetPageState extends State<BudgetPage> with WidgetsBindingObserver {
 
                                     // Τελευταία σειρά: Πορεία + Σύνολο
                                     Semantics(
+                                      container: true,
                                       liveRegion: true,
                                       label:
                                           'Πορεία: ${CurrencyFormatter.format(totalSpent)}, '

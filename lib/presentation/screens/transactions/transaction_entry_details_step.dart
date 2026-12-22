@@ -523,6 +523,23 @@ class _DateSelector extends StatelessWidget {
     final state = context.watch<TransactionEntryState>();
     final brightness = Theme.of(context).brightness;
 
+    Future<void> onPickDate() async {
+      final picked = await showDatePicker(
+        context: context,
+        initialDate: state.selectedDate,
+        firstDate: DateTime(2000),
+        lastDate: DateTime(2100),
+        locale: const Locale('el', 'GR'),
+      );
+
+      if (picked != null) {
+        state.selectedDate = picked;
+        AccessibilityService.announcePolite(
+          'Επιλέχθηκε ημερομηνία: ${picked.day}/${picked.month}/${picked.year}',
+        );
+      }
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -530,27 +547,12 @@ class _DateSelector extends StatelessWidget {
           child: Text('Ημερομηνία', style: TypographyUI.labelLarge(brightness)),
         ),
         const SizedBox(height: 8),
-        Semantics(
-          button: true,
+        AccessibilityService.semanticButton(
           label:
               'Ημερομηνία: ${state.selectedDate.day}/${state.selectedDate.month}/${state.selectedDate.year}. Πατήστε για αλλαγή.',
+          onPressed: onPickDate,
           child: InkWell(
-            onTap: () async {
-              final picked = await showDatePicker(
-                context: context,
-                initialDate: state.selectedDate,
-                firstDate: DateTime(2000),
-                lastDate: DateTime(2100),
-                locale: const Locale('el', 'GR'),
-              );
-
-              if (picked != null) {
-                state.selectedDate = picked;
-                AccessibilityService.announcePolite(
-                  'Επιλέχθηκε ημερομηνία: ${picked.day}/${picked.month}/${picked.year}',
-                );
-              }
-            },
+            onTap: onPickDate,
             child: Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
@@ -725,15 +727,14 @@ class _SaveButtonState extends State<_SaveButton> {
 
     return SizedBox(
       width: double.infinity,
-      child: Semantics(
-        button: true,
+      child: AccessibilityService.semanticMaterialButton(
         label: 'Αποθήκευση κίνησης',
-        child: ElevatedButton(
+        button: ElevatedButton(
           onPressed: _isSaving
               ? null
               : () async {
                   if (_isSaving) return;
-                  FocusScope.of(context).unfocus();
+                  FocusManager.instance.primaryFocus?.unfocus();
                   // ============================================================
                   // VALIDATION
                   // ============================================================

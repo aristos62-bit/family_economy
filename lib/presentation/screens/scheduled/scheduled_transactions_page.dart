@@ -249,10 +249,9 @@ class _ScheduledTransactionCard extends StatelessWidget {
                           ],
                         ),
                       ),
-                      Semantics(
-                        button: true,
+                      AccessibilityService.semanticIconButton(
                         label: 'Ακύρωση προγραμματισμένης κίνησης',
-                        child: IconButton(
+                        button: IconButton(
                           onPressed: () => _showCancelDialog(context),
                           icon: ExcludeSemantics(
                             child: Icon(

@@ -247,7 +247,7 @@ class _Graf7MonthlyTrendPageState extends State<Graf7MonthlyTrendPage> {
 
   Widget _buildToggle(Brightness b) {
     return Semantics(
-      label: 'Επιλογή τύπου πορείας. Τρέχον: ${_movementType == 'income' ? 'Έσοδα' : 'Έξοδα'}',
+      label: 'Επιλογή τύπου πορείας. Επιλεγμένο: ${_movementType == 'income' ? 'Έσοδα' : 'Έξοδα'}',
       child: Center(
         child: SegmentedButton<String>(
           segments: const [
@@ -271,7 +271,7 @@ class _Graf7MonthlyTrendPageState extends State<Graf7MonthlyTrendPage> {
       children: [
         Expanded(
           child: Semantics(
-            label: 'Επιλογή κατηγορίας. Τρέχουσα: $_selectedCategoryName',
+            label: 'Επιλογή κατηγορίας. Επιλεγμένη κατηγορία: $_selectedCategoryName',
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
               decoration: BoxDecoration(

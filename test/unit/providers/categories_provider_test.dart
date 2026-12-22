@@ -580,6 +580,79 @@ void main() {
       expect(self.rejection, isNull);
       expect(self.outcome, WriteOutcome.confirmed);
     });
+
+    test('E166: edit εικονιδίου με αμετάβλητο όνομα επιτρέπεται παρά ζεύγος τόνων (κατηγορία)', () async {
+      await seedCategory(id: 'c1', name: 'Καφές');
+      await seedCategory(id: 'c2', name: 'Καφες');
+      await seedCategory(id: 'c3', name: 'Τσάι');
+      final provider = await loadedProvider();
+
+      // Το όνομα δεν αλλάζει (ίδιο κλειδί με το existing) → παράλειψη duplicate check.
+      final unchanged = await provider.updateCategory(
+        categoryUuid: 'c1',
+        name: 'Καφές',
+        iconIndex: 7,
+      );
+      expect(unchanged.rejection, isNull);
+      expect(unchanged.outcome, WriteOutcome.confirmed);
+      final doc = (await categoriesRef().doc('c1').get()).data()!;
+      expect(doc['name'], 'Καφές');
+      expect(doc['icon_index'], 7);
+
+      // Πραγματική μετονομασία σε άλλο υπάρχον όνομα → κανονικά rejected.
+      final renamed = await provider.updateCategory(
+        categoryUuid: 'c1',
+        name: 'Τσάι',
+        iconIndex: 7,
+      );
+      expect(
+        renamed.rejection,
+        CategoryWriteRejection.duplicateCategoryName,
+      );
+      expect(
+        (await categoriesRef().doc('c1').get()).data()!['name'],
+        'Καφές',
+      );
+    });
+
+    test('E166: edit εικονιδίου με αμετάβλητο όνομα επιτρέπεται παρά ζεύγος τόνων (υποκατηγορία)', () async {
+      await seedCategory(id: 'c1', name: 'Σπίτι');
+      await seedSubcategory(
+        categoryId: 'c1',
+        id: 's1',
+        name: 'Καφές',
+      );
+      await seedSubcategory(categoryId: 'c1', id: 's2', name: 'Καφες');
+      await seedSubcategory(categoryId: 'c1', id: 's3', name: 'Νερό');
+      final provider = await loadedProvider(waitSubcategoriesFor: ['c1']);
+
+      final unchanged = await provider.updateSubcategory(
+        categoryUuid: 'c1',
+        subcategoryUuid: 's1',
+        name: 'Καφές',
+        iconIndex: 3,
+      );
+      expect(unchanged.rejection, isNull);
+      expect(unchanged.outcome, WriteOutcome.confirmed);
+      final doc = (await subcategoriesRef('c1').doc('s1').get()).data()!;
+      expect(doc['name'], 'Καφές');
+      expect(doc['icon_index'], 3);
+
+      final renamed = await provider.updateSubcategory(
+        categoryUuid: 'c1',
+        subcategoryUuid: 's1',
+        name: 'Νερό',
+        iconIndex: 3,
+      );
+      expect(
+        renamed.rejection,
+        CategoryWriteRejection.duplicateSubcategoryName,
+      );
+      expect(
+        (await subcategoriesRef('c1').doc('s1').get()).data()!['name'],
+        'Καφές',
+      );
+    });
   });
 
   group('checkCanDelete — κατηγορία (E150)', () {
@@ -1081,6 +1154,28 @@ void main() {
       final docs = (await subcategoriesRef('c1').get()).docs;
       expect(docs, hasLength(1));
       expect(docs.single.data()['name'], 'Χωρίς Υποκατηγορία');
+    });
+
+    test('διαγραμμένη default χωρίς τόνους → restored με το δικό της όνομα', () async {
+      await seedCategory(id: 'c1', name: 'Σπίτι');
+      await seedSubcategory(
+        categoryId: 'c1',
+        id: 's-deleted',
+        name: 'Χωρις Υποκατηγορια',
+        deleted: true,
+      );
+      final provider = await loadedProvider(waitSubcategoriesFor: ['c1']);
+
+      final result = await provider.ensureDefaultSubcategory(
+        categoryUuid: 'c1',
+        transactionType: 'expense',
+      );
+      expect(result.outcome, DefaultSubcategoryOutcome.restored);
+      expect(result.model?.uuid, 's-deleted');
+      expect(result.model?.name, 'Χωρις Υποκατηγορια');
+      final doc = (await subcategoriesRef('c1').doc('s-deleted').get()).data()!;
+      expect(doc['deleted'], isFalse);
+      expect(doc['name'], 'Χωρις Υποκατηγορια');
     });
   });
 }

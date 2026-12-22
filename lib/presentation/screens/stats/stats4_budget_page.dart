@@ -1386,10 +1386,9 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
         ),
         actions: [
           if (_hasCalculated) ...[
-            Semantics(
+            AccessibilityService.semanticIconButton(
               label: 'Εξαγωγή σε Excel',
-              button: true,
-              child: IconButton(
+              button: IconButton(
                 icon: const ExcludeSemantics(
                   child: Icon(Icons.table_view_rounded),
                 ),
@@ -1397,10 +1396,9 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
                 onPressed: _exportToExcel,
               ),
             ),
-            Semantics(
+            AccessibilityService.semanticIconButton(
               label: 'Εξαγωγή σε PDF',
-              button: true,
-              child: IconButton(
+              button: IconButton(
                 icon: const ExcludeSemantics(
                   child: Icon(Icons.picture_as_pdf_rounded),
                 ),
@@ -2038,12 +2036,11 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
                         ),
                       ),
                       if (subs.isNotEmpty)
-                        Semantics(
-                          button: true,
+                        AccessibilityService.semanticIconButton(
                           label: isExpanded
                               ? 'Σύμπτυξη κατηγορίας ${cat.name}'
                               : 'Ανάπτυξη κατηγορίας ${cat.name}',
-                          child: IconButton(
+                          button: IconButton(
                             icon: ExcludeSemantics(
                               child: Icon(
                                 isExpanded
@@ -2108,10 +2105,9 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
           SizedBox(
             width: double.infinity,
             height: 48,
-            child: Semantics(
-              button: true,
+            child: AccessibilityService.semanticMaterialButton(
               label: 'Εκτέλεση υπολογισμού στόχου εξοικονόμησης',
-              child: ElevatedButton.icon(
+              button: ElevatedButton.icon(
                 onPressed: _isLoading ? null : _calculate,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: primary,
@@ -2286,76 +2282,77 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
         const SizedBox(height: 14),
 
         // ── Κουμπί Αποθήκευσης ως Προϋπολογισμός ──────────
-        Semantics(
-          button: true,
-          label: _budgetSaved
-              ? 'Ο προϋπολογισμός αποθηκεύτηκε'
-              : 'Αποθήκευση ως προϋπολογισμός Εξοικονόμηση Περιόδου',
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
-            decoration: BoxDecoration(
+        AnimatedContainer(
+          duration: const Duration(milliseconds: 300),
+          decoration: BoxDecoration(
+            color: _budgetSaved
+                ? successColor.withValues(alpha: 0.1)
+                : primary.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
               color: _budgetSaved
-                  ? successColor.withValues(alpha: 0.1)
-                  : primary.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(14),
-              border: Border.all(
-                color: _budgetSaved
-                    ? successColor.withValues(alpha: 0.5)
-                    : primary.withValues(alpha: 0.35),
-                width: 1.5,
-              ),
+                  ? successColor.withValues(alpha: 0.5)
+                  : primary.withValues(alpha: 0.35),
+              width: 1.5,
             ),
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    ExcludeSemantics(
-                      child: Icon(
-                        _budgetSaved
-                            ? Icons.check_circle_rounded
-                            : Icons.account_balance_wallet_rounded,
-                        color: _budgetSaved ? successColor : primary,
-                        size: 22,
-                      ),
+          ),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  ExcludeSemantics(
+                    child: Icon(
+                      _budgetSaved
+                          ? Icons.check_circle_rounded
+                          : Icons.account_balance_wallet_rounded,
+                      color: _budgetSaved ? successColor : primary,
+                      size: 22,
                     ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            _budgetSaved
-                                ? 'Προϋπολογισμός Δημιουργήθηκε!'
-                                : 'Δημιουργία Προϋπολογισμού',
-                            style: TextStyle(
-                              color: _budgetSaved ? successColor : textPrimary,
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                            ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _budgetSaved
+                              ? 'Προϋπολογισμός Δημιουργήθηκε!'
+                              : 'Δημιουργία Προϋπολογισμού',
+                          style: TextStyle(
+                            color: _budgetSaved ? successColor : textPrimary,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            _budgetSaved
-                                ? 'Ο προϋπολογισμός "Εξοικονόμηση Περιόδου" εμφανίζεται τώρα στη σελίδα Προϋπολογισμών.'
-                                : 'Αποθηκεύστε αυτόματα το αποτέλεσμα ως προϋπολογισμό "Εξοικονόμηση Περιόδου" για να το παρακολουθείτε.',
-                            style: TextStyle(
-                              color: textSecondary,
-                              fontSize: 12,
-                            ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          _budgetSaved
+                              ? 'Ο προϋπολογισμός "Εξοικονόμηση Περιόδου" εμφανίζεται τώρα στη σελίδα Προϋπολογισμών.'
+                              : 'Αποθηκεύστε αυτόματα το αποτέλεσμα ως προϋπολογισμό "Εξοικονόμηση Περιόδου" για να το παρακολουθείτε.',
+                          style: TextStyle(
+                            color: textSecondary,
+                            fontSize: 12,
                           ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-                if (!_budgetSaved) ...[
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: _isSavingBudget ? null : _showSaveBudgetDialog,
+                  ),
+                ],
+              ),
+              if (!_budgetSaved) ...[
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: AccessibilityService.semanticMaterialButton(
+                    label: _isSavingBudget
+                        ? 'Αποθήκευση προϋπολογισμού σε εξέλιξη'
+                        : 'Αποθήκευση ως προϋπολογισμός Εξοικονόμηση Περιόδου',
+                    button: ElevatedButton.icon(
+                      onPressed: _isSavingBudget
+                          ? null
+                          : _showSaveBudgetDialog,
                       style: ElevatedButton.styleFrom(
                         backgroundColor: primary,
                         foregroundColor: ColorsUI.getOnPrimary(brightness),
@@ -2392,32 +2389,32 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
                       ),
                     ),
                   ),
-                ] else ...[
-                  const SizedBox(height: 10),
-                  // "Νέος υπολογισμός" link
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton.icon(
-                      onPressed: () {
-                        setState(() {
-                          _hasCalculated = false;
-                          _budgetSaved = false;
-                          _results = [];
-                        });
-                      },
-                      icon: ExcludeSemantics(
-                        child: Icon(Icons.refresh_rounded,
-                            size: 16, color: primary),
-                      ),
-                      label: Text(
-                        'Νέος υπολογισμός',
-                        style: TextStyle(color: primary, fontSize: 12),
-                      ),
+                ),
+              ] else ...[
+                const SizedBox(height: 10),
+                // "Νέος υπολογισμός" link
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    onPressed: () {
+                      setState(() {
+                        _hasCalculated = false;
+                        _budgetSaved = false;
+                        _results = [];
+                      });
+                    },
+                    icon: ExcludeSemantics(
+                      child: Icon(Icons.refresh_rounded,
+                          size: 16, color: primary),
+                    ),
+                    label: Text(
+                      'Νέος υπολογισμός',
+                      style: TextStyle(color: primary, fontSize: 12),
                     ),
                   ),
-                ],
+                ),
               ],
-            ),
+            ],
           ),
         ),
 
@@ -2536,10 +2533,9 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
         Row(
           children: [
             Expanded(
-              child: Semantics(
-                button: true,
+              child: AccessibilityService.semanticMaterialButton(
                 label: 'Εξαγωγή σε Excel',
-                child: OutlinedButton.icon(
+                button: OutlinedButton.icon(
                   onPressed: _exportToExcel,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: primary,
@@ -2557,10 +2553,9 @@ class _Stats4BudgetPageState extends State<Stats4BudgetPage> {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: Semantics(
-                button: true,
+              child: AccessibilityService.semanticMaterialButton(
                 label: 'Εξαγωγή σε PDF',
-                child: OutlinedButton.icon(
+                button: OutlinedButton.icon(
                   onPressed: _exportToPdf,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: primary,
@@ -2993,9 +2988,13 @@ class _PeriodChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
+      container: true,
       button: true,
       selected: selected,
+      enabled: true,
       label: '$label${selected ? " (επιλεγμένο)" : ""}',
+      excludeSemantics: true,
+      onTap: onTap,
       child: GestureDetector(
         onTap: onTap,
         child: AnimatedContainer(
@@ -3049,9 +3048,9 @@ class _DateButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fmt = DateFormat('dd/MM/yyyy');
-    return Semantics(
-      button: true,
+    return AccessibilityService.semanticButton(
       label: '$label: ${date != null ? fmt.format(date!) : "Μη επιλεγμένο"}',
+      onPressed: onTap,
       child: GestureDetector(
         onTap: onTap,
         child: Container(

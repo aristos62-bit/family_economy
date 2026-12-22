@@ -8,6 +8,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../accessibility/accessibility_service.dart';
 import '../utils/message_policy.dart';
 import '../utils/write_outcome.dart';
 
@@ -217,6 +218,13 @@ class AppMessenger {
               )
             : null,
       ),
+    );
+
+    // E111: το SnackBar του material_ui δηλώνει liveRegion, αλλά στο
+    // TalkBack δεν ανακοινώνεται αξιόπιστα· στείλε ρητή ανακοίνωση.
+    AccessibilityService.announceLiveRegion(
+      spec.text,
+      assertive: kind == MessageKind.error || kind == MessageKind.warning,
     );
 
     controller.closed.whenComplete(() {
