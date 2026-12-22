@@ -50,6 +50,7 @@
 - `flutter test` → **1350/1350** (`auth_session_watcher_test.dart` 15/15).
 - `flutter build apk --debug` → ✅ `app-debug.apk` (2.4.28+68).
 - Device test: POCO X3 ✅ (build 67, Φάση 1).
+- Device test: POCO X3 + Chrome ✅ (build 68, Φάση 2).
 
 ## Backups
 
@@ -60,6 +61,6 @@
 
 ## Εκκρεμότητες
 
-- Device test Φάσης 2 (περιλαμβάνει έλεγχο TalkBack διπλής ανάγνωσης `announceError` + liveRegion).
+- TalkBack διπλής ανάγνωσης (`announceError` + liveRegion): εκκρεμεί έλεγχος στη συσκευή.
 - Φάση 3 (deferred — βλ. `DESIGN.md` L57 / `error_list.md` AUD-013).
 - Ξεχωριστό βήμα: μετακίνηση `_setupOfflineReconciler` (εκτός AUD-013).
