@@ -182,8 +182,6 @@ class DeletionGuardService {
     SessionCleanupService cleanup,
     String uid,
   ) async {
-    await cleanup.markPending(SessionCleanupMode.deletion, uid);
-    await cleanup.completeImmediateCleanup();
-    await cleanup.deleteUserPrefs(uid);
+    await cleanup.finishDeletion(uid);
   }
 }

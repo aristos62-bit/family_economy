@@ -9,6 +9,7 @@ import 'package:family_economy/core/services/deletion_guard_service.dart';
 import 'package:family_economy/core/services/session_cleanup_service.dart';
 import 'package:family_economy/core/services/session_lock_service.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/utils/session_cleanup_policy.dart';
 
 /// E64: αποτέλεσμα της εξασφάλισης του user document.
@@ -303,8 +304,7 @@ class AuthService {
   Future<void> _finishSignOut(SessionCleanupService cleanup, String uid) async {
     // Επανάληψη του mark: αν η πρώτη γραφή απέτυχε, το pending πρέπει να
     // υπάρχει πριν κλείσει η διεργασία.
-    await cleanup.markPending(SessionCleanupMode.logout, uid);
-    await cleanup.completeImmediateCleanup();
+    await cleanup.finishLogout(uid);
   }
 
   /// SEC-005: επαλήθευση ταυτότητας πριν από ευαίσθητη ενέργεια.
@@ -314,7 +314,7 @@ class AuthService {
   Future<void> reauthenticateWithPassword(String password) async {
     final user = _auth.currentUser;
     if (user == null) {
-      throw const UserMessageException('Η συνεδρία έληξε. Συνδεθείτε ξανά.');
+      throw const UserMessageException(MessagePolicy.sessionExpired);
     }
 
     final email = user.email;
@@ -343,7 +343,7 @@ class AuthService {
   Future<void> deleteCurrentUser() async {
     final user = _auth.currentUser;
     if (user == null) {
-      throw const UserMessageException('Η συνεδρία έληξε. Συνδεθείτε ξανά.');
+      throw const UserMessageException(MessagePolicy.sessionExpired);
     }
 
     final uid = user.uid;
@@ -380,9 +380,7 @@ class AuthService {
     SessionCleanupService cleanup,
     String uid,
   ) async {
-    await cleanup.markPending(SessionCleanupMode.deletion, uid);
-    await cleanup.completeImmediateCleanup();
-    await cleanup.deleteUserPrefs(uid);
+    await cleanup.finishDeletion(uid);
   }
 
   /// Επιστρέφει τον τρέχοντα χρήστη

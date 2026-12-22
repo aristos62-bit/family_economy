@@ -229,6 +229,19 @@ class SessionCleanupService {
     }
   }
 
+  /// AUD-013: κοινή ακολουθία τερματισμού συνεδρίας (logout).
+  Future<void> finishLogout(String uid) async {
+    await markPending(SessionCleanupMode.logout, uid);
+    await completeImmediateCleanup();
+  }
+
+  /// AUD-013: κοινή ακολουθία διαγραφής λογαριασμού (cache + prefs).
+  Future<void> finishDeletion(String uid) async {
+    await markPending(SessionCleanupMode.deletion, uid);
+    await completeImmediateCleanup();
+    await deleteUserPrefs(uid);
+  }
+
   Future<bool> _clearCacheIfNeeded() async {
     if (!SessionCleanupPolicy.shouldClearFirestoreCache(isWeb: isWeb)) {
       return true;

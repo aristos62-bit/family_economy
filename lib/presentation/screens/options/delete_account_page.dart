@@ -20,6 +20,7 @@ import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/services/deletion_guard_service.dart';
 import 'package:family_economy/core/utils/account_deletion_policy.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/widgets/account_password_dialog.dart';
 import 'package:family_economy/services/notifications_service.dart';
 
@@ -168,9 +169,7 @@ class _DeleteAccountPageState extends State<DeleteAccountPage> {
     try {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) {
-        throw const UserMessageException(
-          'Η συνεδρία έληξε. Συνδεθείτε ξανά.',
-        );
+        throw const UserMessageException(MessagePolicy.sessionExpired);
       }
 
       // 1) Reauth-first: καμία εγγραφή πριν επιβεβαιωθεί η ταυτότητα.

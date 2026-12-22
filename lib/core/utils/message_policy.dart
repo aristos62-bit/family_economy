@@ -53,6 +53,10 @@ class MessagePolicy {
 
   static const String genericError = 'Κάτι πήγε στραβά. Δοκιμάστε ξανά.';
 
+  /// AUD-013: η συνεδρία τερματίστηκε εκτός εφαρμογής.
+  static const String sessionExpired =
+      'Η συνεδρία έληξε. Συνδεθείτε ξανά.';
+
   /// SEC-007: οι κανόνες Firestore αρνήθηκαν την εγγραφή.
   static const String writeDenied =
       'Η αλλαγή δεν αποθηκεύτηκε. Ελέγξτε τα στοιχεία και δοκιμάστε ξανά.';

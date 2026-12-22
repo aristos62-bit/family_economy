@@ -449,4 +449,87 @@ void main() {
       expect(resets, 1);
     });
   });
+
+  group('finishLogout / finishDeletion', () {
+    test('finishLogout γράφει logout pending, notifications/callbacks, χωρίς διαγραφή prefs', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'chart_order_user-1': <String>['graf_1'],
+      });
+      var notifications = 0;
+      var resets = 0;
+      final service = buildService(
+        currentUid: 'user-1',
+        cancelNotifications: () async => notifications++,
+        resetCallbacks: () => resets++,
+      );
+
+      await service.finishLogout('user-1');
+
+      final prefs = await SharedPreferences.getInstance();
+      final pending = SessionCleanupPolicy.decodePending(
+        prefs.getString(SessionCleanupPolicy.pendingKey),
+      );
+      expect(pending, isNotNull);
+      expect(pending!.mode, SessionCleanupMode.logout);
+      expect(pending.uid, 'user-1');
+      expect(notifications, 1);
+      expect(resets, 1);
+      expect(prefs.getStringList('chart_order_user-1'), isNotNull);
+    });
+
+    test('finishDeletion γράφει deletion pending και διαγράφει μόνο per-uid prefs', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'chart_order_user-1': <String>['graf_1'],
+        'graf2_period_user-1': 'μήνας',
+        'chart_order_user-2': <String>['graf_2'],
+        'theme_mode': 'light',
+      });
+      var notifications = 0;
+      var resets = 0;
+      final service = buildService(
+        currentUid: 'user-1',
+        cancelNotifications: () async => notifications++,
+        resetCallbacks: () => resets++,
+      );
+
+      await service.finishDeletion('user-1');
+
+      final prefs = await SharedPreferences.getInstance();
+      final pending = SessionCleanupPolicy.decodePending(
+        prefs.getString(SessionCleanupPolicy.pendingKey),
+      );
+      expect(pending, isNotNull);
+      expect(pending!.mode, SessionCleanupMode.deletion);
+      expect(pending.uid, 'user-1');
+      expect(notifications, 1);
+      expect(resets, 1);
+      expect(prefs.getStringList('chart_order_user-1'), isNull);
+      expect(prefs.getString('graf2_period_user-1'), isNull);
+      expect(prefs.getStringList('chart_order_user-2'), isNotNull);
+      expect(prefs.getString('theme_mode'), 'light');
+    });
+
+    test('finishDeletion με αποτυχία notifications συνεχίζει στα prefs', () async {
+      SharedPreferences.setMockInitialValues(<String, Object>{
+        'chart_order_user-1': <String>['graf_1'],
+      });
+      var resets = 0;
+      final service = buildService(
+        currentUid: 'user-1',
+        cancelNotifications: () async => throw StateError('notifications'),
+        resetCallbacks: () => resets++,
+      );
+
+      await service.finishDeletion('user-1');
+
+      final prefs = await SharedPreferences.getInstance();
+      final pending = SessionCleanupPolicy.decodePending(
+        prefs.getString(SessionCleanupPolicy.pendingKey),
+      );
+      expect(pending, isNotNull);
+      expect(pending!.mode, SessionCleanupMode.deletion);
+      expect(resets, 1);
+      expect(prefs.getStringList('chart_order_user-1'), isNull);
+    });
+  });
 }
