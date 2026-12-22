@@ -61,6 +61,5 @@
 
 ## Εκκρεμότητες
 
-- TalkBack διπλής ανάγνωσης (`announceError` + liveRegion): εκκρεμεί έλεγχος στη συσκευή.
 - Φάση 3 (deferred — βλ. `DESIGN.md` L57 / `error_list.md` AUD-013).
 - Ξεχωριστό βήμα: μετακίνηση `_setupOfflineReconciler` (εκτός AUD-013).
