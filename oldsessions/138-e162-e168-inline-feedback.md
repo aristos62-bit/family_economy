@@ -1,6 +1,6 @@
 # 138 — E162/E168: ορατά μηνύματα & offline guard στις αγορές καυσίμων
 
-**Ημερομηνία:** 2026-12-23 · **Έκδοση:** 2.4.30+70 · **Ευρήματα:** E162 ✅ FIXED · E168 ✅ FIXED · E169 νέο candidate
+**Ημερομηνία:** 2026-12-23 · **Έκδοση:** 2.4.30+70 · **Ευρήματα:** E162 ✅ FIXED · E168 ✅ FIXED · E169 νέο candidate · E170 νέο OPEN
 
 ## Πλαίσιο
 
@@ -8,7 +8,7 @@
 - Επιπλέον, στο bottom sheet του ιστορικού αγορών τα SnackBars του ριζικού messenger ζωγραφίζονταν πίσω από το modal barrier/sheet και δεν φαίνονταν.
 - Το edit dialog είχε μόνο ένα γενικό `AppMessenger.warning` για validation και δεν διατηρούσε inline σφάλματα ανά πεδίο/αποθήκευση.
 - **E168:** offline αποθήκευση/διαγραφή αγοράς δεν είχε guard πριν την εγγραφή → η ροή προχωρούσε σε Firestore/spinner χωρίς άμεσο ορατό μήνυμα.
-- **E169 (candidate, μη επιβεβαιωμένο):** αν η σύνδεση κοπεί κατά τη διάρκεια εγγραφής μετά τον offline guard, spinner/διάλογος μπορεί να μείνει μέχρι timeout/σφάλμα. Καταγράφεται μόνο ως υποψήφιο· δεν έγινε fix.
+- **E169 (candidate, μη επιβεβαιωμένο):** αν η σύνδεση κοπεί κατά τη διάρκεια εγγραφής μετά τον offline guard, spinner/διάλογος μπορεί να μείνει μέχρι timeout/σφάλμα. Το «Άκυρο» μένει ενεργό όσο τρέχει η αποθήκευση· αν πατηθεί και η εγγραφή ολοκληρωθεί αργότερα, το `Navigator.pop(dialogCtx)` καλείται για διάλογο που έχει ήδη κλείσει (έλεγχος μαζί με E169). Καταγράφεται μόνο ως υποψήφιο· δεν έγινε fix.
 
 ## Αλλαγές
 
@@ -20,7 +20,7 @@
 | `lib/presentation/screens/tags/tags_management_page.dart` | Το `else` της διαγραφής tag → `if (context.mounted) AppMessenger.error(context, MessagePolicy.actionError('διαγραφής tag'))`· αφαίρεση σκέτου `announceError('Σφάλμα διαγραφής tag')`. |
 | `test/unit/core/messaging/l11_guard_test.dart` | Markers inline σφαλμάτων/τοπικού `ScaffoldMessenger`/offlineBlocked/actionError· νέο test `E162/E168: ορατά μηνύματα και offline έλεγχος`. |
 | `pubspec.yaml` | `2.4.29+69` → `2.4.30+70`. |
-| `error_list.md`, `DESIGN.md`, `oldsessions.md` | E162/E168 → FIXED, νέο E169 candidate, ενημέρωση μετρητών/έκδοσης/§5.5 μέτρησης `AppMessenger` (26 → 25). |
+| `error_list.md`, `DESIGN.md`, `oldsessions.md` | E162/E168 → FIXED, νέο E169 candidate, νέο E170 OPEN (calendar/tag selector μόνο ηχητικά μηνύματα), ενημέρωση μετρητών/έκδοσης. |
 
 ## Quality gates
 
@@ -34,7 +34,7 @@
 
 ## Εκκρεμότητες
 
-- Ανοιχτά συνολικά **9**: 5 από τα 33 του audit + **AUD-006-R4** (Low) + **E161** + **E163** + **E169** (candidate)· βλ. `error_list.md`.
+- Ανοιχτά συνολικά **10**: 5 από τα 33 του audit + **AUD-006-R4** (Low) + **E161** + **E163** + **E169** (candidate) + **E170** (calendar/tag selector μόνο ηχητικά μηνύματα)· βλ. `error_list.md`.
 
 ## Backups
 
