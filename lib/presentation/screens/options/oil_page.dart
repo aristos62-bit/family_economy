@@ -137,7 +137,7 @@ class _OilPageState extends State<OilPage> {
     if (connectivity.isOffline) {
       AppMessenger.warning(
         context,
-        'Εκτός σύνδεσης — δεν είναι δυνατή η αποθήκευση.',
+        MessagePolicy.offlineBlocked('αποθήκευση'),
       );
       return;
     }

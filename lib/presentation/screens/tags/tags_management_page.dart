@@ -835,7 +835,12 @@ class _TagsManagementPageState extends State<TagsManagementPage> {
           AppMessenger.success(context, 'Tag "${tag.name}" διαγράφηκε');
         }
       } else {
-        AccessibilityService.announceError('Σφάλμα διαγραφής tag');
+        if (context.mounted) {
+          AppMessenger.error(
+            context,
+            MessagePolicy.actionError('διαγραφής tag'),
+          );
+        }
       }
     }
   }

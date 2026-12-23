@@ -86,7 +86,7 @@ class _PurchaseCardState extends State<PurchaseCard> {
     if (connectivity.isOffline) {
       AppMessenger.warning(
         context,
-        'Εκτός σύνδεσης — δεν είναι δυνατή η αποθήκευση.',
+        MessagePolicy.offlineBlocked('αποθήκευση'),
       );
       return;
     }

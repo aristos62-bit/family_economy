@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.4.29+69`** (`pubspec.yaml`) |
+| App version | **`2.4.30+70`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,17 +131,17 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.4.29+69)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.4.30+70)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
    ├── Windows   Runner.rc         FLUTTER_VERSION* (flutter_tools/cmake)   (auto)
    ├── Web       build/web/version.json                                     (auto)
    │
-   └── build_and_setup_final.bat  APP_VER=2.4.29 · BUILD_NO=69   (από pubspec, STEP 0)
-         ├── APK      FamilyBudget_v2.4.29.apk
+   └── build_and_setup_final.bat  APP_VER=2.4.30 · BUILD_NO=70   (από pubspec, STEP 0)
+         ├── APK      FamilyBudget_v2.4.30.apk
          └── ISCC /DMyAppVersion /DMyBuildNo /DMyOutputBase
-               └── FamilyBudgetSetup_v2.4.29.exe   (FileVersion 2.4.29.69)
+               └── FamilyBudgetSetup_v2.4.30.exe   (FileVersion 2.4.30.70)
 ```
 
 **Κανόνες παραγωγής (R1–R5):**
@@ -154,7 +154,7 @@ pubspec.yaml  (version: 2.4.29+69)       ← ΜΟΝΟ εδώ αλλάζει η �
 | **R4** | Κάθε παραδοτέο φέρει την έκδοση **στο όνομα** | `FamilyBudget_v2.1.2.apk`, `FamilyBudgetSetup_v2.1.2.exe` |
 | **R5** | Κάθε release = **tag** | `v2.1.0` στο commit του release |
 
-Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.29 (build 69)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
+Εμφάνιση στον χρήστη: Ρυθμίσεις/Επιλογές → footer **`Έκδοση 2.4.30 (build 70)`** (μέσω `package_info_plus`, `core/utils/app_info.dart`).
 
 #### 1.5.3 Πίνακας απόφασης
 
@@ -570,7 +570,7 @@ lib/
 | Μέτρηση | Τιμή |
 |---|---|
 | Άμεσα `SnackBar(...)` στο `lib/` | **0** — μόνο η κατασκευή μέσα στον presenter |
-| Αρχεία που καλούν `AppMessenger` | 26 |
+| Αρχεία που καλούν `AppMessenger` | 25 |
 | Κεντρικό `MessageService` | **Αφαιρέθηκε** (E15) — αντικαταστάθηκε από το παραπάνω ζεύγος |
 
 ### 5.6 Budgets — υπολογισμός spent

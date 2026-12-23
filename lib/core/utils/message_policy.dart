@@ -53,6 +53,10 @@ class MessagePolicy {
 
   static const String genericError = 'Κάτι πήγε στραβά. Δοκιμάστε ξανά.';
 
+  /// E168: μπλοκάρισμα ενέργειας όταν δεν υπάρχει σύνδεση.
+  static String offlineBlocked(String action) =>
+      'Εκτός σύνδεσης — δεν είναι δυνατή η $action.';
+
   /// AUD-013: η συνεδρία τερματίστηκε εκτός εφαρμογής.
   static const String sessionExpired =
       'Η συνεδρία έληξε. Συνδεθείτε ξανά.';

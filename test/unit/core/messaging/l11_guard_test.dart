@@ -266,6 +266,11 @@ class Demo {
         'errorText: nameError',
         'errorText: errorText',
       ],
+      'lib/presentation/screens/options/oil/purchase_history.dart': [
+        'externalErrorText: priceError',
+        'externalErrorText: litersError',
+        'saveError!',
+      ],
       'lib/core/widgets/notification_edit_dialog.dart': [
         'errorText: _messageError',
         '_buildStopErrorText()',
@@ -283,5 +288,35 @@ class Demo {
     });
 
     expect(violations, isEmpty, reason: violations.join('\n'));
+  });
+
+  test('E162/E168: ορατά μηνύματα και offline έλεγχος', () {
+    final history = File(
+      'lib/presentation/screens/options/oil/purchase_history.dart',
+    ).readAsStringSync();
+    final tags = File(
+      'lib/presentation/screens/tags/tags_management_page.dart',
+    ).readAsStringSync();
+
+    for (final marker in const [
+      'ScaffoldMessenger(',
+      "action: 'διαγραφής αγοράς'",
+      "action: 'αποθήκευσης αγοράς'",
+      "offlineBlocked('διαγραφή')",
+      "offlineBlocked('αποθήκευση')",
+    ]) {
+      expect(history, contains(marker), reason: marker);
+    }
+    expect(tags, contains("actionError('διαγραφής tag')"));
+    expect(
+      tags,
+      isNot(contains("announceError('Σφάλμα διαγραφής tag')")),
+    );
+    for (final removed in const [
+      "announceError('Σφάλμα αποθήκευσης.')",
+      "announceError('Σφάλμα διαγραφής.')",
+    ]) {
+      expect(history, isNot(contains(removed)), reason: removed);
+    }
   });
 }

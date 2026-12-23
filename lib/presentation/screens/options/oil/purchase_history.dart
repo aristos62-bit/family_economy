@@ -1,11 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
+import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/utils/number_display.dart';
 import 'utils.dart' as oil_utils;
 
@@ -31,7 +34,15 @@ class PurchaseHistorySheet extends StatelessWidget {
       maxChildSize: 0.92,
       expand: false,
       builder: (_, scrollCtrl) {
-        return Column(
+        // E162: τοπικός messenger, ώστε τα SnackBars να φαίνονται πάνω από
+        // το modal sheet και όχι πίσω του.
+        return ScaffoldMessenger(
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            resizeToAvoidBottomInset: false,
+            body: Builder(
+              builder: (context) {
+                return Column(
           children: [
             // Handle
             Padding(
@@ -236,7 +247,11 @@ class PurchaseHistorySheet extends StatelessWidget {
                 },
               ),
             ),
-          ],
+                  ],
+                );
+              },
+            ),
+          ),
         );
       },
     );
@@ -269,6 +284,9 @@ class PurchaseHistorySheet extends StatelessWidget {
     );
     DateTime editDate = currentDate;
     bool isSaving = false;
+    String? priceError;
+    String? litersError;
+    String? saveError;
 
     showDialog(
       context: context,
@@ -350,6 +368,12 @@ class PurchaseHistorySheet extends StatelessWidget {
                       controller: priceCtrl,
                       icon: Icons.euro_rounded,
                       policy: AmountFieldPolicy.pricePerLiter,
+                      externalErrorText: priceError,
+                      onResult: (_) {
+                        if (priceError != null) {
+                          setDialogState(() => priceError = null);
+                        }
+                      },
                       onEditingComplete: () => {},
                     ),
                     const SizedBox(height: 12),
@@ -358,8 +382,23 @@ class PurchaseHistorySheet extends StatelessWidget {
                       controller: litersCtrl,
                       icon: Icons.local_gas_station_rounded,
                       policy: AmountFieldPolicy.liters,
+                      externalErrorText: litersError,
+                      onResult: (_) {
+                        if (litersError != null) {
+                          setDialogState(() => litersError = null);
+                        }
+                      },
                       onEditingComplete: () => {},
                     ),
+                    if (saveError != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        saveError!,
+                        style: TypographyUI.bodySmall(
+                          brightness,
+                        ).copyWith(color: ColorsUI.getError(brightness)),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -379,14 +418,41 @@ class PurchaseHistorySheet extends StatelessWidget {
                             litersCtrl.text,
                           );
                           if (newPrice == null || newLiters == null) {
-                            AppMessenger.warning(
-                              dialogCtx,
-                              'Συμπληρώστε έγκυρη τιμή και λίτρα.',
+                            const priceMessage =
+                                'Συμπληρώστε έγκυρη τιμή.';
+                            const litersMessage =
+                                'Συμπληρώστε έγκυρα λίτρα.';
+                            setDialogState(() {
+                              priceError = newPrice == null
+                                  ? priceMessage
+                                  : null;
+                              litersError = newLiters == null
+                                  ? litersMessage
+                                  : null;
+                              saveError = null;
+                            });
+                            AccessibilityService.announceError(
+                              newPrice == null && newLiters == null
+                                  ? 'Συμπληρώστε έγκυρη τιμή και λίτρα.'
+                                  : (newPrice == null
+                                        ? priceMessage
+                                        : litersMessage),
                             );
                             return;
                           }
 
-                          setDialogState(() => isSaving = true);
+                          if (ctx.read<ConnectivityService>().isOffline) {
+                            final message = MessagePolicy.offlineBlocked('αποθήκευση');
+                            setDialogState(() => saveError = message);
+                            AccessibilityService.announceError(message);
+                            return;
+                          }
+
+                          setDialogState(() {
+                            isSaving = true;
+                            saveError = null;
+                          });
+                          var saved = false;
                           try {
                             await FirebaseFirestore.instance
                                 .collection('users')
@@ -400,6 +466,7 @@ class PurchaseHistorySheet extends StatelessWidget {
                                   'price_per_liter': newPrice,
                                   'liters': newLiters,
                                 });
+                            saved = true;
                             await onRecalculateAvgCost(
                               userId,
                               litersDelta: isLatest
@@ -414,10 +481,19 @@ class PurchaseHistorySheet extends StatelessWidget {
                               );
                             }
                           } catch (e) {
-                            setDialogState(() => isSaving = false);
-                            AccessibilityService.announceError(
-                              'Σφάλμα αποθήκευσης.',
-                            );
+                            final message = saved
+                                ? 'Η αγορά αποθηκεύτηκε, αλλά δεν ενημερώθηκε το μέσο κόστος. Πατήστε ξανά «Αποθήκευση».'
+                                : MessagePolicy.fromError(
+                                    e,
+                                    action: 'αποθήκευσης αγοράς',
+                                  );
+                            if (ctx.mounted) {
+                              setDialogState(() {
+                                isSaving = false;
+                                saveError = message;
+                              });
+                              AccessibilityService.announceError(message);
+                            }
                           }
                         },
                   child: isSaving
@@ -479,6 +555,15 @@ class PurchaseHistorySheet extends StatelessWidget {
           ElevatedButton(
             onPressed: () async {
               Navigator.pop(dialogCtx);
+              if (!context.mounted) return;
+              if (context.read<ConnectivityService>().isOffline) {
+                AppMessenger.warning(
+                  context,
+                  MessagePolicy.offlineBlocked('διαγραφή'),
+                );
+                return;
+              }
+              var deleted = false;
               try {
                 await FirebaseFirestore.instance
                     .collection('users')
@@ -486,6 +571,7 @@ class PurchaseHistorySheet extends StatelessWidget {
                     .collection('oil_purchases')
                     .doc(docId)
                     .delete();
+                deleted = true;
                 await onRecalculateAvgCost(
                   userId,
                   litersDelta: isLatest ? -liters : 0,
@@ -495,7 +581,15 @@ class PurchaseHistorySheet extends StatelessWidget {
                 }
               } catch (e) {
                 if (context.mounted) {
-                  AccessibilityService.announceError('Σφάλμα διαγραφής.');
+                  AppMessenger.error(
+                    context,
+                    deleted
+                        ? 'Η αγορά διαγράφηκε, αλλά δεν ενημερώθηκε το μέσο κόστος.'
+                        : MessagePolicy.fromError(
+                            e,
+                            action: 'διαγραφής αγοράς',
+                          ),
+                  );
                 }
               }
             },
