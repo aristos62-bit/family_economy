@@ -245,9 +245,6 @@ Future<void> _bootstrap({
   }
   DebugConfig.startup("Firebase initialized");
 
-  // E120: reconciliation του offline journal μόλις υπάρξει σύνδεση/χρήστης.
-  _setupOfflineReconciler(connectivityService);
-
   // ✅ Αναμονή για φόρτωση auth state (για Windows/Desktop)
   // Στα Windows, το Firebase Auth χρειάζεται λίγο χρόνο να φορτώσει
   // το persisted user state από το local storage.
@@ -305,6 +302,11 @@ Future<void> _bootstrap({
     FirebaseFirestore.setLoggingEnabled(DebugConfig.isDebug);
   }
   DebugConfig.startup("Firestore configured");
+
+  // E120: reconciliation του offline journal μόλις υπάρξει σύνδεση/χρήστης.
+  // E167: μετά τα Firestore settings, το startup cleanup και το logging —
+  // πριν το runApp, ώστε να μη αγγίξει Firestore πριν ρυθμιστεί.
+  _setupOfflineReconciler(connectivityService);
 
   // SEC-006a: το composition root ορίζει την πλοήγηση του guard, ώστε το
   // `core/` να μη γνωρίζει σελίδες.
