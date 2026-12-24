@@ -26,6 +26,10 @@
 - `flutter test` → **1354/1354** (+2 tests).
 - `flutter build apk --debug` → ✅ `build\app\outputs\flutter-apk\app-debug.apk` (`2.4.31+71`).
 
+## Device test
+
+- Device test: POCO X3 ✅ (build 71)
+
 ## Εκκρεμότητες
 
 - Ανοιχτά συνολικά **10**: 5 από τα 33 του audit + **AUD-006-R4** (Low) + **E161** + **E163** + **E169** (candidate) + **E171** (candidate)· βλ. `error_list.md`.
