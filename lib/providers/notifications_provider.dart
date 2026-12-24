@@ -19,11 +19,27 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/write_outcome.dart';
 import 'package:family_economy/models/notification_model.dart';
 import 'package:family_economy/services/notifications_service.dart';
 
 class NotificationsProvider extends ChangeNotifier {
   final String userId;
+
+  final FirebaseFirestore? _injectedDb;
+  FirebaseFirestore? _dbInstance;
+
+  /// E171: lazy πρόσβαση στη Firestore (ίδιο πρότυπο με TagsProvider) ώστε
+  /// τα tests να δίνουν FakeFirebaseFirestore χωρίς να αγγίζουν το singleton.
+  FirebaseFirestore get _db =>
+      _injectedDb ?? (_dbInstance ??= FirebaseFirestore.instance);
+
+  final Future<void> Function(WriteBatch) _commitBatch;
+  final NotificationsService _service;
+  final Duration _writeTimeout;
+
+  CollectionReference<Map<String, dynamic>> _notificationsCol() =>
+      _db.collection('users').doc(userId).collection('notifications');
 
   StreamSubscription<QuerySnapshot>? _subscription;
 
@@ -36,13 +52,23 @@ class NotificationsProvider extends ChangeNotifier {
 
   // ✅ NEW: autonomous recurring catch-up timer
   Timer? _autoRecurringTimer;
+  Timer? _autoRecurringInitialTimer;
 
   // ✅ Guard to prevent duplicate catch-up processing (offline-safe)
   final Set<String> _catchUpInProgress = <String>{};
 
   bool _disposed = false;
 
-  NotificationsProvider({required this.userId}) {
+  NotificationsProvider({
+    required this.userId,
+    FirebaseFirestore? db,
+    Future<void> Function(WriteBatch)? commitBatch,
+    NotificationsService? notificationsService,
+    Duration writeTimeout = const Duration(seconds: 3),
+  }) : _injectedDb = db,
+       _commitBatch = commitBatch ?? ((batch) => batch.commit()),
+       _service = notificationsService ?? NotificationsService(),
+       _writeTimeout = writeTimeout {
     _initListener();
 
     // ✅ NEW: start autonomous recurring engine
@@ -95,10 +121,7 @@ class NotificationsProvider extends ChangeNotifier {
   void _initListener() {
     DebugConfig.print('→ NotificationsProvider: start listener (userId=$userId)');
 
-    _subscription = FirebaseFirestore.instance
-        .collection('users')
-        .doc(userId)
-        .collection('notifications')
+    _subscription = _notificationsCol()
         .where('deleted', isEqualTo: false)
         .snapshots()
         .listen(
@@ -155,12 +178,11 @@ class NotificationsProvider extends ChangeNotifier {
   // ============================================================
 
   Future<void> _rescheduleFutureLocalNotificationsOnce() async {
+    // E171: πρώτα το diff-based local reschedule (χωρίς server), μετά catch-up.
+    // Offline pending writes στο catch-up δεν πρέπει να μπλοκάρουν/ματαιώνουν
+    // τον επαναπρογραμματισμό των μελλοντικών τοπικών ειδοποιήσεων.
     try {
-      final svc = NotificationsService();
       final now = DateTime.now();
-
-      // ✅ Catch-up missed recurring (best-effort)
-      await _catchUpMissedRecurring(now);
 
       // Future + not deleted + pending
       final future = _notifications
@@ -171,48 +193,55 @@ class NotificationsProvider extends ChangeNotifier {
       DebugConfig.print('🔁 Reschedule (startup): ${future.length} future reminders');
 
       // Αν δεν έχουμε permissions, skip local reschedule
-      final hasPerm = await svc.hasPermissions();
+      final hasPerm = await _service.hasPermissions();
       if (!hasPerm) {
         DebugConfig.print('⚠️ No notification permissions. Skipping local reschedule.');
-        return;
-      }
+      } else {
+        // Pending from plugin
+        final pending = await _service.getPendingNotifications();
 
-      // Pending from plugin
-      final pending = await svc.getPendingNotifications();
+        // Desired ids from Firestore list
+        final desiredIds = future.map((n) => _stableIdFromUuid(n.uuid)).toSet();
 
-      // Desired ids from Firestore list
-      final desiredIds = future.map((n) => _stableIdFromUuid(n.uuid)).toSet();
-
-      // 1) Cancel pending we don't want
-      for (final p in pending) {
-        if (!desiredIds.contains(p.id)) {
-          final uuid = _uuidFromPayloadOrNull(p);
-          try {
-            if (uuid != null) {
-              await svc.cancelNotification(uuid);
-            } else {
-              await svc.cancelNotificationById(p.id);
+        // 1) Cancel pending we don't want
+        for (final p in pending) {
+          if (!desiredIds.contains(p.id)) {
+            final uuid = _uuidFromPayloadOrNull(p);
+            try {
+              if (uuid != null) {
+                await _service.cancelNotification(uuid);
+              } else {
+                await _service.cancelNotificationById(p.id);
+              }
+            } catch (e) {
+              DebugConfig.print(
+                '⚠️ Reschedule cancel failed (id=${p.id}, uuid=${uuid ?? "null"}): $e',
+              );
             }
-          } catch (e) {
-            DebugConfig.print(
-              '⚠️ Reschedule cancel failed (id=${p.id}, uuid=${uuid ?? "null"}): $e',
-            );
           }
         }
-      }
 
-      // 2) Schedule desired that are missing
-      final pendingIds = pending.map((p) => p.id).toSet();
-      for (final n in future) {
-        final id = _stableIdFromUuid(n.uuid);
-        if (!pendingIds.contains(id)) {
-          await svc.scheduleNotification(n);
+        // 2) Schedule desired that are missing
+        final pendingIds = pending.map((p) => p.id).toSet();
+        for (final n in future) {
+          final id = _stableIdFromUuid(n.uuid);
+          if (!pendingIds.contains(id)) {
+            await _service.scheduleNotification(n);
+          }
         }
-      }
 
-      DebugConfig.print('✅ Reschedule complete (diff-based)');
+        DebugConfig.print('✅ Reschedule complete (diff-based)');
+      }
     } catch (e) {
       DebugConfig.print('⚠️ Reschedule failed: $e');
+    }
+
+    if (_disposed) return;
+
+    try {
+      await _catchUpMissedRecurring(DateTime.now());
+    } catch (e) {
+      DebugConfig.print('⚠️ Startup catch-up failed: $e');
     }
   }
 
@@ -244,7 +273,8 @@ class NotificationsProvider extends ChangeNotifier {
     _autoRecurringTimer?.cancel();
 
     // Run soon once (after a tiny delay) to avoid racing initial build
-    Timer(const Duration(seconds: 3), () async {
+    _autoRecurringInitialTimer?.cancel();
+    _autoRecurringInitialTimer = Timer(const Duration(seconds: 3), () async {
       if (_disposed) return;
       try {
         final now = DateTime.now();
@@ -372,11 +402,13 @@ class NotificationsProvider extends ChangeNotifier {
     return ok;
   }
 
-  Future<void> _spawnNextRecurringOccurrence(NotificationModel current) async {
-    if (!current.isRecurring) return;
-    if (current.deleted) return;
-
-    final now = DateTime.now();
+  /// E171: υπολογίζει την επόμενη εμφάνιση της σειράς ή null αν σταματά.
+  NotificationModel? _buildNextRecurringOccurrence(
+    NotificationModel current,
+    DateTime now,
+  ) {
+    if (!current.isRecurring) return null;
+    if (current.deleted) return null;
 
     // compute next
     var nextScheduledFor = _computeNextOccurrence(current);
@@ -398,19 +430,13 @@ class NotificationsProvider extends ChangeNotifier {
         '⛔ Recurring stopped (series=${current.seriesId ?? current.uuid}) '
             'next=$nextScheduledFor endAt=${current.recurringEndAt} maxOcc=${current.maxOccurrences}',
       );
-      return;
+      return null;
     }
 
-    final newUuid = FirebaseFirestore.instance
-        .collection('users')
-        .doc(userId)
-        .collection('notifications')
-        .doc()
-        .id;
-
+    final newUuid = _notificationsCol().doc().id;
     final seriesId = current.seriesId ?? current.uuid;
 
-    final next = NotificationModel(
+    return NotificationModel(
       uuid: newUuid,
       userId: userId,
       deviceId: current.deviceId,
@@ -439,28 +465,6 @@ class NotificationsProvider extends ChangeNotifier {
       // ✅ stop condition propagated
       recurringEndAt: current.recurringEndAt,
       maxOccurrences: current.maxOccurrences,
-    );
-
-    final svc = NotificationsService();
-
-    // local schedule best-effort
-    final hasPerm = await svc.hasPermissions();
-    if (hasPerm) {
-      await svc.scheduleNotification(next);
-    } else {
-      DebugConfig.print('⚠️ No permissions -> skipping local schedule for next occurrence');
-    }
-
-    // Firestore write (offline-safe)
-    await FirebaseFirestore.instance
-        .collection('users')
-        .doc(userId)
-        .collection('notifications')
-        .doc(newUuid)
-        .set(next.toMap());
-
-    DebugConfig.print(
-      '🔁 Spawned next recurring occurrence: $newUuid (series=$seriesId, at=$nextScheduledFor)',
     );
   }
 
@@ -496,16 +500,11 @@ class NotificationsProvider extends ChangeNotifier {
     DebugConfig.print('🧹 Catch-up missed recurring: ${filtered.length}');
 
     for (final n in filtered) {
-      // lock
-      _catchUpInProgress.add(n.uuid);
-
+      // E171: το markAsDelivered κρατά μόνο του το lock και δεν περιμένει server.
       try {
         await markAsDelivered(n.uuid);
       } catch (e) {
         DebugConfig.print('⚠️ Catch-up failed for ${n.uuid}: $e');
-      } finally {
-        // unlock
-        _catchUpInProgress.remove(n.uuid);
       }
     }
   }
@@ -543,14 +542,214 @@ class NotificationsProvider extends ChangeNotifier {
     DebugConfig.print('🧾 Auto-deliver overdue non-recurring: ${filtered.length}');
 
     for (final n in filtered) {
-      _catchUpInProgress.add(n.uuid);
+      // E171: το markAsDelivered κρατά μόνο του το lock και δεν περιμένει server.
       try {
         await markAsDelivered(n.uuid);
       } catch (e) {
         DebugConfig.print('⚠️ Auto-deliver failed for ${n.uuid}: $e');
-      } finally {
-        _catchUpInProgress.remove(n.uuid);
       }
+    }
+  }
+
+  // ============================================================
+  // E171: WRITE OUTCOME + LOCAL SCHEDULE HELPERS
+  // ============================================================
+
+  Future<WriteOutcomeResult> _commit(
+    WriteBatch batch, {
+    required String label,
+    required int opCount,
+  }) async {
+    try {
+      final outcome = await awaitWriteOutcome(
+        _commitBatch(batch),
+        timeout: _writeTimeout,
+        onLateError: (error) {
+          final code = error is FirebaseException ? error.code : null;
+          DebugConfig.print(
+            '⚠️ $label: late error${code == null ? '' : ' (code=$code)'}',
+          );
+        },
+      );
+
+      switch (outcome) {
+        case WriteOutcome.confirmed:
+          DebugConfig.print('✅ $label: server confirmed $opCount writes');
+          break;
+        case WriteOutcome.queued:
+          DebugConfig.print('⏱️ $label timeout (offline) - queued for sync');
+          break;
+        case WriteOutcome.denied:
+          DebugConfig.print('⚠️ $label: denied by rules');
+          break;
+        case WriteOutcome.failed:
+          DebugConfig.print('⚠️ $label: failed');
+          break;
+      }
+      return WriteOutcomeResult.single(outcome);
+    } catch (_) {
+      DebugConfig.print('⚠️ $label: commit failed');
+      return const WriteOutcomeResult.single(WriteOutcome.failed);
+    }
+  }
+
+  Future<void> _cancelLocalBestEffort(String notificationId) async {
+    try {
+      await _service.cancelNotification(notificationId);
+    } catch (e) {
+      DebugConfig.print('⚠️ Local cancel failed ($notificationId): $e');
+    }
+  }
+
+  /// Επιστρέφει true αν ο τοπικός προγραμματισμός απέτυχε.
+  Future<bool> _scheduleLocalBestEffort(
+    NotificationModel notification, {
+    required String label,
+  }) async {
+    try {
+      final hasPerm = await _service.hasPermissions();
+      if (!hasPerm) {
+        DebugConfig.print(
+          '⚠️ No permissions -> skipping local schedule ($label): ${notification.uuid}',
+        );
+        return true;
+      }
+      await _service.scheduleNotification(notification);
+      return false;
+    } catch (e) {
+      DebugConfig.print(
+        '⚠️ Local schedule failed ($label): ${notification.uuid}: $e',
+      );
+      return true;
+    }
+  }
+
+  /// E171: διαβάζει το τρέχον μοντέλο πριν τη γραφή, χτίζει ένα atomic
+  /// WriteBatch (τρέχον + πιθανή επόμενη εμφάνιση) και επιστρέφει null όταν
+  /// δεν επιτρέπεται καμία εγγραφή (άγνωστο/διαγραμμένο/ήδη delivered).
+  ({WriteBatch batch, NotificationModel current, NotificationModel? next, int opCount})?
+  _buildDeliverPlan(
+    String notificationId, {
+    required bool hideCurrent,
+    required DateTime now,
+  }) {
+    NotificationModel? current;
+    for (final n in _notifications) {
+      if (n.uuid == notificationId) {
+        current = n;
+        break;
+      }
+    }
+    if (current == null) return null;
+    if (current.deleted) return null;
+    if (current.deliveredAt != null) return null;
+
+    final next = _buildNextRecurringOccurrence(current, now);
+    final col = _notificationsCol();
+    final batch = _db.batch();
+    final stamp = Timestamp.now();
+    batch.update(col.doc(notificationId), <String, dynamic>{
+      'delivered_at': stamp,
+      if (hideCurrent) 'dismissed_at': stamp,
+      if (hideCurrent) 'deleted': true,
+      'updated_at': FieldValue.serverTimestamp(),
+    });
+    if (next != null) {
+      batch.set(col.doc(next.uuid), next.toMap());
+    }
+
+    return (
+      batch: batch,
+      current: current,
+      next: next,
+      opCount: next == null ? 1 : 2,
+    );
+  }
+
+  ({
+    Future<WriteOutcomeResult> outcome,
+    Future<bool> localScheduleFailed,
+    NotificationModel current,
+    NotificationModel? next,
+  })?
+  _startDeliverOccurrence(
+    String notificationId, {
+    required bool hideCurrent,
+    required String label,
+  }) {
+    final now = DateTime.now();
+    final plan = _buildDeliverPlan(
+      notificationId,
+      hideCurrent: hideCurrent,
+      now: now,
+    );
+    if (plan == null) return null;
+
+    // Ξεκινά πρώτα το Firestore commit (atomic batch) πριν από κάθε await.
+    final outcomeFuture = _commit(
+      plan.batch,
+      label: label,
+      opCount: plan.opCount,
+    );
+
+    // Παράλληλα η τοπική εργασία — χωρίς αναμονή server.
+    final localFailedFuture = () async {
+      await _cancelLocalBestEffort(notificationId);
+      final next = plan.next;
+      if (next == null) return false;
+      return _scheduleLocalBestEffort(next, label: '$label next');
+    }();
+
+    return (
+      outcome: outcomeFuture,
+      localScheduleFailed: localFailedFuture,
+      current: plan.current,
+      next: plan.next,
+    );
+  }
+
+  Future<void> _rollbackLocalDeliver(
+    NotificationModel current,
+    NotificationModel? next,
+  ) async {
+    if (next != null) {
+      await _cancelLocalBestEffort(next.uuid);
+    }
+    if (!current.deleted &&
+        current.deliveredAt == null &&
+        current.scheduledFor.isAfter(DateTime.now())) {
+      await _scheduleLocalBestEffort(current, label: 'rollback deliver');
+    }
+  }
+
+  Future<void> _finishDeliverOccurrence(
+    String notificationId,
+    ({
+      Future<WriteOutcomeResult> outcome,
+      Future<bool> localScheduleFailed,
+      NotificationModel current,
+      NotificationModel? next,
+    }) started,
+  ) async {
+    try {
+      final result = await started.outcome;
+      final localFailed = await started.localScheduleFailed;
+      if (result.outcome == WriteOutcome.denied ||
+          result.outcome == WriteOutcome.failed) {
+        await _rollbackLocalDeliver(started.current, started.next);
+      }
+      if (localFailed) {
+        DebugConfig.print(
+          '⚠️ Deliver: local schedule failed (id=$notificationId)',
+        );
+      }
+      DebugConfig.print(
+        '✅ Notification marked as delivered: $notificationId (${result.outcome})',
+      );
+    } catch (e) {
+      DebugConfig.print('⚠️ Deliver finish failed ($notificationId): $e');
+    } finally {
+      _catchUpInProgress.remove(notificationId);
     }
   }
 
@@ -560,7 +759,10 @@ class NotificationsProvider extends ChangeNotifier {
   // ============================================================
 
   /// Create new notification (offline-first)
-  Future<String> createNotification({
+  ///
+  /// E171: επιστρέφει typed έκβαση + flag αποτυχίας τοπικού προγραμματισμού.
+  Future<({String uuid, WriteOutcomeResult result, bool localScheduleFailed})>
+  createNotification({
     required String title,
     required String message,
     required DateTime scheduledFor,
@@ -617,12 +819,8 @@ class NotificationsProvider extends ChangeNotifier {
       maxOccurrences = null;
     }
 
-    final uuid = FirebaseFirestore.instance
-        .collection('users')
-        .doc(userId)
-        .collection('notifications')
-        .doc()
-        .id;
+    final col = _notificationsCol();
+    final uuid = col.doc().id;
 
     final notification = NotificationModel(
       uuid: uuid,
@@ -655,41 +853,44 @@ class NotificationsProvider extends ChangeNotifier {
       maxOccurrences: isRecurring ? maxOccurrences : null,
     );
 
-    final svc = NotificationsService();
+    // 1) Ξεκινά πρώτα το Firestore write (offline → pending writes)
+    final batch = _db.batch();
+    batch.set(col.doc(uuid), notification.toMap());
+    final outcomeFuture = _commit(
+      batch,
+      label: 'Notification create',
+      opCount: 1,
+    );
 
-    try {
-      // 1) Local schedule first (best-effort)
-      final hasPerm = await svc.hasPermissions();
-      if (hasPerm) {
-        await svc.scheduleNotification(notification);
-      } else {
-        DebugConfig.print('⚠️ No permissions -> skipping local schedule for $uuid');
-      }
+    // 2) Τοπικός προγραμματισμός best-effort, χωρίς abort του write
+    final localFailedFuture = _scheduleLocalBestEffort(
+      notification,
+      label: 'create',
+    );
 
-      // 2) Firestore write (offline → pending writes)
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .collection('notifications')
-          .doc(uuid)
-          .set(notification.toMap());
+    final result = await outcomeFuture;
+    final localFailed = await localFailedFuture;
 
-      DebugConfig.print('✅ Notification created: $uuid');
-      return uuid;
-    } catch (e) {
-      DebugConfig.print('🔴 Error creating notification: $e');
-
-      // cleanup possible local schedule
-      try {
-        await svc.cancelNotification(uuid);
-      } catch (_) {}
-
-      rethrow;
+    if (result.outcome == WriteOutcome.denied ||
+        result.outcome == WriteOutcome.failed) {
+      await _cancelLocalBestEffort(uuid);
     }
+
+    DebugConfig.print(
+      '✅ Notification created: $uuid (${result.outcome}, localFailed=$localFailed)',
+    );
+    return (
+      uuid: uuid,
+      result: result,
+      localScheduleFailed: localFailed,
+    );
   }
 
   /// Update existing notification (offline-first)
-  Future<void> updateNotification({
+  ///
+  /// E171: επιστρέφει typed έκβαση + flag αποτυχίας τοπικού προγραμματισμού.
+  Future<({WriteOutcomeResult result, bool localScheduleFailed})>
+  updateNotification({
     required String notificationId,
     String? title,
     String? message,
@@ -705,352 +906,395 @@ class NotificationsProvider extends ChangeNotifier {
     DateTime? recurringEndAt,
     int? maxOccurrences,
   }) async {
-    final svc = NotificationsService();
     final now = DateTime.now();
 
-    try {
-      final existing = _notifications.cast<NotificationModel?>().firstWhere(
-            (n) => n?.uuid == notificationId,
-        orElse: () => null,
+    final existing = _notifications.cast<NotificationModel?>().firstWhere(
+          (n) => n?.uuid == notificationId,
+      orElse: () => null,
+    );
+
+    final newTitle = title ?? existing?.title ?? 'Υπενθύμιση';
+    final newMessage = message ?? existing?.message ?? '';
+    final newScheduledFor = scheduledFor ?? existing?.scheduledFor ?? now;
+
+    // ✅ Determine final recurring state (keep existing if null)
+    final finalIsRecurring = isRecurring ?? existing?.isRecurring ?? false;
+
+    // ✅ Determine final stop condition values (keep existing if null)
+    DateTime? finalEndAt = recurringEndAt ?? existing?.recurringEndAt;
+    int? finalMaxOcc = maxOccurrences ?? existing?.maxOccurrences;
+
+    if (finalIsRecurring) {
+      const allowed = {'daily', 'weekly', 'monthly'};
+      final f = (frequency ?? existing?.frequency ?? '').trim();
+      if (!allowed.contains(f)) {
+        throw Exception('Invalid frequency. Use: daily | weekly | monthly');
+      }
+      final interval = frequencyInterval ?? existing?.frequencyInterval ?? 1;
+      if (interval <= 0) {
+        throw Exception('Invalid frequency_interval (must be >= 1)');
+      }
+
+      // ✅ stop condition required
+      final hasEnd = finalEndAt != null;
+      final hasMax = (finalMaxOcc ?? 0) > 0;
+      if (!hasEnd && !hasMax) {
+        throw Exception('Recurring requires end date OR max occurrences');
+      }
+      if (hasEnd) {
+        final endOnly = DateTime(finalEndAt.year, finalEndAt.month, finalEndAt.day);
+        final firstOnly = DateTime(newScheduledFor.year, newScheduledFor.month, newScheduledFor.day);
+        if (endOnly.isBefore(firstOnly)) {
+          throw Exception('Recurring end date cannot be before first occurrence');
+        }
+        finalEndAt = endOnly;
+      }
+      if (hasMax && (finalMaxOcc ?? 0) < 1) {
+        throw Exception('maxOccurrences must be >= 1');
+      }
+    } else {
+      finalEndAt = null;
+      finalMaxOcc = null;
+    }
+
+    final localUpdated = NotificationModel(
+      uuid: notificationId,
+      userId: userId,
+      type: existing?.type ?? 'reminder',
+      title: newTitle,
+      message: newMessage,
+      scheduledFor: newScheduledFor,
+      relatedId: existing?.relatedId,
+      relatedType: existing?.relatedType,
+      deliveredAt: existing?.deliveredAt,
+      readAt: existing?.readAt,
+      dismissedAt: existing?.dismissedAt,
+      createdAt: existing?.createdAt ?? now,
+      updatedAt: now,
+      deleted: existing?.deleted ?? false,
+
+      // ✅ RECURRING
+      isRecurring: finalIsRecurring,
+      frequency: finalIsRecurring ? (frequency ?? existing?.frequency) : null,
+      frequencyInterval: finalIsRecurring
+          ? (frequencyInterval ?? existing?.frequencyInterval ?? 1)
+          : null,
+      skipWeekends: finalIsRecurring
+          ? (skipWeekends ?? existing?.skipWeekends ?? false)
+          : false,
+
+      // (seriesId/occurrenceIndex αφήνονται ως έχουν)
+      seriesId: existing?.seriesId,
+      occurrenceIndex: existing?.occurrenceIndex,
+
+      // ✅ STOP CONDITION
+      recurringEndAt: finalIsRecurring ? finalEndAt : null,
+      maxOccurrences: finalIsRecurring ? finalMaxOcc : null,
+    );
+
+    // Firestore update map
+    final updates = <String, dynamic>{
+      'updated_at': FieldValue.serverTimestamp(),
+    };
+
+    if (title != null) updates['title'] = title;
+    if (message != null) updates['message'] = message;
+    if (scheduledFor != null) {
+      updates['scheduled_for'] = Timestamp.fromDate(scheduledFor);
+    }
+
+    // ✅ recurring updates
+    if (isRecurring != null) updates['is_recurring'] = isRecurring;
+    if (frequency != null) updates['frequency'] = frequency;
+    if (frequencyInterval != null) updates['frequency_interval'] = frequencyInterval;
+    if (skipWeekends != null) updates['skip_weekends'] = skipWeekends;
+
+    // ✅ stop condition updates
+    // IMPORTANT: keep Firestore consistent when recurring stays ON.
+    // If user chose end_date -> max_occurrences should be null (and vice versa).
+    if (finalIsRecurring) {
+      updates['recurring_end_at'] = finalEndAt == null
+          ? null
+          : Timestamp.fromDate(
+        DateTime(finalEndAt.year, finalEndAt.month, finalEndAt.day),
       );
 
-      final newTitle = title ?? existing?.title ?? 'Υπενθύμιση';
-      final newMessage = message ?? existing?.message ?? '';
-      final newScheduledFor = scheduledFor ?? existing?.scheduledFor ?? now;
+      updates['max_occurrences'] = finalMaxOcc; // can be null
+    }
 
-      // ✅ Determine final recurring state (keep existing if null)
-      final finalIsRecurring = isRecurring ?? existing?.isRecurring ?? false;
+    // If caller explicitly turned off recurring -> clear stop fields
+    if (isRecurring == false) {
+      updates['recurring_end_at'] = null;
+      updates['max_occurrences'] = null;
+    }
 
-      // ✅ Determine final stop condition values (keep existing if null)
-      DateTime? finalEndAt = recurringEndAt ?? existing?.recurringEndAt;
-      int? finalMaxOcc = maxOccurrences ?? existing?.maxOccurrences;
+    // 1) Ξεκινά πρώτα το Firestore write
+    final col = _notificationsCol();
+    final batch = _db.batch();
+    batch.update(col.doc(notificationId), updates);
+    final outcomeFuture = _commit(
+      batch,
+      label: 'Notification update',
+      opCount: 1,
+    );
 
-      if (finalIsRecurring) {
-        const allowed = {'daily', 'weekly', 'monthly'};
-        final f = (frequency ?? existing?.frequency ?? '').trim();
-        if (!allowed.contains(f)) {
-          throw Exception('Invalid frequency. Use: daily | weekly | monthly');
-        }
-        final interval = frequencyInterval ?? existing?.frequencyInterval ?? 1;
-        if (interval <= 0) {
-          throw Exception('Invalid frequency_interval (must be >= 1)');
-        }
-
-        // ✅ stop condition required
-        final hasEnd = finalEndAt != null;
-        final hasMax = (finalMaxOcc ?? 0) > 0;
-        if (!hasEnd && !hasMax) {
-          throw Exception('Recurring requires end date OR max occurrences');
-        }
-        if (hasEnd) {
-          final endOnly = DateTime(finalEndAt.year, finalEndAt.month, finalEndAt.day);
-          final firstOnly = DateTime(newScheduledFor.year, newScheduledFor.month, newScheduledFor.day);
-          if (endOnly.isBefore(firstOnly)) {
-            throw Exception('Recurring end date cannot be before first occurrence');
-          }
-          finalEndAt = endOnly;
-        }
-        if (hasMax && (finalMaxOcc ?? 0) < 1) {
-          throw Exception('maxOccurrences must be >= 1');
-        }
-      } else {
-        finalEndAt = null;
-        finalMaxOcc = null;
-      }
-
-      // 1) Local cancel first (best-effort)
-      try {
-        await svc.cancelNotification(notificationId);
-      } catch (_) {}
-
-      // If new time is in the past -> don't reschedule locally
+    // 2) Τοπικός sync best-effort (cancel → schedule αν είναι στο μέλλον)
+    final localFailedFuture = () async {
+      await _cancelLocalBestEffort(notificationId);
       if (newScheduledFor.isBefore(now)) {
         DebugConfig.print('⚠️ Update scheduledFor in the past -> local not scheduled');
-      } else {
-        final hasPerm = await svc.hasPermissions();
-        if (hasPerm) {
-          final localUpdated = NotificationModel(
-            uuid: notificationId,
-            userId: userId,
-            type: existing?.type ?? 'reminder',
-            title: newTitle,
-            message: newMessage,
-            scheduledFor: newScheduledFor,
-            relatedId: existing?.relatedId,
-            relatedType: existing?.relatedType,
-            deliveredAt: existing?.deliveredAt,
-            readAt: existing?.readAt,
-            dismissedAt: existing?.dismissedAt,
-            createdAt: existing?.createdAt ?? now,
-            updatedAt: now,
-            deleted: existing?.deleted ?? false,
-
-            // ✅ RECURRING
-            isRecurring: finalIsRecurring,
-            frequency: finalIsRecurring ? (frequency ?? existing?.frequency) : null,
-            frequencyInterval: finalIsRecurring
-                ? (frequencyInterval ?? existing?.frequencyInterval ?? 1)
-                : null,
-            skipWeekends: finalIsRecurring
-                ? (skipWeekends ?? existing?.skipWeekends ?? false)
-                : false,
-
-            // (seriesId/occurrenceIndex αφήνονται ως έχουν)
-            seriesId: existing?.seriesId,
-            occurrenceIndex: existing?.occurrenceIndex,
-
-            // ✅ STOP CONDITION
-            recurringEndAt: finalIsRecurring ? finalEndAt : null,
-            maxOccurrences: finalIsRecurring ? finalMaxOcc : null,
-          );
-
-          await svc.scheduleNotification(localUpdated);
-        } else {
-          DebugConfig.print('⚠️ No permissions -> skipping local reschedule for $notificationId');
-        }
+        return false;
       }
+      return _scheduleLocalBestEffort(localUpdated, label: 'update');
+    }();
 
-      // 2) Firestore update (offline-safe)
-      final updates = <String, dynamic>{
-        'updated_at': FieldValue.serverTimestamp(),
-      };
+    final result = await outcomeFuture;
+    final localFailed = await localFailedFuture;
 
-      if (title != null) updates['title'] = title;
-      if (message != null) updates['message'] = message;
-      if (scheduledFor != null) {
-        updates['scheduled_for'] = Timestamp.fromDate(scheduledFor);
+    if (result.outcome == WriteOutcome.denied ||
+        result.outcome == WriteOutcome.failed) {
+      await _cancelLocalBestEffort(notificationId);
+      if (existing != null &&
+          !existing.deleted &&
+          existing.deliveredAt == null &&
+          existing.scheduledFor.isAfter(DateTime.now())) {
+        await _scheduleLocalBestEffort(existing, label: 'rollback update');
       }
-
-      // ✅ recurring updates
-      if (isRecurring != null) updates['is_recurring'] = isRecurring;
-      if (frequency != null) updates['frequency'] = frequency;
-      if (frequencyInterval != null) updates['frequency_interval'] = frequencyInterval;
-      if (skipWeekends != null) updates['skip_weekends'] = skipWeekends;
-
-      // ✅ stop condition updates
-// IMPORTANT: keep Firestore consistent when recurring stays ON.
-// If user chose end_date -> max_occurrences should be null (and vice versa).
-      if (finalIsRecurring) {
-        updates['recurring_end_at'] = finalEndAt == null
-            ? null
-            : Timestamp.fromDate(
-          DateTime(finalEndAt.year, finalEndAt.month, finalEndAt.day),
-        );
-
-        updates['max_occurrences'] = finalMaxOcc; // can be null
-      }
-
-// If caller explicitly turned off recurring -> clear stop fields
-      if (isRecurring == false) {
-        updates['recurring_end_at'] = null;
-        updates['max_occurrences'] = null;
-      }
-
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .collection('notifications')
-          .doc(notificationId)
-          .update(updates);
-
-      DebugConfig.print('✅ Notification updated + local sync: $notificationId');
-    } catch (e) {
-      DebugConfig.print('🔴 Error updating notification: $e');
-      rethrow;
     }
+
+    DebugConfig.print(
+      '✅ Notification updated + local sync: $notificationId '
+      '(${result.outcome}, localFailed=$localFailed)',
+    );
+    return (result: result, localScheduleFailed: localFailed);
   }
 
   /// Delete notification (soft delete) + cancel local
-  Future<void> deleteNotification(String notificationId) async {
-    final svc = NotificationsService();
+  ///
+  /// E171: typed έκβαση + best-effort rollback τοπικής ειδοποίησης.
+  Future<({WriteOutcomeResult result, bool localScheduleFailed})>
+  deleteNotification(String notificationId) async {
+    final existing = _notifications.cast<NotificationModel?>().firstWhere(
+          (n) => n?.uuid == notificationId,
+      orElse: () => null,
+    );
 
-    try {
-      // 1) Cancel local FIRST (best-effort)
-      try {
-        await svc.cancelNotification(notificationId);
-      } catch (_) {}
+    // 1) Ξεκινά πρώτα το Firestore write
+    final col = _notificationsCol();
+    final batch = _db.batch();
+    batch.update(col.doc(notificationId), {
+      'deleted': true,
+      'updated_at': FieldValue.serverTimestamp(),
+    });
+    final outcomeFuture = _commit(
+      batch,
+      label: 'Notification delete',
+      opCount: 1,
+    );
 
-      // 2) Soft delete in Firestore
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .collection('notifications')
-          .doc(notificationId)
-          .update({
-        'deleted': true,
-        'updated_at': FieldValue.serverTimestamp(),
-      });
+    // 2) Cancel local best-effort
+    final localDoneFuture = _cancelLocalBestEffort(notificationId);
 
-      DebugConfig.print('✅ Notification deleted + local cancelled: $notificationId');
-    } catch (e) {
-      DebugConfig.print('🔴 Error deleting notification: $e');
-      rethrow;
+    final result = await outcomeFuture;
+    await localDoneFuture;
+
+    if (result.outcome == WriteOutcome.denied ||
+        result.outcome == WriteOutcome.failed) {
+      if (existing != null &&
+          !existing.deleted &&
+          existing.deliveredAt == null &&
+          existing.scheduledFor.isAfter(DateTime.now())) {
+        await _scheduleLocalBestEffort(existing, label: 'rollback delete');
+      }
     }
+
+    DebugConfig.print(
+      '✅ Notification deleted + local cancelled: $notificationId (${result.outcome})',
+    );
+    return (result: result, localScheduleFailed: false);
   }
 
   /// ✅ Skip ONE recurring occurrence without breaking the series:
-  /// - cancels local
-  /// - marks as delivered (so next occurrence will spawn)
-  /// - sets deleted=true so it disappears from UI
+  /// - atomic WriteBatch: τρέχον deleted+delivered, επόμενη εμφάνιση created
+  /// - cancel local τρέχοντος + schedule επόμενης (best-effort)
   /// Offline-safe (pending writes ok)
-  Future<void> skipRecurringOccurrence(String notificationId) async {
-    final svc = NotificationsService();
+  Future<({WriteOutcomeResult result, bool localScheduleFailed})>
+  skipRecurringOccurrence(String notificationId) async {
+    if (_catchUpInProgress.contains(notificationId)) {
+      return (
+        result: const WriteOutcomeResult.empty(),
+        localScheduleFailed: false,
+      );
+    }
+    _catchUpInProgress.add(notificationId);
 
     try {
-      // 1) Cancel local FIRST (best-effort)
-      try {
-        await svc.cancelNotification(notificationId);
-      } catch (_) {}
-
-      final current = _notifications.cast<NotificationModel?>().firstWhere(
-            (n) => n?.uuid == notificationId,
-        orElse: () => null,
+      final started = _startDeliverOccurrence(
+        notificationId,
+        hideCurrent: true,
+        label: 'Skip recurring occurrence',
       );
-
-      // 2) Firestore: mark delivered + deleted (so it won't show)
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .collection('notifications')
-          .doc(notificationId)
-          .update({
-        'delivered_at': FieldValue.serverTimestamp(),
-        'dismissed_at': FieldValue.serverTimestamp(),
-        'deleted': true,
-        'updated_at': FieldValue.serverTimestamp(),
-      });
-
-      DebugConfig.print('✅ Recurring occurrence skipped: $notificationId');
-
-      // 3) Spawn next occurrence (keep the chain alive)
-      if (current != null && current.isRecurring) {
-        await _spawnNextRecurringOccurrence(current);
+      if (started == null) {
+        return (
+          result: const WriteOutcomeResult.empty(),
+          localScheduleFailed: false,
+        );
       }
-    } catch (e) {
-      DebugConfig.print('🔴 Error skipping recurring occurrence: $e');
-      rethrow;
+
+      final result = await started.outcome;
+      final localFailed = await started.localScheduleFailed;
+
+      if (result.outcome == WriteOutcome.denied ||
+          result.outcome == WriteOutcome.failed) {
+        await _rollbackLocalDeliver(started.current, started.next);
+      }
+
+      DebugConfig.print(
+        '✅ Recurring occurrence skipped: $notificationId (${result.outcome})',
+      );
+      return (result: result, localScheduleFailed: localFailed);
+    } finally {
+      _catchUpInProgress.remove(notificationId);
     }
   }
 
   /// Delete entire recurring series (soft delete) + cancel local for all occurrences
   /// ✅ Offline-first: cache-first query, fallback to server when available
-  Future<void> deleteRecurringSeries(String seriesId) async {
+  ///
+  /// E171: chunks ≤450, όλα τα commits ξεκινούν πριν το πρώτο await και η
+  /// έκβαση συνδυάζεται με WriteOutcomeResult.combine.
+  Future<({WriteOutcomeResult result, bool localScheduleFailed})>
+  deleteRecurringSeries(String seriesId) async {
     final sid = seriesId.trim();
-    if (sid.isEmpty) return;
+    if (sid.isEmpty) {
+      return (
+        result: const WriteOutcomeResult.empty(),
+        localScheduleFailed: false,
+      );
+    }
 
-    final svc = NotificationsService();
+    DebugConfig.print('🗑️ Deleting recurring series: $sid');
 
+    final col = _notificationsCol();
+
+    QuerySnapshot<Map<String, dynamic>>? qSnap;
+
+    // ✅ 1) Cache-first (true offline-safe), με timeout στο server fallback
     try {
-      DebugConfig.print('🗑️ Deleting recurring series: $sid');
-
-      final col = FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .collection('notifications');
-
-      QuerySnapshot<Map<String, dynamic>> qSnap;
-
-      // ✅ 1) Cache-first (true offline-safe)
+      qSnap = await col
+          .where('series_id', isEqualTo: sid)
+          .get(const GetOptions(source: Source.cache))
+          .timeout(_writeTimeout);
+    } catch (e) {
+      DebugConfig.print('⚠️ Series query cache failed, fallback to server: $e');
       try {
         qSnap = await col
             .where('series_id', isEqualTo: sid)
-            .get(const GetOptions(source: Source.cache));
-      } catch (e) {
-        DebugConfig.print('⚠️ Series query cache failed, fallback to server: $e');
-        qSnap = await col.where('series_id', isEqualTo: sid).get();
+            .get()
+            .timeout(_writeTimeout);
+      } catch (e2) {
+        DebugConfig.print('⚠️ Series query failed, using in-memory list: $e2');
       }
+    }
 
-      // Build unique document ids (avoid duplicates + include root)
-      final ids = <String>{};
+    // Build unique document ids (avoid duplicates + include root)
+    final ids = <String>{};
+    if (qSnap != null) {
       for (final d in qSnap.docs) {
         ids.add(d.id);
       }
-
-      // Backward/edge-case safety:
-      // Ensure the "root" doc (id == sid) is also included even if series_id missing.
-      ids.add(sid);
-
-      // ✅ 2) Cancel local notifications (best-effort)
-      for (final id in ids) {
-        try {
-          await svc.cancelNotification(id);
-        } catch (_) {}
-      }
-
-      // ✅ 3) Soft delete all in batch (offline-safe)
-      final finalIds = ids.toList();
-
-      const int chunkSize = 450;
-      for (var i = 0; i < finalIds.length; i += chunkSize) {
-        final chunk = finalIds.sublist(
-          i,
-          (i + chunkSize) > finalIds.length ? finalIds.length : (i + chunkSize),
-        );
-
-        final batch = FirebaseFirestore.instance.batch();
-        for (final id in chunk) {
-          batch.update(col.doc(id), {
-            'deleted': true,
-            'updated_at': FieldValue.serverTimestamp(),
-          });
-        }
-        await batch.commit();
-      }
-
-      DebugConfig.print('✅ Recurring series deleted: $sid (count=${finalIds.length})');
-    } catch (e) {
-      DebugConfig.print('🔴 Error deleting recurring series: $e');
-      rethrow;
     }
-  }
+    // Ό,τι γνωρίζουμε ήδη in-memory για τη σειρά (offline-safe)
+    for (final n in _notifications) {
+      if ((n.seriesId ?? n.uuid) == sid) {
+        ids.add(n.uuid);
+      }
+    }
 
+    // Backward/edge-case safety:
+    // Ensure the "root" doc (id == sid) is also included even if series_id missing.
+    ids.add(sid);
 
-  /// Mark delivered (+ cancel local)
-  Future<void> markAsDelivered(String notificationId) async {
-    final svc = NotificationsService();
+    final finalIds = ids.toList();
 
-    try {
-      // Cancel local so it doesn't remain pending in weird cases
-      try {
-        await svc.cancelNotification(notificationId);
-      } catch (_) {}
-
-      final current = _notifications.cast<NotificationModel?>().firstWhere(
-            (n) => n?.uuid == notificationId,
-        orElse: () => null,
+    // ✅ 2) Ξεκινά τα commits πρώτα, παράλληλα με local cancel
+    final futures = <Future<WriteOutcomeResult>>[];
+    const int chunkSize = 450;
+    for (var i = 0; i < finalIds.length; i += chunkSize) {
+      final chunk = finalIds.sublist(
+        i,
+        (i + chunkSize) > finalIds.length ? finalIds.length : (i + chunkSize),
       );
 
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .collection('notifications')
-          .doc(notificationId)
-          .update({
-        'delivered_at': FieldValue.serverTimestamp(),
-        'updated_at': FieldValue.serverTimestamp(),
-      });
-
-      DebugConfig.print('✅ Notification marked as delivered: $notificationId');
-
-      // ✅ Recurring engine: spawn next occurrence (respects stop condition)
-      if (current != null && current.isRecurring && !current.deleted) {
-        await _spawnNextRecurringOccurrence(current);
+      final batch = _db.batch();
+      for (final id in chunk) {
+        batch.update(col.doc(id), {
+          'deleted': true,
+          'updated_at': FieldValue.serverTimestamp(),
+        });
       }
-    } catch (e) {
-      DebugConfig.print('🔴 Error marking notification as delivered: $e');
-      rethrow;
+      futures.add(
+        _commit(
+          batch,
+          label: 'Delete recurring series',
+          opCount: chunk.length,
+        ),
+      );
     }
+
+    final localCancels = Future.wait([
+      for (final id in finalIds) _cancelLocalBestEffort(id),
+    ]);
+
+    final outcomes = await Future.wait(futures);
+    final result = WriteOutcomeResult.combine(outcomes);
+    await localCancels;
+
+    if (result.outcome == WriteOutcome.denied ||
+        result.outcome == WriteOutcome.failed) {
+      final now = DateTime.now();
+      for (final n in _notifications) {
+        if (finalIds.contains(n.uuid) &&
+            !n.deleted &&
+            n.deliveredAt == null &&
+            n.scheduledFor.isAfter(now)) {
+          await _scheduleLocalBestEffort(n, label: 'rollback series delete');
+        }
+      }
+    }
+
+    DebugConfig.print(
+      '✅ Recurring series deleted: $sid (count=${finalIds.length}, ${result.outcome})',
+    );
+    return (result: result, localScheduleFailed: false);
+  }
+
+  /// Mark delivered (+ cancel local + atomic spawn next recurring)
+  ///
+  /// E171: ξεκινά το atomic WriteBatch + τοπική εργασία και επιστρέφει χωρίς
+  /// να περιμένει server (offline-safe για startup/catch-up/tap).
+  Future<void> markAsDelivered(String notificationId) async {
+    if (_catchUpInProgress.contains(notificationId)) return;
+    _catchUpInProgress.add(notificationId);
+
+    final started = _startDeliverOccurrence(
+      notificationId,
+      hideCurrent: false,
+      label: 'Mark notification delivered',
+    );
+    if (started == null) {
+      _catchUpInProgress.remove(notificationId);
+      return;
+    }
+
+    // Το outcome/log/rollback τρέχει στο παρασκήνιο — χωρίς αναμονή server.
+    unawaited(_finishDeliverOccurrence(notificationId, started));
   }
 
   /// Mark read
   Future<void> markAsRead(String notificationId) async {
     try {
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .collection('notifications')
-          .doc(notificationId)
-          .update({
+      await _notificationsCol().doc(notificationId).update({
         'read_at': FieldValue.serverTimestamp(),
         'updated_at': FieldValue.serverTimestamp(),
       });
@@ -1070,6 +1314,7 @@ class NotificationsProvider extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     _catchUpInProgress.clear();
+    _autoRecurringInitialTimer?.cancel();
     _autoRecurringTimer?.cancel();
     _rescheduleDebounce?.cancel();
     _subscription?.cancel();

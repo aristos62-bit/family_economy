@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.4.31+71`** (`pubspec.yaml`) |
+| App version | **`2.4.32+72`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,7 +131,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.4.31+71)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.4.32+72)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
@@ -503,12 +503,12 @@ lib/
 | Firestore | `users/{userId}/...` | ✅ |
 
 **Κανόνας που ισχύει ως πρόθεση, όχι ως πραγματικότητα:** «Firestore μόνο από Providers/Services».
-Μετρημένο: **51 άμεσες κλήσεις `FirebaseFirestore.instance` σε 29 αρχεία**
+Μετρημένο: **40 άμεσες κλήσεις `FirebaseFirestore.instance` σε 29 αρχεία**
 
 | Στρώμα | Κλήσεις |
 |---|---|
 | `presentation/` | **15** (σε 9 αρχεία) |
-| `providers/` | 20 (σε 6 αρχεία) |
+| `providers/` | 9 (σε 6 αρχεία) |
 | `services/` | 4 (σε 3 αρχεία) |
 | `core/` | 10 (σε 10 αρχεία) |
 | `main.dart` | 2 (σε 1 αρχείο) |
@@ -521,7 +521,7 @@ lib/
 | `CategoriesProvider` | Categories + subcategories | `firstLoad` flag για UI readiness· `ensureDefaultSubcategory` (AUD-061) γράφει πραγματική default υποκατηγορία «Χωρίς Υποκατηγορία» (E122 — κοινό όνομα για έσοδα/έξοδα· σταθερό id ή auto id, μόνο επιτρεπτά πεδία, normalization με `nameKey`)· **E150:** typed lifecycle CRUD (`create/update/delete…`), `CategoryWriteResult` = written|rejected, `checkCanDelete` server-only (`Source.server` + 5″ → `unknown`) με re-check μέσα στη διαγραφή, lazy `_db` (προαιρετικό `db`), strict budget gate + διπλό match (βλ. §5.20) |
 | `TransactionsProvider` | Transactions ανά περίοδο | Cache + φίλτρα· E140: ημερολογιακά όρια ημερομηνιών (`CalendarDatePolicy`)· `getTransactionsForPeriod` επιστρέφει **μόνο εφαρμοσμένες** κινήσεις (E110, default· opt-in `includePendingScheduled`)· `isPeriodReady` (ενεργός listener + cache + εύρος) για spent· **E118:** listeners με lease ανά period key (`core/utils/period_lease_policy.dart`) — `retainPeriod`/`releasePeriod`· ο listener κλείνει μόνο όταν φύγει ο τελευταίος κάτοχος, το cache μένει· 9 σελίδες (Ημερολόγιο, stats3, Προϋπολογισμός, input budget, graf_1/2/3/5/7) |
 | `BudgetsProvider` | Budgets + spent | **Μία** διαδρομή: `syncSpentFromCache` + fingerprint (βλ. §5.6)· **E137:** κανένας αυτόματος καθαρισμός ορφανών· **E139:** typed `WriteOutcomeResult`, ενιαία σειρά saves→deletes σε chunks ≤499, optimistic rollback/denied banners (βλ. §8.9) |
-| `NotificationsProvider` | Ειδοποιήσεις + scheduling | Timer **2 λεπτών** για catch-up recurring |
+| `NotificationsProvider` | Ειδοποιήσεις + scheduling | Timer **2 λεπτών** για catch-up recurring· **E171:** offline-first CRUD/`notifications` μέσω `WriteBatch` + `awaitWriteOutcome` (typed `result` + `localScheduleFailed`, rollback σε denied/failed)· startup diff-reschedule **πριν** το catch-up· `markAsDelivered` atomic spawn (τρέχον + επόμενη εμφάνιση, `Timestamp.now()`, stop condition → μόνο τρέχον) χωρίς αναμονή server· guards `delivered_at`/deleted + lock `_catchUpInProgress`· lazy `_db` + injectable `commitBatch`/`NotificationsService` |
 | `TagsProvider` | Tags | Optimistic CRUD· E154: duplicate checks με `GreekCollationPolicy.sortKey`, lazy `_db` (προαιρετικό `db`) |
 | `ThemeProvider` | ThemeMode | Μόνο SharedPreferences — **χωρίς** Firestore |
 
@@ -1281,7 +1281,7 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 
 | # | Περιορισμός | Στοιχείο |
 |---|---|---|
-| L1 | Το layering δεν επιβάλλεται: 51 άμεσες κλήσεις Firestore σε 29 αρχεία (15 σε UI) | §5.1 |
+| L1 | Το layering δεν επιβάλλεται: 40 άμεσες κλήσεις Firestore σε 29 αρχεία (15 σε UI) | §5.1 |
 | L2 | Τα υπόλοιπα γράφονται από **6** διαφορετικά αρχεία | §5.4 |
 | L3 | 5 συλλογές υπάρχουν στους κανόνες αλλά δεν χρησιμοποιούνται | §6.1 |
 | L4 | Validation πεδίων **μερική** (Tier A/B, SEC-007) — όχι πλήρης σε όλα τα πεδία | §7.2 |
@@ -1325,6 +1325,7 @@ Invoke-RestMethod -Uri "https://firebaserules.googleapis.com/v1/projects/family-
 | L55 | **Auto cleanup tombstones (AUD-033):** μόνο `transactions`/`notifications`/`budgets`/`tags` με `deleted == true` (180 ημ./365 annulled)· `accounts` χωρίς cleanup, `categories`/`subcategories` μόνο χειροκίνητα· τρέχει μετά από confirmed online + reconcile· skip αν token clock εκτός ανοχής 10′ / εκκρεμεί session cleanup ή διαγραφή λογαριασμού· throttle 7 ημ. ανά χρήστη σε SharedPreferences (νέα συσκευή → ξανά)· μερική αποτυχία γράφει throttle και ξαναδοκιμάζει σε 7 ημ. | §5.14 |
 | L56 | **Μετά από auto purge (AUD-033):** μετά το restore window (365 ημ.) τα annulled legs δεν επιστρέφονται· offline transfer edit fast-path `set(merge:true)` χωρίς `deleted` σε λείπον purged doc απορρίπτεται από τα create rules (`isTombstoneCreate`/`isFullCreate`) και το batch αποτυγχάνει ολόκληρο (μαζί με τα increments υπολοίπων)· offline non-transfer edit σε purged doc (`batch.update` σε λείπον doc) απορρίπτεται από τον reconciler. | §5.8, §5.14, §5.17 |
 | L57 | **Auth session watcher (AUD-013):** το post-frame retry της πλοήγησης δεν έχει όριο (ο navigator υπάρχει μετά το `runApp`· το `stop()` το ακυρώνει με generation guard)· ο watcher δεν κάνει resume `getIdToken(true)` (Φάση 3 deferred — ανάκληση/λήξη εκτός ενεργού session ανιχνεύεται όταν αλλάξει το auth state)· σε διαγραφή από άλλη συσκευή, αν το Auth προλάβει τον `DeletionGuardService`, μένουν οι per-uid προτιμήσεις και εμφανίζεται «Η συνεδρία έληξε». | §4.1, §5.7 |
+| L58 | **Offline υπενθυμίσεις (E171):** το atomic spawn/`skipRecurringOccurrence` ελέγχει μόνο το τοπικό snapshot (`delivered_at == null`, `!deleted`) — δύο συσκευές ταυτόχρονα offline μπορούν να παράγουν διπλή επόμενη εμφάνιση της ίδιας σειράς· δεν υπάρχει server-side uniqueness/transaction (τα `series_id`/`occurrence_index` δεν βλέπουν διαγραμμένες εμφανίσεις) | §5.2 |
 
 ---
 

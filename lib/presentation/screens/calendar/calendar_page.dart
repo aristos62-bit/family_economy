@@ -4,6 +4,7 @@
 // Ρόλος: Ημερολόγιο με real-time ενημέρωση εσόδων/εξόδων
 // ============================================================
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -14,6 +15,7 @@ import 'package:family_economy/core/utils/debug_config.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/period_lease_policy.dart';
+import 'package:family_economy/core/utils/write_outcome.dart';
 
 import 'package:family_economy/providers/transactions_provider.dart';
 import 'package:family_economy/providers/categories_provider.dart';
@@ -814,6 +816,63 @@ class _DayDetailsDialogState extends State<_DayDetailsDialog>
     });
   }
 
+  /// E171: ενιαία inline εμφάνιση έκβασης εγγραφής υπενθύμισης.
+  ///
+  /// Προτεραιότητα: partial/denied/failed → error· αλλιώς τοπική αποτυχία
+  /// προγραμματισμού → warning· αλλιώς queued → info (ή warning Web)· αλλιώς
+  /// confirmed → επιτυχία. Χωρίς `AppMessenger` (E170 guard).
+  void _showOutcomeNotice({
+    required WriteOutcomeResult result,
+    required bool localScheduleFailed,
+    required String failureAction,
+    required String successMessage,
+  }) {
+    if (!mounted) return;
+
+    if (result.partial) {
+      const message = MessagePolicy.writeUnconfirmed;
+      _showNotice(message, MessageKind.error);
+      AccessibilityService.announceError(message);
+      return;
+    }
+
+    switch (result.outcome) {
+      case WriteOutcome.denied:
+        const message = MessagePolicy.writeDenied;
+        _showNotice(message, MessageKind.error);
+        AccessibilityService.announceError(message);
+        return;
+      case WriteOutcome.failed:
+        final message = MessagePolicy.actionError(failureAction);
+        _showNotice(message, MessageKind.error);
+        AccessibilityService.announceError(message);
+        return;
+      case WriteOutcome.queued:
+        if (localScheduleFailed) break;
+        final message = MessagePolicy.queuedMessage(
+          isWeb: kIsWeb,
+          verification: false,
+        );
+        _showNotice(
+          message,
+          kIsWeb ? MessageKind.warning : MessageKind.info,
+        );
+        AccessibilityService.announcePolite(message);
+        return;
+      case WriteOutcome.confirmed:
+        break;
+    }
+
+    if (localScheduleFailed) {
+      const message = MessagePolicy.notificationNotScheduled;
+      _showNotice(message, MessageKind.warning);
+      AccessibilityService.announcePolite(message);
+      return;
+    }
+
+    AccessibilityService.announceSuccess(successMessage);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -879,19 +938,18 @@ class _DayDetailsDialogState extends State<_DayDetailsDialog>
       final recurringEndAt = result['recurringEndAt'] as DateTime?;
       final maxOccurrences = result['maxOccurrences'] as int?;
 
-      final notificationId = await widget.notificationsProvider
-          .createNotification(
-            title: 'Υπενθύμιση',
-            message: message,
-            scheduledFor: scheduledFor,
-            isRecurring: isRecurring,
-            frequency: frequency,
-            frequencyInterval: frequencyInterval,
-            skipWeekends: skipWeekends,
-            recurringEndAt: recurringEndAt,
-            maxOccurrences: maxOccurrences,
-          );
-      DebugConfig.print('🔔 [DIALOG] Created notification: $notificationId');
+      final created = await widget.notificationsProvider.createNotification(
+        title: 'Υπενθύμιση',
+        message: message,
+        scheduledFor: scheduledFor,
+        isRecurring: isRecurring,
+        frequency: frequency,
+        frequencyInterval: frequencyInterval,
+        skipWeekends: skipWeekends,
+        recurringEndAt: recurringEndAt,
+        maxOccurrences: maxOccurrences,
+      );
+      DebugConfig.print('🔔 [DIALOG] Created notification: ${created.uuid}');
 
       // ✅ UI refresh (χωρίς delays)
       final updatedNotifications = widget.notificationsProvider
@@ -902,8 +960,11 @@ class _DayDetailsDialogState extends State<_DayDetailsDialog>
         _currentNotifications = List.from(updatedNotifications);
       });
 
-      AccessibilityService.announceSuccess(
-        'Η υπενθύμιση δημιουργήθηκε επιτυχώς',
+      _showOutcomeNotice(
+        result: created.result,
+        localScheduleFailed: created.localScheduleFailed,
+        failureAction: 'δημιουργίας υπενθύμισης',
+        successMessage: 'Η υπενθύμιση δημιουργήθηκε επιτυχώς',
       );
     } catch (e, stackTrace) {
       DebugConfig.print('❌ [DIALOG] ERROR: $e');
@@ -955,7 +1016,7 @@ class _DayDetailsDialogState extends State<_DayDetailsDialog>
       final recurringEndAt = result['recurringEndAt'] as DateTime?;
       final maxOccurrences = result['maxOccurrences'] as int?;
 
-      await widget.notificationsProvider.updateNotification(
+      final updated = await widget.notificationsProvider.updateNotification(
         notificationId: notification.uuid,
         message: newMessage,
         scheduledFor: newScheduledFor,
@@ -976,7 +1037,12 @@ class _DayDetailsDialogState extends State<_DayDetailsDialog>
         _currentNotifications = List.from(updatedNotifications);
       });
 
-      AccessibilityService.announceSuccess('Η υπενθύμιση ενημερώθηκε');
+      _showOutcomeNotice(
+        result: updated.result,
+        localScheduleFailed: updated.localScheduleFailed,
+        failureAction: 'ενημέρωσης υπενθύμισης',
+        successMessage: 'Η υπενθύμιση ενημερώθηκε',
+      );
     } catch (e) {
       DebugConfig.print('❌ Error updating: $e');
       final message = MessagePolicy.fromError(
@@ -1040,14 +1106,20 @@ class _DayDetailsDialogState extends State<_DayDetailsDialog>
       if (choice == null || choice == 'cancel' || !mounted) return;
 
       try {
+        WriteOutcomeResult? outcomeResult;
+        var localFailed = false;
         if (choice == 'one') {
           // ✅ Skip ONLY this occurrence, but keep series alive (offline-safe)
-          await widget.notificationsProvider.skipRecurringOccurrence(
-            notification.uuid,
-          );
+          final res = await widget.notificationsProvider
+              .skipRecurringOccurrence(notification.uuid);
+          outcomeResult = res.result;
+          localFailed = res.localScheduleFailed;
         } else if (choice == 'series') {
           final sid = (notification.seriesId ?? notification.uuid).trim();
-          await widget.notificationsProvider.deleteRecurringSeries(sid);
+          final res = await widget.notificationsProvider
+              .deleteRecurringSeries(sid);
+          outcomeResult = res.result;
+          localFailed = res.localScheduleFailed;
         }
 
         // ✅ UI refresh
@@ -1059,7 +1131,14 @@ class _DayDetailsDialogState extends State<_DayDetailsDialog>
           _currentNotifications = List.from(updatedNotifications);
         });
 
-        AccessibilityService.announceSuccess('Η διαγραφή ολοκληρώθηκε');
+        if (outcomeResult != null) {
+          _showOutcomeNotice(
+            result: outcomeResult,
+            localScheduleFailed: localFailed,
+            failureAction: 'διαγραφής υπενθύμισης',
+            successMessage: 'Η διαγραφή ολοκληρώθηκε',
+          );
+        }
       } catch (e) {
         DebugConfig.print('❌ Error deleting recurring: $e');
         final message = MessagePolicy.fromError(
@@ -1112,7 +1191,9 @@ class _DayDetailsDialogState extends State<_DayDetailsDialog>
     if (confirm != true || !mounted) return;
 
     try {
-      await widget.notificationsProvider.deleteNotification(notification.uuid);
+      final deleted = await widget.notificationsProvider.deleteNotification(
+        notification.uuid,
+      );
 
       // ✅ UI refresh
       final updatedNotifications = widget.notificationsProvider
@@ -1123,7 +1204,12 @@ class _DayDetailsDialogState extends State<_DayDetailsDialog>
         _currentNotifications = List.from(updatedNotifications);
       });
 
-      AccessibilityService.announceSuccess('Η υπενθύμιση διαγράφηκε');
+      _showOutcomeNotice(
+        result: deleted.result,
+        localScheduleFailed: deleted.localScheduleFailed,
+        failureAction: 'διαγραφής υπενθύμισης',
+        successMessage: 'Η υπενθύμιση διαγράφηκε',
+      );
     } catch (e) {
       DebugConfig.print('❌ Error deleting: $e');
       final message = MessagePolicy.fromError(
@@ -1144,11 +1230,18 @@ class _DayDetailsDialogState extends State<_DayDetailsDialog>
       widget.day,
     );
 
-    // Αν δεν άλλαξε κάτι ουσιαστικά, μην κάνεις rebuild
+    // E171: σύγκριση ανά uuid/ουσιαστικό περιεχόμενο (χωρίς audit timestamps),
+    // ώστε αλλαγές σε ίδιο πλήθος/IDs να μην χάνονται και να μην γίνονται
+    // περιττά rebuilds από pending serverTimestamp.
     if (_currentNotifications.length == updated.length) {
-      final currentIds = _currentNotifications.map((e) => e.uuid).join(',');
-      final updatedIds = updated.map((e) => e.uuid).join(',');
-      if (currentIds == updatedIds) return;
+      var sameContent = true;
+      for (var i = 0; i < updated.length; i++) {
+        if (!_currentNotifications[i].hasSameContent(updated[i])) {
+          sameContent = false;
+          break;
+        }
+      }
+      if (sameContent) return;
     }
 
     setState(() {

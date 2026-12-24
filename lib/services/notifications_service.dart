@@ -19,6 +19,10 @@ class NotificationsService {
   factory NotificationsService() => _instance;
   NotificationsService._internal();
 
+  /// E171: κατασκευαστής για tests (fake subclass με overrides).
+  @visibleForTesting
+  NotificationsService.forTesting();
+
   final FlutterLocalNotificationsPlugin _notifications =
       FlutterLocalNotificationsPlugin();
   bool _initialized = false;

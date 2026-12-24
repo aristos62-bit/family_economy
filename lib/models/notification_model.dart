@@ -183,6 +183,45 @@ class NotificationModel {
   // ✅ Check if notification is in the future
   bool get isFuture => scheduledFor.isAfter(DateTime.now());
 
+  /// E171: σύγκριση ουσιαστικού περιεχομένου για το UI (χωρίς audit timestamps).
+  ///
+  /// Τα `createdAt`/`updatedAt` μένουν εκτός: pending `serverTimestamp` γίνεται
+  /// parse ως `DateTime.now()` στο τοπικό snapshot και θα προκαλούσε ψευδείς
+  /// αλλαγές/rebuild loops.
+  bool hasSameContent(NotificationModel other) {
+    return uuid == other.uuid &&
+        userId == other.userId &&
+        deviceId == other.deviceId &&
+        type == other.type &&
+        title == other.title &&
+        message == other.message &&
+        _sameMoment(scheduledFor, other.scheduledFor) &&
+        relatedId == other.relatedId &&
+        relatedType == other.relatedType &&
+        _sameMomentOrNull(deliveredAt, other.deliveredAt) &&
+        _sameMomentOrNull(readAt, other.readAt) &&
+        _sameMomentOrNull(dismissedAt, other.dismissedAt) &&
+        lastModifiedDeviceId == other.lastModifiedDeviceId &&
+        deleted == other.deleted &&
+        isRecurring == other.isRecurring &&
+        frequency == other.frequency &&
+        frequencyInterval == other.frequencyInterval &&
+        skipWeekends == other.skipWeekends &&
+        seriesId == other.seriesId &&
+        occurrenceIndex == other.occurrenceIndex &&
+        _sameMomentOrNull(recurringEndAt, other.recurringEndAt) &&
+        maxOccurrences == other.maxOccurrences;
+  }
+
+  static bool _sameMoment(DateTime a, DateTime b) =>
+      a.microsecondsSinceEpoch == b.microsecondsSinceEpoch;
+
+  static bool _sameMomentOrNull(DateTime? a, DateTime? b) {
+    if (a == null) return b == null;
+    if (b == null) return false;
+    return _sameMoment(a, b);
+  }
+
   // ✅ Copy with modifications
   NotificationModel copyWith({
     String? uuid,

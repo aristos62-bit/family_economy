@@ -362,4 +362,60 @@ class Demo {
       expect(selector, contains(marker), reason: marker);
     }
   });
+
+  test('E171: offline υπενθυμίσεις — typed outcomes, atomic spawn, guards', () {
+    final calendar = File(
+      'lib/presentation/screens/calendar/calendar_page.dart',
+    ).readAsStringSync();
+    final provider = File(
+      'lib/providers/notifications_provider.dart',
+    ).readAsStringSync();
+    final service = File(
+      'lib/services/notifications_service.dart',
+    ).readAsStringSync();
+    final model = File(
+      'lib/models/notification_model.dart',
+    ).readAsStringSync();
+    final policy = File(
+      'lib/core/utils/message_policy.dart',
+    ).readAsStringSync();
+
+    for (final marker in const [
+      '_showOutcomeNotice(',
+      'MessagePolicy.notificationNotScheduled',
+      'MessagePolicy.queuedMessage(',
+      'hasSameContent(',
+    ]) {
+      expect(calendar, contains(marker), reason: marker);
+    }
+
+    for (final marker in const [
+      'awaitWriteOutcome(',
+      '_commitBatch',
+      'WriteOutcomeResult.combine(',
+      'Timestamp.now()',
+      'unawaited(_finishDeliverOccurrence',
+      '_catchUpInProgress.contains(notificationId)',
+      'localScheduleFailed',
+    ]) {
+      expect(provider, contains(marker), reason: marker);
+    }
+    expect(
+      provider.indexOf('_service.hasPermissions()'),
+      lessThan(provider.indexOf('_catchUpMissedRecurring(DateTime.now())')),
+    );
+
+    for (final marker in const [
+      'NotificationsService.forTesting();',
+      '@visibleForTesting',
+    ]) {
+      expect(service, contains(marker), reason: marker);
+    }
+    expect(model, contains('bool hasSameContent(NotificationModel other)'));
+    expect(
+      policy,
+      contains('static const String notificationNotScheduled ='),
+    );
+    expect(calendar, isNot(contains('AppMessenger.')));
+  });
 }

@@ -78,6 +78,11 @@ class MessagePolicy {
   /// μπλοκάρει την ουρά μηνυμάτων του root messenger.
   static const Duration queuedWebWarningDuration = Duration(seconds: 8);
 
+  /// E171: η υπενθύμιση αποθηκεύτηκε αλλά ο τοπικός προγραμματισμός απέτυχε.
+  static const String notificationNotScheduled =
+      'Η υπενθύμιση αποθηκεύτηκε, αλλά δεν προγραμματίστηκε ειδοποίηση. '
+      'Ελέγξτε τις άδειες ειδοποιήσεων.';
+
   /// AUD-047: μήνυμα queued ανά πλατφόρμα/ανάγκη επαλήθευσης.
   static String queuedMessage({
     required bool isWeb,

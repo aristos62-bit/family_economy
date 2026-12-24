@@ -4,7 +4,7 @@ description: "Οικογενειακός Προϋπολογισμός: έσοδ�
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 
 
-version: 2.4.31+71
+version: 2.4.32+72
 
 environment:
   sdk: ^3.10.4
