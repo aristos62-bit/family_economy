@@ -31,7 +31,7 @@
 
 ## Device test
 
-- (εκκρεμεί)
+- Device test: POCO X3 ✅ (build 72)
 
 ## Εκκρεμότητες
 
