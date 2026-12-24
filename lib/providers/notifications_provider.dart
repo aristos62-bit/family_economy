@@ -606,6 +606,9 @@ class NotificationsProvider extends ChangeNotifier {
     NotificationModel notification, {
     required String label,
   }) async {
+    // Στο Web δεν υπάρχουν τοπικές ειδοποιήσεις: δεν είναι αποτυχία.
+    if (kIsWeb) return false;
+
     try {
       final hasPerm = await _service.hasPermissions();
       if (!hasPerm) {

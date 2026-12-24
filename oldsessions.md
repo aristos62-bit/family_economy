@@ -24,10 +24,10 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.4.31+71** |
-| Τελευταίο κεφάλαιο | **139** — E170: ορατά μηνύματα σε Ημερολόγιο & νέο tag |
-| Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1354/1354** · rules emulator ✅ **151/151** (2.4.26+66) · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.18+58) · apk release ✅ (2.4.21+61) · apk debug ✅ (2.4.31+71) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.14+54) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.31+71) |
-| Επόμενη εκκρεμότητα | **AUD-013** ✅ FIXED · **E160** ✅ · **E162** ✅ · **E164** ✅ · **E165** ✅ · **E166** ✅ · **E167** ✅ · **E168** ✅ · **E170** ✅ · **E128** 🚫 WITHDRAWN (21/12/2026) · απομένουν **AUD-006-R4** (Low) + **E161/E163** + **E169** candidate + **E171** candidate · σύνολο **10 ανοιχτά** (5 από τα 33 του audit + **AUD-006-R4** + **E161/E163** + **E169** candidate + **E171** candidate) στο `error_list.md` · «Μελλοντικά Features»: P4, F1 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Έκδοση | **2.4.32+72** |
+| Τελευταίο κεφάλαιο | **141** — E171 follow-up: Web `kIsWeb` guard & Windows εύρημα (E172) |
+| Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1373/1373** · rules emulator ✅ **151/151** (2.4.26+66) · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.18+58) · apk release ✅ (2.4.21+61) · apk debug ✅ (2.4.32+72) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.32+72) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.32+72) |
+| Επόμενη εκκρεμότητα | **AUD-013** ✅ FIXED · **E160** ✅ · **E162** ✅ · **E164** ✅ · **E165** ✅ · **E166** ✅ · **E167** ✅ · **E168** ✅ · **E170** ✅ · **E171** ✅ · **E172** 🔵 OPEN (Windows) · **E128** 🚫 WITHDRAWN (21/12/2026) · απομένουν **AUD-006-R4** (Low) + **E161/E163** + **E169** candidate + **E172** · σύνολο **10 ανοιχτά** (5 από τα 33 του audit + **AUD-006-R4** + **E161/E163** + **E169** candidate + **E172**) στο `error_list.md` · «Μελλοντικά Features»: P4, F1 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
@@ -173,14 +173,15 @@
 | 138 | 2026-12-23 | — | [E162/E168: ορατά μηνύματα & offline guard στις αγορές καυσίμων](oldsessions/138-e162-e168-inline-feedback.md) | E162 ✅ (`2.4.30+70`): inline `priceError`/`litersError`/`saveError` + τοπικός `ScaffoldMessenger`/`Scaffold` στο `purchase_history` ώστε τα SnackBars να φαίνονται πάνω από το modal· `tags_management_page` → `AppMessenger.error`/`actionError('διαγραφής tag')`· E168 ✅: offline guards σε edit/delete αγοράς + split `saved`/`deleted` μετά τα writes + `MessagePolicy.offlineBlocked` σε `oil_page`/`purchase_card`· E169 candidate (offline mid-write spinner/Άκυρο), E170 OPEN (calendar/tag selector μόνο ηχητικά μηνύματα)· analyze 0/0/0, **1352/1352** (+1 test), apk debug `2.4.30+70`· Device test: POCO X3 ✅ (build 70) |
 | 139 | 2026-12-24 | — | [E170: ορατά μηνύματα σε Ημερολόγιο & νέο tag](oldsessions/139-e170-visible-feedback.md) | E170 ✅ (`2.4.31+71`): inline `_notice` banner στον `_DayDetailsDialog` (`MessagePolicy` φόντο/εικονίδιο + `ColorsUI.getAccessibleTextColor`) + `Scrollable.ensureVisible`, καθαρισμός σε νέα ενέργεια/άνοιγμα-κλείσιμο λίστας, `mounted` check πριν το `setState` στη διαγραφή απλής υπενθύμισης, `fromError` στα 4 catch + inline warning/info· `tag_selector_widget` inline `nameError` + `createTag` πριν το `pop` + `clearError()` μόνο μετά από αποτυχία· widget test διπλού ονόματος + guard markers· E171 candidate (offline αλλαγές υπενθυμίσεων στον διάλογο ημέρας)· analyze 0/0/0, **1354/1354** (+2 tests), apk debug `2.4.31+71`· Device test: POCO X3 ✅ (build 71) |
 | 140 | 2026-12-24 | — | [E171: offline-first υπενθυμίσεις, atomic spawn & startup reschedule](oldsessions/140-e171-offline-reminders.md) | E171 ✅ (`2.4.32+72`): typed outcomes/rollback σε CRUD/series μέσω `WriteBatch` + `awaitWriteOutcome` (`result` + `localScheduleFailed`, `MessagePolicy.notificationNotScheduled`), atomic spawn/`markAsDelivered` (`Timestamp.now()`, τρέχον + επόμενη εμφάνιση, stop condition, guards + lock `_catchUpInProgress`, μη-blocking server), startup diff-reschedule πριν catch-up, `hasSameContent` + `_showOutcomeNotice` στον διάλογο· νέα tests (+19: provider 14, model 4, guard 1), L58 (δύο συσκευές offline)· analyze 0/0/0, **1373/1373**, apk debug `2.4.32+72`· Device test: POCO X3 ✅ (build 72) |
+| 141 | 2026-12-24 | — | [E171 follow-up: Web `kIsWeb` guard & Windows εύρημα (E172)](oldsessions/141-e171-web-kisweb.md) | E171 follow-up (χωρίς bump): `_scheduleLocalBestEffort` → `if (kIsWeb) return false;` (καμία ψευδής προειδοποίηση άδειας στο Web)· Ε172 🔵 OPEN (Windows: εμφανίζεται η προειδοποίηση επειδή δεν υποστηρίζεται τοπικός προγραμματισμός)· analyze 0/0/0, **1373/1373**, Web ✅, Windows run ✅ |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **140** (01–140) |
+| Κεφάλαια στον φάκελο | **141** (01–141) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **8256** |
+| Σύνολο γραμμών κεφαλαίων | **8284** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 
