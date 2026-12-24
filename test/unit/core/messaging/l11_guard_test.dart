@@ -266,6 +266,9 @@ class Demo {
         'errorText: nameError',
         'errorText: errorText',
       ],
+      'lib/core/widgets/tag_selector_widget.dart': [
+        'errorText: nameError',
+      ],
       'lib/presentation/screens/options/oil/purchase_history.dart': [
         'externalErrorText: priceError',
         'externalErrorText: litersError',
@@ -317,6 +320,46 @@ class Demo {
       "announceError('Σφάλμα διαγραφής.')",
     ]) {
       expect(history, isNot(contains(removed)), reason: removed);
+    }
+  });
+
+  test('E170: ορατά σφάλματα σε calendar/tag selector', () {
+    final calendar = File(
+      'lib/presentation/screens/calendar/calendar_page.dart',
+    ).readAsStringSync();
+    final selector = File(
+      'lib/core/widgets/tag_selector_widget.dart',
+    ).readAsStringSync();
+
+    for (final marker in const [
+      "action: 'δημιουργίας υπενθύμισης'",
+      "action: 'ενημέρωσης υπενθύμισης'",
+      "action: 'διαγραφής υπενθύμισης'",
+      '_showNotice(',
+      '_clearNotice()',
+      '_buildNotice(',
+      'Scrollable.ensureVisible(',
+      'MessagePolicy.backgroundFor(',
+      'ColorsUI.getAccessibleTextColor(',
+    ]) {
+      expect(calendar, contains(marker), reason: marker);
+    }
+    for (final removed in const [
+      "announceError('Σφάλμα δημιουργίας υπενθύμισης')",
+      "announceError('Σφάλμα ενημέρωσης υπενθύμισης')",
+      "announceError('Σφάλμα διαγραφής υπενθύμισης')",
+      'AppMessenger.',
+    ]) {
+      expect(calendar, isNot(contains(removed)), reason: removed);
+    }
+
+    for (final marker in const [
+      'errorText: nameError',
+      "action: 'δημιουργίας tag'",
+      'tagsProvider.clearError()',
+      "const message = 'Συμπληρώστε όνομα tag';",
+    ]) {
+      expect(selector, contains(marker), reason: marker);
     }
   });
 }

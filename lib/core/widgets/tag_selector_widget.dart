@@ -311,6 +311,7 @@ class _TagSelectorWidgetState extends State<TagSelectorWidget> {
     final brightness = Theme.of(context).brightness;
     final nameController = TextEditingController();
     String selectedColor = TagColorUtil.defaultColors.first;
+    String? nameError;
 
     AccessibilityService.announcePolite('Δημιουργία νέου tag');
 
@@ -345,9 +346,15 @@ class _TagSelectorWidgetState extends State<TagSelectorWidget> {
                         autofocus: true,
                         textCapitalization: TextCapitalization.sentences,
                         style: TypographyUI.bodyMedium(brightness),
+                        onChanged: (_) {
+                          if (nameError != null) {
+                            setDialogState(() => nameError = null);
+                          }
+                        },
                         decoration: InputDecoration(
                           labelText: 'Όνομα tag',
                           labelStyle: TypographyUI.labelMedium(brightness),
+                          errorText: nameError,
                           filled: true,
                           fillColor: ColorsUI.getInputFill(brightness),
                           border: OutlineInputBorder(
@@ -491,38 +498,42 @@ class _TagSelectorWidgetState extends State<TagSelectorWidget> {
                     onPressed: () async {
                       final name = nameController.text.trim();
                       if (name.isEmpty) {
-                        AccessibilityService.announceError(
-                          'Συμπληρώστε όνομα tag',
-                        );
+                        const message = 'Συμπληρώστε όνομα tag';
+                        setDialogState(() => nameError = message);
+                        AccessibilityService.announceError(message);
                         return;
                       }
-
-                      Navigator.of(dialogContext).pop();
 
                       final newId = await tagsProvider.createTag(
                         name: name,
                         color: selectedColor,
                       );
+                      if (!mounted || !dialogContext.mounted) return;
 
-                      if (newId != null) {
-                        // Auto-select το νέο tag
-                        if (mounted) {
-                          final updated = List<String>.from(
-                            widget.selectedTagIds,
-                          )..add(newId);
-                          widget.onChanged(updated);
-                        }
-                        AccessibilityService.announceSuccess(
-                          'Δημιουργήθηκε tag: $name',
+                      if (newId == null) {
+                        final message = MessagePolicy.fromProvider(
+                          tagsProvider.error,
+                          action: 'δημιουργίας tag',
                         );
-                      } else {
-                        AccessibilityService.announceError(
-                          MessagePolicy.fromProvider(
-                            tagsProvider.error,
-                            action: 'δημιουργίας tag',
-                          ),
-                        );
+                        tagsProvider.clearError();
+                        if (!dialogContext.mounted) return;
+                        setDialogState(() => nameError = message);
+                        AccessibilityService.announceError(message);
+                        return;
                       }
+
+                      Navigator.of(dialogContext).pop();
+
+                      // Auto-select το νέο tag
+                      if (mounted) {
+                        final updated = List<String>.from(
+                          widget.selectedTagIds,
+                        )..add(newId);
+                        widget.onChanged(updated);
+                      }
+                      AccessibilityService.announceSuccess(
+                        'Δημιουργήθηκε tag: $name',
+                      );
                     },
                     child: Text('Δημιουργία', style: TypographyUI.buttonBase()),
                   ),

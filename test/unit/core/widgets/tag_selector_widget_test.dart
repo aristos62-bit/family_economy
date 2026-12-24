@@ -28,6 +28,31 @@ class _FakeTagsProvider extends TagsProvider {
   String? get error => null;
 }
 
+class _DuplicateTagProvider extends _FakeTagsProvider {
+  _DuplicateTagProvider(super.tags);
+
+  String? _err;
+  int clearErrorCalls = 0;
+
+  @override
+  String? get error => _err;
+
+  @override
+  void clearError() {
+    _err = null;
+    clearErrorCalls++;
+  }
+
+  @override
+  Future<String?> createTag({
+    required String name,
+    required String color,
+  }) async {
+    _err = 'Το tag "$name" υπάρχει ήδη';
+    return null;
+  }
+}
+
 TagModel _tag(String uuid, String name, String color) => TagModel(
   uuid: uuid,
   userId: 'u1',
@@ -248,5 +273,36 @@ void main() {
 
       expectChosen(colored);
     }
+  });
+
+  testWidgets('E170: διπλό όνομα tag → ο διάλογος μένει ανοιχτός με inline μήνυμα', (
+    tester,
+  ) async {
+    final provider = _DuplicateTagProvider(<TagModel>[
+      _tag('t1', 'Καφές', '#2196F3'),
+    ]);
+    addTearDown(provider.dispose);
+
+    await tester.pumpWidget(
+      _host(
+        brightness: Brightness.light,
+        tagsProvider: provider,
+        selectedTagIds: const <String>[],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Νέο tag'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Καφές');
+    await tester.tap(find.text('Δημιουργία'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(AlertDialog), findsOneWidget);
+    expect(find.text('Το tag "Καφές" υπάρχει ήδη'), findsOneWidget);
+    expect(provider.clearErrorCalls, 1);
+    await tester.pump(const Duration(milliseconds: 200));
   });
 }

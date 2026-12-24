@@ -8,10 +8,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
-import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/debug_config.dart';
+import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/utils/movement_sum_policy.dart';
 import 'package:family_economy/core/utils/period_lease_policy.dart';
 
@@ -785,6 +785,34 @@ class _DayDetailsDialogState extends State<_DayDetailsDialog>
   late AnimationController _animationController;
   late Animation<double> _heightAnimation;
   late List<NotificationModel> _currentNotifications;
+  String? _notice;
+  MessageKind _noticeKind = MessageKind.info;
+  final GlobalKey _noticeKey = GlobalKey();
+
+  void _clearNotice() {
+    if (!mounted || _notice == null) return;
+    setState(() {
+      _notice = null;
+    });
+  }
+
+  void _showNotice(String message, MessageKind kind) {
+    if (!mounted) return;
+    setState(() {
+      _notice = message;
+      _noticeKind = kind;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final noticeContext = _noticeKey.currentContext;
+      if (noticeContext == null) return;
+      Scrollable.ensureVisible(
+        noticeContext,
+        duration: const Duration(milliseconds: 250),
+        alignment: 1.0,
+      );
+    });
+  }
 
   @override
   void initState() {
@@ -812,6 +840,7 @@ class _DayDetailsDialogState extends State<_DayDetailsDialog>
   }
 
   void _toggleNotifications() {
+    _clearNotice();
     setState(() {
       _showNotifications = !_showNotifications;
     });
@@ -827,6 +856,7 @@ class _DayDetailsDialogState extends State<_DayDetailsDialog>
 
   Future<void> _addNotification() async {
     DebugConfig.print('🔔 [DIALOG] _addNotification called');
+    _clearNotice();
 
     final result = await showDialog<Map<String, dynamic>>(
       context: context,
@@ -878,21 +908,27 @@ class _DayDetailsDialogState extends State<_DayDetailsDialog>
     } catch (e, stackTrace) {
       DebugConfig.print('❌ [DIALOG] ERROR: $e');
       DebugConfig.print('❌ [DIALOG] Stack: $stackTrace');
+      final message = MessagePolicy.fromError(
+        e,
+        action: 'δημιουργίας υπενθύμισης',
+      );
       if (mounted) {
-        AccessibilityService.announceError('Σφάλμα δημιουργίας υπενθύμισης');
+        _showNotice(message, MessageKind.error);
+        AccessibilityService.announceError(message);
       }
     }
   }
 
   Future<void> _editNotification(NotificationModel notification) async {
+    _clearNotice();
     // ✅ Block editing for recurring children (keep only root editable)
     final occIndex = notification.occurrenceIndex ?? 0;
     if (notification.isRecurring && occIndex > 0) {
       if (mounted) {
-        AppMessenger.info(
-          context,
-          'Επαναλαμβανόμενο: δεν επιτρέπεται επεξεργασία σε εμφάνιση.',
-        );
+        const message =
+            'Επαναλαμβανόμενο: δεν επιτρέπεται επεξεργασία σε εμφάνιση.';
+        _showNotice(message, MessageKind.info);
+        AccessibilityService.announcePolite(message);
       }
       return;
     }
@@ -943,13 +979,19 @@ class _DayDetailsDialogState extends State<_DayDetailsDialog>
       AccessibilityService.announceSuccess('Η υπενθύμιση ενημερώθηκε');
     } catch (e) {
       DebugConfig.print('❌ Error updating: $e');
+      final message = MessagePolicy.fromError(
+        e,
+        action: 'ενημέρωσης υπενθύμισης',
+      );
       if (mounted) {
-        AccessibilityService.announceError('Σφάλμα ενημέρωσης υπενθύμισης');
+        _showNotice(message, MessageKind.error);
+        AccessibilityService.announceError(message);
       }
     }
   }
 
   Future<void> _deleteNotification(NotificationModel notification) async {
+    _clearNotice();
     // Αν είναι recurring, δίνουμε επιλογή: Μόνο αυτό / Όλη η σειρά
     if (notification.isRecurring) {
       final choice = await showDialog<String>(
@@ -1020,8 +1062,13 @@ class _DayDetailsDialogState extends State<_DayDetailsDialog>
         AccessibilityService.announceSuccess('Η διαγραφή ολοκληρώθηκε');
       } catch (e) {
         DebugConfig.print('❌ Error deleting recurring: $e');
+        final message = MessagePolicy.fromError(
+          e,
+          action: 'διαγραφής υπενθύμισης',
+        );
         if (mounted) {
-          AccessibilityService.announceError('Σφάλμα διαγραφής υπενθύμισης');
+          _showNotice(message, MessageKind.error);
+          AccessibilityService.announceError(message);
         }
       }
 
@@ -1070,17 +1117,22 @@ class _DayDetailsDialogState extends State<_DayDetailsDialog>
       // ✅ UI refresh
       final updatedNotifications = widget.notificationsProvider
           .getNotificationsForDate(widget.day);
+      if (!mounted) return;
+
       setState(() {
         _currentNotifications = List.from(updatedNotifications);
       });
 
-      if (mounted) {
-        AccessibilityService.announceSuccess('Η υπενθύμιση διαγράφηκε');
-      }
+      AccessibilityService.announceSuccess('Η υπενθύμιση διαγράφηκε');
     } catch (e) {
       DebugConfig.print('❌ Error deleting: $e');
+      final message = MessagePolicy.fromError(
+        e,
+        action: 'διαγραφής υπενθύμισης',
+      );
       if (mounted) {
-        AccessibilityService.announceError('Σφάλμα διαγραφής υπενθύμισης');
+        _showNotice(message, MessageKind.error);
+        AccessibilityService.announceError(message);
       }
     }
   }
@@ -1161,6 +1213,39 @@ class _DayDetailsDialogState extends State<_DayDetailsDialog>
     ];
 
     return '$weekday ${date.day.toString().padLeft(2, '0')} ${monthNames[date.month - 1]}';
+  }
+
+  Widget _buildNotice(
+    BuildContext context,
+    String message,
+    MessageKind kind,
+  ) {
+    final brightness = context.brightness;
+    final background = MessagePolicy.backgroundFor(kind, brightness);
+    final foreground = ColorsUI.getAccessibleTextColor(background);
+    return Container(
+      key: _noticeKey,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: background,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(MessagePolicy.iconFor(kind), color: foreground, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: TypographyUI.bodySmall(
+                brightness,
+              ).copyWith(color: foreground),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -1357,22 +1442,29 @@ class _DayDetailsDialogState extends State<_DayDetailsDialog>
                       notifications: _currentNotifications,
                       onAddNew: widget.isPastDay
                           ? () {
-                              AccessibilityService.announcePolite(
-                                'Δεν μπορείτε να προσθέσετε υπενθυμίσεις σε παρελθοντική ημέρα',
-                              );
+                              const message =
+                                  'Δεν μπορείτε να προσθέσετε υπενθυμίσεις σε παρελθοντική ημέρα';
+                              _showNotice(message, MessageKind.warning);
+                              AccessibilityService.announcePolite(message);
                             }
                           : _addNotification,
                       onEdit: widget.isPastDay
                           ? (notification) {
-                              AccessibilityService.announcePolite(
-                                'Δεν μπορείτε να επεξεργαστείτε υπενθυμίσεις παρελθοντικής ημέρας',
-                              );
+                              const message =
+                                  'Δεν μπορείτε να επεξεργαστείτε υπενθυμίσεις παρελθοντικής ημέρας';
+                              _showNotice(message, MessageKind.warning);
+                              AccessibilityService.announcePolite(message);
                             }
                           : _editNotification,
                       onDelete: _deleteNotification,
                     ),
                   ),
                 ),
+
+                if (_notice != null) ...[
+                  const SizedBox(height: 12),
+                  _buildNotice(context, _notice!, _noticeKind),
+                ],
 
                 const SizedBox(height: 24),
 
