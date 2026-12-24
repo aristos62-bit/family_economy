@@ -4,7 +4,8 @@
 // Ρόλος: Ημερολόγιο με real-time ενημέρωση εσόδων/εξόδων
 // ============================================================
 
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:provider/provider.dart';
 
@@ -1525,6 +1526,37 @@ class _DayDetailsDialogState extends State<_DayDetailsDialog>
                     ),
                   ),
                 ),
+
+                // E172: μόνιμη ενημέρωση σε Web/Windows (χωρίς τοπικές
+                // ειδοποιήσεις), εκτός από το προσωρινό _notice.
+                if (kIsWeb ||
+                    defaultTargetPlatform == TargetPlatform.windows) ...[
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      ExcludeSemantics(
+                        child: Icon(
+                          Icons.notifications_off_outlined,
+                          size: 16,
+                          color: ColorsUI.getTextSecondary(context.brightness),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'Σε αυτή τη συσκευή δεν εμφανίζονται ειδοποιήσεις.',
+                          style: TypographyUI.bodySmall(
+                            context.brightness,
+                          ).copyWith(
+                            color: ColorsUI.getTextSecondary(
+                              context.brightness,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
 
                 // ✅ Animated notifications list
                 SizeTransition(

@@ -9,6 +9,8 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, debugDefaultTargetPlatformOverride;
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -28,16 +30,21 @@ class FakeNotificationsService extends NotificationsService {
   final List<String> scheduled = [];
   final List<String> cancelled = [];
   final List<String> cancelledByIds = [];
+  int hasPermissionsCalls = 0;
 
   void reset() {
     scheduled.clear();
     cancelled.clear();
     cancelledByIds.clear();
+    hasPermissionsCalls = 0;
     pending = [];
   }
 
   @override
-  Future<bool> hasPermissions() async => hasPermission;
+  Future<bool> hasPermissions() async {
+    hasPermissionsCalls++;
+    return hasPermission;
+  }
 
   @override
   Future<void> scheduleNotification(NotificationModel notification) async {
@@ -158,6 +165,7 @@ void main() {
   });
 
   tearDown(() {
+    debugDefaultTargetPlatformOverride = null;
     for (final provider in providers) {
       provider.dispose();
     }
@@ -305,6 +313,57 @@ void main() {
 
       final doc = await notificationsRef().doc('n-del').get();
       expect(doc.data()!['deleted'], isFalse);
+    });
+  });
+
+  group('E172 Windows — παράλειψη τοπικού προγραμματισμού', () {
+    test('create confirmed → localScheduleFailed false χωρίς κλήση service',
+        () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      // Ακόμη κι αν το service θα ανέφερε έλλειψη άδειας, στα Windows δεν
+      // καλείται καθόλου: δεν είναι αποτυχία τοπικού προγραμματισμού.
+      service.hasPermission = false;
+      service.throwOnSchedule = true;
+      final provider = createProvider();
+      await waitForLoaded(provider);
+      service.reset();
+
+      final created = await provider.createNotification(
+        title: 'Υπενθύμιση',
+        message: 'Windows',
+        scheduledFor: DateTime.now().add(const Duration(hours: 1)),
+      );
+
+      expect(created.result.outcome, WriteOutcome.confirmed);
+      expect(created.localScheduleFailed, isFalse);
+      expect(service.hasPermissionsCalls, 0);
+      expect(service.scheduled, isEmpty);
+      final doc = await notificationsRef().doc(created.uuid).get();
+      expect(doc.exists, isTrue);
+      expect(doc.data()!['message'], 'Windows');
+    });
+
+    test('create offline (timeout) → queued, localScheduleFailed false',
+        () async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+      final pending = Completer<void>();
+      final provider = createProvider(
+        writeTimeout: const Duration(milliseconds: 20),
+        commitBatch: (batch) => pending.future,
+      );
+      await waitForLoaded(provider);
+      service.reset();
+
+      final created = await provider.createNotification(
+        title: 'Υπενθύμιση',
+        message: 'Offline Windows',
+        scheduledFor: DateTime.now().add(const Duration(hours: 1)),
+      );
+
+      expect(created.result.outcome, WriteOutcome.queued);
+      expect(created.localScheduleFailed, isFalse);
+      expect(service.hasPermissionsCalls, 0);
+      expect(service.scheduled, isEmpty);
     });
   });
 

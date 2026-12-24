@@ -606,8 +606,11 @@ class NotificationsProvider extends ChangeNotifier {
     NotificationModel notification, {
     required String label,
   }) async {
-    // Στο Web δεν υπάρχουν τοπικές ειδοποιήσεις: δεν είναι αποτυχία.
-    if (kIsWeb) return false;
+    // Στο Web και στα Windows δεν υπάρχουν τοπικές ειδοποιήσεις:
+    // δεν είναι αποτυχία (E171 follow-up / E172).
+    if (kIsWeb || defaultTargetPlatform == TargetPlatform.windows) {
+      return false;
+    }
 
     try {
       final hasPerm = await _service.hasPermissions();
