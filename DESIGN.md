@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.4.34+74`** (`pubspec.yaml`) |
+| App version | **`2.4.35+75`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,7 +131,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.4.34+74)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.4.35+75)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
@@ -665,7 +665,7 @@ lib/
 
 - Oil: `oil_page.dart` + `oil/` (16 αρχεία) — ρυθμίσεις σε `settings/oil_tank` (`avg_cost_per_liter`, `liters_at_last_purchase`, `price_per_liter`, `dimensions_by_type`), ιστορικό σε `oil_purchases`.
 - Oil edit (E169/E177): το edit αγοράς σε ένα atomic `WriteBatch` (αγορά + `oil_tank`) μέσω `PurchaseEditDialog`/`_savePurchaseEdit` + `awaitWriteOutcome` 3s· καθαρές `computeTankFields` (κοινή edit/delete) + `editLitersDelta` σε `oil/avg_cost_calculator.dart`· listener στο `settings/oil_tank` μετά την επιτυχή `_loadSettings` ενημερώνει μόνο τα 3 recalc πεδία + `_hasOilTankDoc`· `TankSettings.save(includeComputedFields: false)` ώστε να μη γράφονται τα recalc πεδία· `purchase_history.dart` δείχνει το `WriteOutcome`.
-- Oil add (E174/E178/E179/E180): νέο `oil/purchase_writes.dart` (`savePurchaseAdd`) — atomic `WriteBatch` (αγορά + `oil_tank`) + `awaitWriteOutcome` 3s· νέα/ίδια ημέρα αλλάζει στάθμη/λίτρα/μέσο κόστος, παλαιότερη ημέρα (`isOlderPurchaseDay`/`computePurchaseAdd`) ενημερώνει μόνο ιστορικό + μέσο κόστος με online `get` 3s + Web cache guard· `PurchaseCard` με injectable `onSavePurchase`, validation πριν το saving (E178), υποχρεωτική τιμή υπάρχοντος αποθέματος όταν `avgCostPerLiter <= 0 && currentLiters > 0` (E180), κλείδωμα φόρμας, rollback στάθμης σε late error· κοινός `showLateWriteError` στο `oil/utils.dart`.
+- Oil add (E174/E178/E179/E180/E181): νέο `oil/purchase_writes.dart` (`savePurchaseAdd`) — atomic `WriteBatch` (αγορά + `oil_tank`) + `awaitWriteOutcome` 3s· νέα/ίδια ημέρα αλλάζει στάθμη/λίτρα/μέσο κόστος, παλαιότερη ημέρα (`isOlderPurchaseDay`/`computePurchaseAdd`) ενημερώνει μόνο ιστορικό + μέσο κόστος με online `get` 3s + Web cache guard· `PurchaseCard` με injectable `onSavePurchase`, validation πριν το saving (E178), υποχρεωτική τιμή υπάρχοντος αποθέματος όταν `avgCostPerLiter <= 0 && currentLiters > 0` (E180), κλείδωμα φόρμας, rollback στάθμης σε late error· κοινός `showLateWriteError` στο `oil/utils.dart`· E181: `handleLateError` με αφαιρεμένη κάρτα → `rootContext`/`rootMessenger` (χωρίς `State.context`).
 - Oil delete (E173): νέο `PurchaseDeleteDialog` + `deleteLitersDelta` + `_savePurchaseDelete` — cache read, atomic `WriteBatch` (delete + `oil_tank`), `awaitWriteOutcome` 3s, offline guard inline, spinner/disabled, `PopScope`, inline σφάλμα, pop `WriteOutcome` και μηνύματα από το sheet· αφαίρεση `_recalculateAvgCost`.
 - Εξαγωγή δεδομένων: `pdf` + `excel` + `file_picker` σε **5** σελίδες στατιστικών (`stats_page`, `stats2_averages_page`, `stats3_page`, `stats4_budget_page`, `tag_stats_page`).
 

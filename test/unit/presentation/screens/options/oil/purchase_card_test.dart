@@ -587,4 +587,97 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets('E181: αφαίρεση κάρτας πριν το late error → μήνυμα στον root messenger', (
+    tester,
+  ) async {
+    final connectivity = _FakeConnectivity(isOffline: false);
+    addTearDown(connectivity.dispose);
+    final harness = _Harness();
+    void Function(Object error)? capturedLate;
+    final showCard = ValueNotifier<bool>(true);
+    addTearDown(showCard.dispose);
+
+    await tester.pumpWidget(
+      ChangeNotifierProvider<ConnectivityService>.value(
+        value: connectivity,
+        child: SessionScope(
+          session: const Session(userId: 'u1', defaultCurrency: 'EUR'),
+          child: MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(0.5),
+              ),
+              child: child!,
+            ),
+            home: ValueListenableBuilder<bool>(
+              valueListenable: showCard,
+              builder: (context, show, _) {
+                if (!show) {
+                  return const Scaffold(
+                    body: Center(child: Text('Άλλη σελίδα')),
+                  );
+                }
+                return Scaffold(
+                  body: SingleChildScrollView(
+                    child: PurchaseCard(
+                      settings: _settings(),
+                      calculator: _calculator(),
+                      onPurchaseSaved: harness.savedHeights.add,
+                      onPurchaseReverted: (previous, applied) =>
+                          harness.reverted.add([previous, applied]),
+                      onSavePurchase: harness.handler(
+                        ({
+                          required purchaseDate,
+                          required pricePerLiter,
+                          required liters,
+                          required existingPrice,
+                          required onLateError,
+                        }) async {
+                          capturedLate = onLateError;
+                          return _result(
+                            outcome: WriteOutcome.queued,
+                            previousHeight: 20,
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await _fillAndTapSave(tester, price: '1,5', liters: '300');
+    await tester.pumpAndSettle();
+
+    expect(harness.savedHeights, [50]);
+    expect(capturedLate, isNotNull);
+
+    // Ο χρήστης φεύγει από τη σελίδα πριν έρθει το late σφάλμα.
+    showCard.value = false;
+    await tester.pumpAndSettle();
+    expect(find.byType(PurchaseCard), findsNothing);
+    expect(find.text('Άλλη σελίδα'), findsOneWidget);
+
+    // Να λήξει το SnackBar του queued outcome πριν το late error.
+    await tester.pump(const Duration(seconds: 9));
+    await tester.pumpAndSettle();
+
+    capturedLate!(StateError('late'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    expect(harness.reverted, [
+      [20, 50],
+    ]);
+    expect(
+      find.text(MessagePolicy.actionError('καταχώρησης αγοράς')),
+      findsOneWidget,
+    );
+  });
 }

@@ -24,10 +24,10 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.4.34+74** |
-| Τελευταίο κεφάλαιο | **144** — E173/E174: προσθήκη & διαγραφή αγοράς πετρελαίου (atomic, timeout, παλαιότερη αγορά) |
-| Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1435/1435** · rules emulator ✅ **151/151** (2.4.26+66) · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.18+58) · apk release ✅ (2.4.21+61) · apk debug ✅ (2.4.34+74) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.32+72) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.34+74) |
-| Επόμενη εκκρεμότητα | **E169** ✅ · **E173** ✅ · **E174** ✅ · **E177** ✅ · **E178–E180** ✅ FIXED (26/12/2026, `2.4.34+74`) · **E128** 🚫 WITHDRAWN (21/12/2026) · απομένουν **AUD-006-R4** (Low) + **E161/E163** + **E175/E176** + λοιπά ανοιχτά στο `error_list.md` · «Μελλοντικά Features»: P4, F1 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Έκδοση | **2.4.35+75** |
+| Τελευταίο κεφάλαιο | **145** — E181: late σφάλμα αγοράς μετά την αφαίρεση της κάρτας (root messenger) |
+| Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1439/1439** · rules emulator ✅ **151/151** (2.4.26+66) · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.18+58) · apk release ✅ (2.4.21+61) · apk debug ✅ (2.4.35+75) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.32+72) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.34+74) |
+| Επόμενη εκκρεμότητα | **E169** ✅ · **E173** ✅ · **E174** ✅ · **E177** ✅ · **E178–E180** ✅ FIXED (26/12/2026, `2.4.34+74`) · **E181** ✅ FIXED (26/12/2026, `2.4.35+75`) · **E128** 🚫 WITHDRAWN (21/12/2026) · απομένουν **AUD-006-R4** (Low) + **E161/E163** + **E175/E176** + λοιπά ανοιχτά στο `error_list.md` · «Μελλοντικά Features»: P4, F1 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
@@ -177,14 +177,15 @@
 | 142 | 2026-12-24 | — | [E172: παράλειψη τοπικών ειδοποιήσεων σε Windows & μόνιμη ενημέρωση](oldsessions/142-e172-windows-notifications.md) | E172 ✅ (χωρίς bump): `_scheduleLocalBestEffort` → `if (kIsWeb \|\| defaultTargetPlatform == TargetPlatform.windows) return false;` (καμία κλήση service/ψευδές `localScheduleFailed`)· μόνιμη διακριτική γραμμή «Σε αυτή τη συσκευή δεν εμφανίζονται ειδοποιήσεις.» στον `_DayDetailsDialog` για Web/Windows (εκτός `_notice`, `Icons.notifications_off_outlined`, `ExcludeSemantics`)· 2 νέα unit tests (confirmed/queued με Windows override)· ενημέρωση DESIGN §5.2/§5.10, README, error_list (ανοιχτά 10 → 9)· analyze 0/0/0, **1375/1375**, Windows run ✅ |
 | 143 | 2026-12-26 | — | [E169/E177: atomic edit αγοράς πετρελαίου, listener υπολοίπου & timeout εγγραφής](oldsessions/143-e169-oil-edit-batch-listener.md) | E169/E177 ✅ FIXED (`2.4.33+73`): καθαρές `computeTankFields`/`editLitersDelta` (`avg_cost_calculator.dart`), `PurchaseEditDialog` (offline guard, disabled κατά save, inline σφάλματα, `WriteOutcome`), atomic `WriteBatch` (αγορά + `oil_tank`) με `awaitWriteOutcome` 3s + late error handler, listener `settings/oil_tank` μετά την επιτυχή `_loadSettings` μόνο για 3 πεδία + `_hasOilTankDoc`, `TankSettings` `includeComputedFields`/`withComputedFields`, `_saveSettings` χωρίς τα recalc πεδία· +28 tests (1403/1403), rules 151/151, analyze 0/0/0, apk debug `2.4.33+73`· Device test: POCO X3 ✅ (build 73) |
 | 144 | 2026-12-26 | — | [E173/E174: προσθήκη & διαγραφή αγοράς πετρελαίου (atomic, timeout, παλαιότερη αγορά)](oldsessions/144-e173-e174-oil-add-delete.md) | E173/E174/E178–E180 ✅ FIXED (`2.4.34+74`): `purchase_writes.dart` (`savePurchaseAdd` atomic batch + online get 3s + Web cache guard), `computePurchaseAdd`/`isOlderPurchaseDay`/`deleteLitersDelta`, `PurchaseCard` με injectable save/validation-before-saving/E180/rollback, `PurchaseDeleteDialog` + `_savePurchaseDelete` atomic batch, κοινός `showLateWriteError`· analyze 0/0/0, **1435/1435**, apk debug `2.4.34+74`· Device test: POCO X3 ✅ (build 74) |
+| 145 | 2026-12-26 | — | [E181: late σφάλμα αγοράς μετά την αφαίρεση της κάρτας (root messenger)](oldsessions/145-e181-late-error-unmounted-card.md) | E181 ✅ FIXED (`2.4.35+75`): `handleLateError` → `context: mounted ? context : rootContext`, `localMessenger: mounted ? localMessenger : null`· νέο widget test αφαίρεσης κάρτας πριν το late error· analyze 0/0/0, **1439/1439**, apk debug `2.4.35+75` |
 
 ## Έλεγχος συνέπειας
 
 | Έλεγχος | Τιμή |
 |---|---|
-| Κεφάλαια στον φάκελο | **144** (01–144) |
+| Κεφάλαια στον φάκελο | **145** (01–145) |
 | Μεγαλύτερο κεφάλαιο | 14 (Session 13) — **134 γρ.** (όριο 150) |
-| Σύνολο γραμμών κεφαλαίων | **8398** |
+| Σύνολο γραμμών κεφαλαίων | **8424** |
 
 > Στο τέλος κάθε session **με νέο κεφάλαιο**: `(Get-ChildItem oldsessions/*.md).Count` πρέπει να ισούται με τις γραμμές του πίνακα «Κεφάλαια».
 

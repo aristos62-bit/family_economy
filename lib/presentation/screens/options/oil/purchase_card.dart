@@ -135,11 +135,12 @@ class _PurchaseCardState extends State<PurchaseCard> {
     void handleLateError(Object error) {
       lateErrorSeen = true;
       rollbackIfNeeded();
+      // Το State.context πετάει αν η κάρτα έχει ήδη κλείσει.
       oil_utils.showLateWriteError(
-        context: context,
+        context: mounted ? context : rootContext,
         error: error,
         action: 'καταχώρησης αγοράς',
-        localMessenger: localMessenger,
+        localMessenger: mounted ? localMessenger : null,
         rootContext: rootContext,
         rootMessenger: rootMessenger,
       );
