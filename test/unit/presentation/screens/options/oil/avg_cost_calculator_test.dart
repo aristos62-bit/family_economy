@@ -7,6 +7,8 @@
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:family_economy/presentation/screens/options/oil/avg_cost_calculator.dart';
+import 'package:family_economy/presentation/screens/options/oil/tank_calculations.dart';
+import 'package:family_economy/presentation/screens/options/oil/tank_type.dart';
 
 OilPurchase _p(
   String id,
@@ -252,6 +254,245 @@ void main() {
         _p('only', '2026-12-05T00:00:00.000Z', 600, 1.2345),
       ];
       expect(editLitersDelta(before, 'only', oct, 750), 150);
+    });
+  });
+
+  group('deleteLitersDelta (E173)', () {
+    final dec = DateTime.parse('2026-12-05T00:00:00.000Z');
+    final oct = DateTime.parse('2026-10-26T00:00:00.000Z');
+
+    test('delete νεότερης → -liters', () {
+      final before = [
+        _p('new', '2026-12-05T00:00:00.000Z', 600, 1.2345),
+        _p('old', '2026-10-26T00:00:00.000Z', 400, 1.465),
+      ];
+      expect(deleteLitersDelta(before, 'new'), -600);
+    });
+
+    test('delete μη νεότερης → 0', () {
+      final before = [
+        _p('new', '2026-12-05T00:00:00.000Z', 600, 1.2345),
+        _p('old', '2026-10-26T00:00:00.000Z', 400, 1.465),
+      ];
+      expect(deleteLitersDelta(before, 'old'), 0);
+    });
+
+    test('ισοπαλία ημερομηνίας: νεότερη = id φθίνουσα', () {
+      final before = [
+        _p('a', '2026-12-05T00:00:00.000Z', 500, 1.2),
+        _p('b', '2026-12-05T00:00:00.000Z', 300, 1.3),
+        _p('c', '2026-11-01T00:00:00.000Z', 100, 1.4),
+      ];
+      expect(deleteLitersDelta(before, 'b'), -300);
+      expect(deleteLitersDelta(before, 'a'), 0);
+      expect(deleteLitersDelta(before, 'c'), 0);
+    });
+
+    test('μία αγορά → -liters', () {
+      final before = [
+        _p('only', '2026-12-05T00:00:00.000Z', 600, 1.2345),
+      ];
+      expect(deleteLitersDelta(before, 'only'), -600);
+    });
+
+    test('docId εκτός λίστας → null (κανένα write)', () {
+      final before = [
+        _p('only', '2026-12-05T00:00:00.000Z', 600, 1.2345),
+      ];
+      expect(deleteLitersDelta(before, 'missing'), isNull);
+      expect(deleteLitersDelta(const [], 'x'), isNull);
+    });
+
+    test('ημερομηνία null στο τέλος → νεότερη είναι η μη-null', () {
+      final before = [
+        _p('nodate', null, 500, 1.2),
+        _p('dated', '2026-12-05T00:00:00.000Z', 300, 1.3),
+      ];
+      expect(deleteLitersDelta(before, 'dated'), -300);
+      expect(deleteLitersDelta(before, 'nodate'), 0);
+    });
+
+    test('dec/oct σταθερές δεν επηρεάζονται', () {
+      final before = [
+        _p('x', dec.toIso8601String(), 100, 1.0),
+        _p('y', oct.toIso8601String(), 200, 1.0),
+      ];
+      expect(deleteLitersDelta(before, 'x'), -100);
+      expect(deleteLitersDelta(before, 'y'), 0);
+    });
+  });
+
+  group('isOlderPurchaseDay (E174)', () {
+    test('χωρίς τελευταία αγορά → νέα αγορά', () {
+      expect(isOlderPurchaseDay(DateTime(2026, 10, 26), null), isFalse);
+    });
+
+    test('ίδια ημέρα με διαφορετική ώρα → νέα αγορά', () {
+      final purchaseDate = DateTime(2026, 12, 26);
+      final lastPurchaseDate = DateTime(2026, 12, 26, 18, 45);
+      expect(isOlderPurchaseDay(purchaseDate, lastPurchaseDate), isFalse);
+    });
+
+    test('προηγούμενη ημέρα → παλαιότερη', () {
+      expect(
+        isOlderPurchaseDay(
+          DateTime(2026, 10, 26),
+          DateTime(2026, 12, 5, 23, 59),
+        ),
+        isTrue,
+      );
+    });
+
+    test('επόμενη ημέρα → όχι παλαιότερη', () {
+      expect(
+        isOlderPurchaseDay(DateTime(2026, 12, 6), DateTime(2026, 12, 5)),
+        isFalse,
+      );
+    });
+  });
+
+  group('computePurchaseAdd (E174)', () {
+    // 100 x 100 x 100 cm → 1000 L, 1 cm = 10 L.
+    final calculator = TankCalculator(
+      type: TankType.rectangular,
+      dim1: 100,
+      dim2: 100,
+      dim3: 100,
+    );
+    final dec5 = DateTime(2026, 12, 5);
+    final oct26 = DateTime(2026, 10, 26);
+
+    test('νέα αγορά → στάθμη, λίτρα, μέσο κόστος και ημερομηνία', () {
+      final result = computePurchaseAdd(
+        currentHeight: 20,
+        currentLiters: 200,
+        litersAtLastPurchase: 400,
+        lastPurchaseDate: dec5,
+        calculator: calculator,
+        purchaseDate: DateTime(2026, 12, 26),
+        liters: 300,
+        pricePerLiter: 1.5,
+        existingPrice: 1.0,
+      );
+      expect(result.isOlderPurchase, isFalse);
+      expect(result.newLitersAtLastPurchase, 500);
+      expect(result.newHeight, 50);
+      expect(result.newAvgCostPerLiter, closeTo(1.3, 1e-9));
+      expect(result.newLastPurchaseDate, DateTime(2026, 12, 26));
+    });
+
+    test('ίδια ημέρα → νέα αγορά (σύγκριση ανά ημέρα)', () {
+      final result = computePurchaseAdd(
+        currentHeight: 10,
+        currentLiters: 100,
+        litersAtLastPurchase: 100,
+        lastPurchaseDate: DateTime(2026, 12, 26, 19, 30),
+        calculator: calculator,
+        purchaseDate: DateTime(2026, 12, 26),
+        liters: 100,
+        pricePerLiter: 2.0,
+        existingPrice: 1.0,
+      );
+      expect(result.isOlderPurchase, isFalse);
+      expect(result.newLitersAtLastPurchase, 200);
+      expect(result.newHeight, 20);
+      expect(result.newAvgCostPerLiter, closeTo(1.5, 1e-9));
+    });
+
+    test('χωρίς lastPurchaseDate → νέα αγορά', () {
+      final result = computePurchaseAdd(
+        currentHeight: 0,
+        currentLiters: 0,
+        litersAtLastPurchase: 0,
+        lastPurchaseDate: null,
+        calculator: calculator,
+        purchaseDate: oct26,
+        liters: 250,
+        pricePerLiter: 1.4,
+        existingPrice: 0,
+      );
+      expect(result.isOlderPurchase, isFalse);
+      expect(result.newLitersAtLastPurchase, 250);
+      expect(result.newHeight, 25);
+      expect(result.newAvgCostPerLiter, 1.4);
+      expect(result.newLastPurchaseDate, oct26);
+    });
+
+    test('παλαιότερη ημέρα → μόνο μέσο κόστος, στάθμη αμετάβλητη', () {
+      final purchases = [
+        _p('new', '2026-12-05T00:00:00.000Z', 300, 1.2),
+        _p('old', '2026-10-26T00:00:00.000Z', 200, 1.5),
+      ];
+      final result = computePurchaseAdd(
+        currentHeight: 40,
+        currentLiters: 400,
+        litersAtLastPurchase: 500,
+        lastPurchaseDate: dec5,
+        calculator: calculator,
+        purchaseDate: oct26,
+        liters: 200,
+        pricePerLiter: 1.5,
+        existingPrice: 0,
+        purchases: purchases,
+      );
+      expect(result.isOlderPurchase, isTrue);
+      expect(result.newHeight, 40);
+      expect(result.newLitersAtLastPurchase, 500);
+      expect(result.newLastPurchaseDate, dec5);
+      expect(result.newAvgCostPerLiter, closeTo(1.32, 1e-9));
+    });
+
+    test('παλαιότερη ημέρα με κενό ιστορικό → μέσο κόστος 0', () {
+      final result = computePurchaseAdd(
+        currentHeight: 40,
+        currentLiters: 400,
+        litersAtLastPurchase: 500,
+        lastPurchaseDate: dec5,
+        calculator: calculator,
+        purchaseDate: oct26,
+        liters: 200,
+        pricePerLiter: 1.5,
+        existingPrice: 0,
+        purchases: const [],
+      );
+      expect(result.isOlderPurchase, isTrue);
+      expect(result.newHeight, 40);
+      expect(result.newAvgCostPerLiter, 0);
+    });
+
+    test('όριο χωρητικότητας → περικοπή λίτρων και στάθμης', () {
+      final result = computePurchaseAdd(
+        currentHeight: 90,
+        currentLiters: 900,
+        litersAtLastPurchase: 900,
+        lastPurchaseDate: dec5,
+        calculator: calculator,
+        purchaseDate: DateTime(2026, 12, 26),
+        liters: 300,
+        pricePerLiter: 1.6,
+        existingPrice: 1.2,
+      );
+      expect(result.isOlderPurchase, isFalse);
+      expect(result.newLitersAtLastPurchase, 1000);
+      expect(result.newHeight, 100);
+      expect(result.newAvgCostPerLiter, closeTo((900 * 1.2 + 300 * 1.6) / 1200, 1e-9));
+    });
+
+    test('legacy απόθεμα με avg 0 → χρησιμοποιεί existingPrice', () {
+      final result = computePurchaseAdd(
+        currentHeight: 12,
+        currentLiters: 120,
+        litersAtLastPurchase: 120,
+        lastPurchaseDate: dec5,
+        calculator: calculator,
+        purchaseDate: DateTime(2026, 12, 26),
+        liters: 80,
+        pricePerLiter: 2.0,
+        existingPrice: 1.5,
+      );
+      expect(result.newAvgCostPerLiter, closeTo(1.7, 1e-9));
+      expect(result.newLitersAtLastPurchase, 200);
+      expect(result.newHeight, 20);
     });
   });
 }

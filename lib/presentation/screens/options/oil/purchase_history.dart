@@ -1,16 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
-import 'package:provider/provider.dart';
-import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
-import 'package:family_economy/core/data/user_doc_policy.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
-import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/utils/number_display.dart';
 import 'package:family_economy/core/utils/write_outcome.dart';
+import 'purchase_delete_dialog.dart';
 import 'purchase_edit_dialog.dart';
+import 'utils.dart' as oil_utils;
 
 typedef SavePurchaseEditCallback =
     Future<WriteOutcome?> Function(
@@ -22,17 +20,23 @@ typedef SavePurchaseEditCallback =
       required void Function(Object error) onLateError,
     });
 
+typedef DeletePurchaseCallback =
+    Future<WriteOutcome?> Function(
+      String userId, {
+      required String docId,
+      required void Function(Object error) onLateError,
+    });
+
 class PurchaseHistorySheet extends StatelessWidget {
   final String userId;
-  final Future<void> Function(String userId, {double litersDelta})
-  onRecalculateAvgCost;
   final SavePurchaseEditCallback onSaveEdit;
+  final DeletePurchaseCallback onDeletePurchase;
 
   const PurchaseHistorySheet({
     super.key,
     required this.userId,
-    required this.onRecalculateAvgCost,
     required this.onSaveEdit,
+    required this.onDeletePurchase,
   });
 
   @override
@@ -239,13 +243,10 @@ class PurchaseHistorySheet extends StatelessWidget {
                                     color: ColorsUI.getError(brightness),
                                   ),
                                 ),
-                                onPressed: () => _confirmDeletePurchase(
+                                onPressed: () => _showDeletePurchaseDialog(
                                   context,
                                   docId: doc.id,
-                                  userId: userId,
                                   date: date,
-                                  liters: liters,
-                                  isLatest: i == 0,
                                 ),
                               ),
                             ],
@@ -278,26 +279,6 @@ class PurchaseHistorySheet extends StatelessWidget {
     final rootContext = Navigator.of(context).context;
     final rootMessenger = ScaffoldMessenger.maybeOf(rootContext);
 
-    void showLateError(Object error) {
-      final denied =
-          error is FirebaseException &&
-          UserDocPolicy.writeErrorKind(error.code) == WriteErrorKind.denied;
-      final text = denied
-          ? MessagePolicy.writeDenied
-          : MessagePolicy.fromError(error, action: 'αποθήκευσης αγοράς');
-      if (localMessenger != null &&
-          localMessenger.mounted &&
-          context.mounted) {
-        AppMessenger.error(
-          context,
-          text,
-          messenger: localMessenger,
-        );
-      } else if (rootMessenger != null && rootMessenger.mounted) {
-        AppMessenger.error(rootContext, text, messenger: rootMessenger);
-      }
-    }
-
     final outcome = await showDialog<WriteOutcome?>(
       context: context,
       barrierDismissible: false,
@@ -317,7 +298,14 @@ class PurchaseHistorySheet extends StatelessWidget {
           newDate: newDate,
           newPrice: newPrice,
           newLiters: newLiters,
-          onLateError: showLateError,
+          onLateError: (error) => oil_utils.showLateWriteError(
+            context: context,
+            error: error,
+            action: 'αποθήκευσης αγοράς',
+            localMessenger: localMessenger,
+            rootContext: rootContext,
+            rootMessenger: rootMessenger,
+          ),
         ),
       ),
     );
@@ -330,90 +318,41 @@ class PurchaseHistorySheet extends StatelessWidget {
     );
   }
 
-  void _confirmDeletePurchase(
+  Future<void> _showDeletePurchaseDialog(
     BuildContext context, {
     required String docId,
-    required String userId,
     required DateTime date,
-    required double liters,
-    required bool isLatest,
-  }) {
-    final brightness = context.brightness;
-    final fmt = DateFormat('dd/MM/yyyy');
+  }) async {
+    final localMessenger = ScaffoldMessenger.maybeOf(context);
+    final rootContext = Navigator.of(context).context;
+    final rootMessenger = ScaffoldMessenger.maybeOf(rootContext);
 
-    showDialog(
+    final outcome = await showDialog<WriteOutcome?>(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: Row(
-          children: [
-            ExcludeSemantics(
-              child: Icon(
-                Icons.warning_rounded,
-                color: ColorsUI.getError(brightness),
-                size: 24,
-              ),
-            ),
-            const SizedBox(width: 8),
-            const Expanded(child: Text('Διαγραφή Αγοράς')),
-          ],
-        ),
-        content: Text(
-          'Διαγραφή αγοράς της ${fmt.format(date.toLocal())};\n\nΤο μέσο κόστος θα επανυπολογιστεί αυτόματα.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx),
-            child: const Text('Άκυρο'),
+      barrierDismissible: false,
+      builder: (_) => PurchaseDeleteDialog(
+        docId: docId,
+        date: date,
+        onDelete: ({required docId}) => onDeletePurchase(
+          userId,
+          docId: docId,
+          onLateError: (error) => oil_utils.showLateWriteError(
+            context: context,
+            error: error,
+            action: 'διαγραφής αγοράς',
+            localMessenger: localMessenger,
+            rootContext: rootContext,
+            rootMessenger: rootMessenger,
           ),
-          ElevatedButton(
-            onPressed: () async {
-              Navigator.pop(dialogCtx);
-              if (!context.mounted) return;
-              if (context.read<ConnectivityService>().isOffline) {
-                AppMessenger.warning(
-                  context,
-                  MessagePolicy.offlineBlocked('διαγραφή'),
-                );
-                return;
-              }
-              var deleted = false;
-              try {
-                await FirebaseFirestore.instance
-                    .collection('users')
-                    .doc(userId)
-                    .collection('oil_purchases')
-                    .doc(docId)
-                    .delete();
-                deleted = true;
-                await onRecalculateAvgCost(
-                  userId,
-                  litersDelta: isLatest ? -liters : 0,
-                );
-                if (context.mounted) {
-                  AppMessenger.success(context, 'Η αγορά διαγράφηκε.');
-                }
-              } catch (e) {
-                if (context.mounted) {
-                  AppMessenger.error(
-                    context,
-                    deleted
-                        ? 'Η αγορά διαγράφηκε, αλλά δεν ενημερώθηκε το μέσο κόστος.'
-                        : MessagePolicy.fromError(
-                            e,
-                            action: 'διαγραφής αγοράς',
-                          ),
-                  );
-                }
-              }
-            },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: ColorsUI.getError(brightness),
-              foregroundColor: ColorsUI.getOnError(brightness),
-            ),
-            child: const Text('Διαγραφή'),
-          ),
-        ],
+        ),
       ),
+    );
+    if (!context.mounted || outcome == null) return;
+    AppMessenger.showWriteOutcome(
+      context,
+      WriteOutcomeResult.single(outcome),
+      successText: 'Η αγορά διαγράφηκε.',
+      failureAction: 'διαγραφής αγοράς',
     );
   }
 }

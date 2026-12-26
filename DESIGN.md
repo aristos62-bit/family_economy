@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.4.33+73`** (`pubspec.yaml`) |
+| App version | **`2.4.34+74`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,7 +131,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.4.33+73)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.4.34+74)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
@@ -248,9 +248,9 @@ pubspec.yaml  (version: 2.4.33+73)       ← ΜΟΝΟ εδώ αλλάζει η �
 
 | Στοιχείο | Πλήθος |
 |---|---|
-| Dart αρχεία στο `lib/` | **159** (0 tracked `*.backup`· τα τοπικά είναι ignored) |
+| Dart αρχεία στο `lib/` | **161** (0 tracked `*.backup`· τα τοπικά είναι ignored) |
 | Σελίδες (`*_page.dart`) | 32 |
-| Αρχεία Oil module | 15 (`oil_page.dart` + `oil/` 14) |
+| Αρχεία Oil module | 17 (`oil_page.dart` + `oil/` 16) |
 | Providers | 7 |
 | Μοντέλα | 2 στο `models/` + 5 ορίζονται **μέσα** σε providers (`AccountModel`, `CategoryModel`, `SubcategoryModel`, `TagModel`, `TransactionModel`) |
 | `docs/` (legacy) | 15 αρχεία (πίνακες + rules) — δεν αναφέρονται από κώδικα/build |
@@ -387,7 +387,7 @@ lib/
       home/home_page.dart
       options/options_page.dart, change_password_page.dart, database_cleanup_page.dart,
               delete_account_page.dart, unit_converter_page.dart
-      options/oil_page.dart + oil/ # oil.dart, avg_cost_calculator.dart, purchase_edit_dialog.dart, tank_*.dart, purchase_*.dart, *_card.dart, utils.dart
+      options/oil_page.dart + oil/ # oil.dart, avg_cost_calculator.dart, purchase_edit_dialog.dart, purchase_delete_dialog.dart, purchase_writes.dart, tank_*.dart, purchase_*.dart, *_card.dart, utils.dart
       scheduled/scheduled_transactions_page.dart
       splash/splash_screen.dart
       stats/stats_page.dart, stats2_averages_page.dart, stats3_page.dart,
@@ -663,8 +663,10 @@ lib/
 
 ### 5.12 Oil module & exports
 
-- Oil: `oil_page.dart` + `oil/` (14 αρχεία) — ρυθμίσεις σε `settings/oil_tank` (`avg_cost_per_liter`, `liters_at_last_purchase`, `price_per_liter`, `dimensions_by_type`), ιστορικό σε `oil_purchases`.
+- Oil: `oil_page.dart` + `oil/` (16 αρχεία) — ρυθμίσεις σε `settings/oil_tank` (`avg_cost_per_liter`, `liters_at_last_purchase`, `price_per_liter`, `dimensions_by_type`), ιστορικό σε `oil_purchases`.
 - Oil edit (E169/E177): το edit αγοράς σε ένα atomic `WriteBatch` (αγορά + `oil_tank`) μέσω `PurchaseEditDialog`/`_savePurchaseEdit` + `awaitWriteOutcome` 3s· καθαρές `computeTankFields` (κοινή edit/delete) + `editLitersDelta` σε `oil/avg_cost_calculator.dart`· listener στο `settings/oil_tank` μετά την επιτυχή `_loadSettings` ενημερώνει μόνο τα 3 recalc πεδία + `_hasOilTankDoc`· `TankSettings.save(includeComputedFields: false)` ώστε να μη γράφονται τα recalc πεδία· `purchase_history.dart` δείχνει το `WriteOutcome`.
+- Oil add (E174/E178/E179/E180): νέο `oil/purchase_writes.dart` (`savePurchaseAdd`) — atomic `WriteBatch` (αγορά + `oil_tank`) + `awaitWriteOutcome` 3s· νέα/ίδια ημέρα αλλάζει στάθμη/λίτρα/μέσο κόστος, παλαιότερη ημέρα (`isOlderPurchaseDay`/`computePurchaseAdd`) ενημερώνει μόνο ιστορικό + μέσο κόστος με online `get` 3s + Web cache guard· `PurchaseCard` με injectable `onSavePurchase`, validation πριν το saving (E178), υποχρεωτική τιμή υπάρχοντος αποθέματος όταν `avgCostPerLiter <= 0 && currentLiters > 0` (E180), κλείδωμα φόρμας, rollback στάθμης σε late error· κοινός `showLateWriteError` στο `oil/utils.dart`.
+- Oil delete (E173): νέο `PurchaseDeleteDialog` + `deleteLitersDelta` + `_savePurchaseDelete` — cache read, atomic `WriteBatch` (delete + `oil_tank`), `awaitWriteOutcome` 3s, offline guard inline, spinner/disabled, `PopScope`, inline σφάλμα, pop `WriteOutcome` και μηνύματα από το sheet· αφαίρεση `_recalculateAvgCost`.
 - Εξαγωγή δεδομένων: `pdf` + `excel` + `file_picker` σε **5** σελίδες στατιστικών (`stats_page`, `stats2_averages_page`, `stats3_page`, `stats4_budget_page`, `tag_stats_page`).
 
 ### 5.13 Διαγραφή & αρχειοθέτηση λογαριασμού (E7, E11, E26, E28)

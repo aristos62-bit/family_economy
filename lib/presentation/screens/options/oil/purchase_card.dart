@@ -9,25 +9,30 @@ import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/utils/number_display.dart';
+import 'package:family_economy/core/utils/write_outcome.dart';
+import 'avg_cost_calculator.dart';
+import 'purchase_writes.dart';
 import 'tank_type.dart';
 import 'tank_calculations.dart';
 import 'utils.dart' as oil_utils;
 import 'tank_settings.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:family_economy/core/session/session_scope.dart';
 
 class PurchaseCard extends StatefulWidget {
   final TankSettings settings;
   final TankCalculator calculator;
-  final void Function(TankSettings) onPurchaseSaved; // changed
-  final Future<void> Function(String userId) recalculateAvgCost;
+  final void Function(double newHeight) onPurchaseSaved;
+  final void Function(double previousHeight, double appliedHeight)
+  onPurchaseReverted;
+  final SavePurchaseCallback onSavePurchase;
 
   const PurchaseCard({
     super.key,
     required this.settings,
     required this.calculator,
     required this.onPurchaseSaved,
-    required this.recalculateAvgCost,
+    required this.onPurchaseReverted,
+    required this.onSavePurchase,
   });
 
   @override
@@ -42,16 +47,6 @@ class _PurchaseCardState extends State<PurchaseCard> {
   bool _isSaving = false;
 
   @override
-  void initState() {
-    super.initState();
-    _selectedDate = DateTime.now();
-    if (widget.settings.avgCostPerLiter <= 0 &&
-        widget.settings.currentHeight > 0) {
-      // If we have oil but no avg cost, we may need to ask for existing price
-    }
-  }
-
-  @override
   void dispose() {
     _priceCtrl.dispose();
     _litersCtrl.dispose();
@@ -64,24 +59,28 @@ class _PurchaseCardState extends State<PurchaseCard> {
   double get tankCapacity => widget.calculator.capacity;
 
   Future<void> _savePurchase() async {
+    if (_isSaving) return;
+    final localMessenger = ScaffoldMessenger.maybeOf(context);
+    final rootContext = Navigator.of(context).context;
+    final rootMessenger = ScaffoldMessenger.maybeOf(rootContext);
     // Κλείνουμε το πληκτρολόγιο για να ενημερωθούν τυχόν επεξεργαζόμενα πεδία
     FocusScope.of(context).unfocus();
     await Future.delayed(
       Duration.zero,
     ); // δίνουμε χρόνο να ολοκληρωθεί το unfocus
+    if (!mounted) return;
+    if (_isSaving) return;
 
     final liters = oil_utils.parseOilLiters(_litersCtrl.text);
     final price = oil_utils.parseOilPrice(_priceCtrl.text);
 
     if (liters == null || price == null) {
-      if (!mounted) return;
       AppMessenger.warning(
         context,
         'Συμπληρώστε έγκυρη τιμή ανά λίτρο και λίτρα αγοράς.',
       );
       return;
     }
-    if (!mounted) return;
     final connectivity = context.read<ConnectivityService>();
     if (connectivity.isOffline) {
       AppMessenger.warning(
@@ -91,92 +90,120 @@ class _PurchaseCardState extends State<PurchaseCard> {
       return;
     }
 
-    final userId = context.session.userId;
-    setState(() => _isSaving = true);
-
-    try {
-      final oldLiters = currentLiters;
-      final totalLiters = oldLiters + liters;
-
-      final existingText = _existingPriceCtrl.text.trim();
-      final existingParsed = existingText.isEmpty
-          ? 0.0
-          : oil_utils.parseOilPrice(existingText);
-      if (existingParsed == null) {
-        if (!mounted) return;
+    final oldLiters = currentLiters;
+    final older = isOlderPurchaseDay(
+      _selectedDate,
+      widget.settings.lastPurchaseDate,
+    );
+    final needsExistingPrice =
+        !older && widget.settings.avgCostPerLiter <= 0 && oldLiters > 0;
+    double existingPrice;
+    if (older) {
+      // Δεν χρησιμοποιείται: η παλαιότερη αγορά ενημερώνει μόνο ιστορικό/μέσο.
+      existingPrice = 0;
+    } else if (widget.settings.avgCostPerLiter > 0) {
+      existingPrice = widget.settings.avgCostPerLiter;
+    } else if (needsExistingPrice) {
+      final parsed = oil_utils.parseOilPrice(_existingPriceCtrl.text);
+      if (parsed == null) {
         AppMessenger.warning(
           context,
           'Συμπληρώστε έγκυρη τιμή για το υπάρχον απόθεμα.',
         );
         return;
       }
+      existingPrice = parsed;
+    } else {
+      existingPrice = 0;
+    }
 
-      final existingPrice = widget.settings.avgCostPerLiter > 0
-          ? widget.settings.avgCostPerLiter
-          : existingParsed;
+    final userId = context.session.userId;
+    final previousHeight = widget.settings.currentHeight;
+    setState(() => _isSaving = true);
 
-      final newAvgCost = totalLiters > 0
-          ? (oldLiters * existingPrice + liters * price) / totalLiters
-          : price;
+    PurchaseSaveResult? result;
+    var lateErrorSeen = false;
+    var applied = false;
+    var rollbackDone = false;
 
-      final cappedTotal = tankCapacity > 0
-          ? totalLiters.clamp(0.0, tankCapacity)
-          : totalLiters;
-      final newHeight = widget.calculator.heightFromVolume(cappedTotal);
+    void rollbackIfNeeded() {
+      if (rollbackDone || !applied) return;
+      rollbackDone = true;
+      widget.onPurchaseReverted(previousHeight, result!.newHeight);
+    }
 
-      final purchaseDateStr = _selectedDate.toUtc().toIso8601String();
-
-      // Save purchase record
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .collection('oil_purchases')
-          .doc()
-          .set({
-            'purchase_date': purchaseDateStr,
-            'price_per_liter': price,
-            'liters': liters,
-            'created_at': FieldValue.serverTimestamp(),
-          });
-
-      // Update tank settings
-      final updatedSettings = TankSettings(
-        type: widget.settings.type,
-        dim1: widget.settings.dim1,
-        dim2: widget.settings.dim2,
-        dim3: widget.settings.dim3,
-        currentHeight: newHeight,
-        lastOrderLiters: widget.settings.lastOrderLiters,
-        pricePerLiter: widget.settings.pricePerLiter,
-        showFutureAsHeight: widget.settings.showFutureAsHeight,
-        avgCostPerLiter: newAvgCost,
-        litersAtLastPurchase: cappedTotal,
-        lastPurchaseDate: _selectedDate,
-        lastUsageEndDate: widget.settings.lastUsageEndDate,
-        dimensionsByType: widget.settings.dimensionsByType,
+    void handleLateError(Object error) {
+      lateErrorSeen = true;
+      rollbackIfNeeded();
+      oil_utils.showLateWriteError(
+        context: context,
+        error: error,
+        action: 'καταχώρησης αγοράς',
+        localMessenger: localMessenger,
+        rootContext: rootContext,
+        rootMessenger: rootMessenger,
       );
+    }
 
-      await updatedSettings.save(userId);
-
-      // Refresh parent με τα ενημερωμένα στοιχεία
-      widget.onPurchaseSaved(updatedSettings);
-
+    try {
+      result = await widget.onSavePurchase(
+        userId: userId,
+        purchaseDate: _selectedDate,
+        pricePerLiter: price,
+        liters: liters,
+        existingPrice: existingPrice,
+        onLateError: handleLateError,
+      );
       if (!mounted) return;
-      setState(() {
-        _isSaving = false;
-        _priceCtrl.clear();
-        _litersCtrl.clear();
-        _existingPriceCtrl.clear();
-        _selectedDate = DateTime.now();
-      });
+      if (result == null) {
+        setState(() => _isSaving = false);
+        AppMessenger.error(
+          context,
+          MessagePolicy.actionError('καταχώρησης αγοράς'),
+        );
+        return;
+      }
 
-      AppMessenger.success(
-        context,
-        'Αγορά καταχωρήθηκε! '
-        '${NumberDisplay.quantity(cappedTotal, decimals: 1, unit: 'λίτρα')} '
-        'στη δεξαμενή | '
-        '${NumberDisplay.rate(newAvgCost, decimals: 3, unit: '€/λίτρο')} (μέσο)',
-      );
+      final outcome = result.outcome;
+      if (outcome == WriteOutcome.confirmed ||
+          outcome == WriteOutcome.queued) {
+        final failedLate = outcome == WriteOutcome.queued && lateErrorSeen;
+        if (!failedLate &&
+            !result.isOlderPurchase &&
+            widget.settings.currentHeight == previousHeight) {
+          applied = true;
+          widget.onPurchaseSaved(result.newHeight);
+        }
+        if (failedLate) rollbackIfNeeded();
+        setState(() {
+          _isSaving = false;
+          _priceCtrl.clear();
+          _litersCtrl.clear();
+          _existingPriceCtrl.clear();
+          _selectedDate = DateTime.now();
+        });
+        final successText = result.isOlderPurchase
+            ? 'Η αγορά καταχωρήθηκε στο ιστορικό. '
+                  'Μέσο κόστος: '
+                  '${NumberDisplay.rate(result.newAvgCostPerLiter, decimals: 3, unit: '€/λίτρο')}.'
+            : 'Αγορά καταχωρήθηκε! '
+                  '${NumberDisplay.quantity(result.newLitersAtLastPurchase, decimals: 1, unit: 'λίτρα')} '
+                  'στη δεξαμενή | '
+                  '${NumberDisplay.rate(result.newAvgCostPerLiter, decimals: 3, unit: '€/λίτρο')} (μέσο)';
+        AppMessenger.showWriteOutcome(
+          context,
+          WriteOutcomeResult.single(outcome),
+          successText: successText,
+          failureAction: 'καταχώρησης αγοράς',
+        );
+      } else {
+        setState(() => _isSaving = false);
+        AppMessenger.showWriteOutcome(
+          context,
+          WriteOutcomeResult.single(outcome),
+          failureAction: 'καταχώρησης αγοράς',
+        );
+      }
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSaving = false);
@@ -194,8 +221,8 @@ class _PurchaseCardState extends State<PurchaseCard> {
     final fmt = DateFormat('dd/MM/yyyy');
     final connectivity = context.watch<ConnectivityService>();
 
-    final previewLiters =
-        currentLiters + (oil_utils.parseOilLiters(_litersCtrl.text) ?? 0);
+    final parsedLiters = oil_utils.parseOilLiters(_litersCtrl.text) ?? 0;
+    final previewLiters = currentLiters + parsedLiters;
     final capped = tankCapacity > 0
         ? previewLiters.clamp(0.0, tankCapacity)
         : previewLiters;
@@ -204,6 +231,10 @@ class _PurchaseCardState extends State<PurchaseCard> {
         (widget.settings.type == TankType.rectangular
             ? widget.settings.dim2 > 0 && widget.settings.dim3 > 0
             : widget.settings.dim2 > 0);
+    final isOlder = isOlderPurchaseDay(
+      _selectedDate,
+      widget.settings.lastPurchaseDate,
+    );
 
     return Card(
       elevation: 0,
@@ -240,8 +271,9 @@ class _PurchaseCardState extends State<PurchaseCard> {
             _buildDatePicker(brightness, fmt),
             const SizedBox(height: 12),
 
-            // Existing price warning
-            if (widget.settings.currentHeight > 0 &&
+            // Existing price warning (E180): μόνο όταν η αγορά αλλάζει στάθμη
+            if (!isOlder &&
+                widget.settings.currentHeight > 0 &&
                 widget.settings.avgCostPerLiter < 0.001) ...[
               _buildExistingPriceWarning(brightness),
               const SizedBox(height: 8),
@@ -250,6 +282,7 @@ class _PurchaseCardState extends State<PurchaseCard> {
                 controller: _existingPriceCtrl,
                 icon: Icons.history_rounded,
                 policy: AmountFieldPolicy.pricePerLiter,
+                enabled: !_isSaving,
                 onEditingComplete: () => setState(() {}),
               ),
             ],
@@ -259,6 +292,7 @@ class _PurchaseCardState extends State<PurchaseCard> {
               controller: _priceCtrl,
               icon: Icons.euro_rounded,
               policy: AmountFieldPolicy.pricePerLiter,
+              enabled: !_isSaving,
               onEditingComplete: () => setState(() {}),
             ),
             const SizedBox(height: 8),
@@ -268,11 +302,15 @@ class _PurchaseCardState extends State<PurchaseCard> {
               controller: _litersCtrl,
               icon: Icons.local_gas_station_rounded,
               policy: AmountFieldPolicy.liters,
+              enabled: !_isSaving,
               onEditingComplete: () => setState(() {}),
             ),
             const SizedBox(height: 12),
 
-            if (hasDims && (oil_utils.parseOilLiters(_litersCtrl.text) ?? 0) > 0) ...[
+            if (isOlder && parsedLiters > 0) ...[
+              _buildOlderPurchaseNote(brightness),
+              const SizedBox(height: 12),
+            ] else if (hasDims && parsedLiters > 0) ...[
               _buildPreview(brightness, previewLiters, capped),
               const SizedBox(height: 12),
             ],
@@ -313,6 +351,7 @@ class _PurchaseCardState extends State<PurchaseCard> {
 
   Widget _buildDatePicker(Brightness brightness, DateFormat fmt) {
     Future<void> pickDate() async {
+      if (_isSaving) return;
       final picked = await showDatePicker(
         context: context,
         initialDate: _selectedDate,
@@ -343,10 +382,10 @@ class _PurchaseCardState extends State<PurchaseCard> {
         AccessibilityService.semanticButton(
           label:
               'Επιλογή ημερομηνίας αγοράς. Επιλεγμένη ημερομηνία: ${fmt.format(_selectedDate)}',
-          onPressed: pickDate,
+          onPressed: _isSaving ? null : pickDate,
           child: InkWell(
             borderRadius: BorderRadius.circular(12),
-            onTap: pickDate,
+            onTap: _isSaving ? null : pickDate,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
               decoration: BoxDecoration(
@@ -420,6 +459,40 @@ class _PurchaseCardState extends State<PurchaseCard> {
                 style: TypographyUI.bodySmall(
                   brightness,
                 ).copyWith(color: ColorsUI.getWarning(brightness)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOlderPurchaseNote(Brightness brightness) {
+    final primary = ColorsUI.getPrimary(brightness);
+    return Semantics(
+      liveRegion: true,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: primary.withValues(alpha: 0.07),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: primary.withValues(alpha: 0.25)),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(
+              child: Icon(
+                Icons.info_outline_rounded,
+                size: 16,
+                color: primary,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Καταχωρείται μόνο στο ιστορικό, η στάθμη δεν αλλάζει.',
+                style: TypographyUI.bodySmall(brightness),
               ),
             ),
           ],

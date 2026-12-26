@@ -274,6 +274,10 @@ class Demo {
         'externalErrorText: litersError',
         'saveError!',
       ],
+      'lib/presentation/screens/options/oil/purchase_delete_dialog.dart': [
+        'final deleteError = _deleteError;',
+        'key: _deleteErrorKey',
+      ],
       'lib/core/widgets/notification_edit_dialog.dart': [
         'errorText: _messageError',
         '_buildStopErrorText()',
@@ -300,6 +304,9 @@ class Demo {
     final editDialog = File(
       'lib/presentation/screens/options/oil/purchase_edit_dialog.dart',
     ).readAsStringSync();
+    final deleteDialog = File(
+      'lib/presentation/screens/options/oil/purchase_delete_dialog.dart',
+    ).readAsStringSync();
     final tags = File(
       'lib/presentation/screens/tags/tags_management_page.dart',
     ).readAsStringSync();
@@ -309,7 +316,6 @@ class Demo {
       'showWriteOutcome(',
       "action: 'αποθήκευσης αγοράς'",
       "action: 'διαγραφής αγοράς'",
-      "offlineBlocked('διαγραφή')",
     ]) {
       expect(history, contains(marker), reason: marker);
     }
@@ -318,6 +324,12 @@ class Demo {
       "offlineBlocked('αποθήκευση')",
     ]) {
       expect(editDialog, contains(marker), reason: marker);
+    }
+    for (final marker in const [
+      "actionError('διαγραφής αγοράς')",
+      "offlineBlocked('διαγραφή')",
+    ]) {
+      expect(deleteDialog, contains(marker), reason: marker);
     }
     expect(tags, contains("actionError('διαγραφής tag')"));
     expect(

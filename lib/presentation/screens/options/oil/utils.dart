@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 import 'package:family_economy/core/accessibility/accessibility_service.dart';
+import 'package:family_economy/core/data/user_doc_policy.dart';
+import 'package:family_economy/core/messaging/app_messenger.dart';
 import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/widgets/custom_currency_field.dart';
@@ -54,4 +57,34 @@ Widget buildNumberField({
       );
     },
   );
+}
+
+/// E174: κοινή εμφάνιση late σφάλματος εγγραφής αγοράς (add/edit/delete).
+///
+/// Χρησιμοποιεί τον τοπικό messenger (π.χ. modal sheet) όταν είναι mounted,
+/// αλλιώς τον root messenger. Το [action] μπαίνει στο `MessagePolicy.fromError`.
+void showLateWriteError({
+  required BuildContext context,
+  required Object error,
+  required String action,
+  ScaffoldMessengerState? localMessenger,
+  BuildContext? rootContext,
+  ScaffoldMessengerState? rootMessenger,
+}) {
+  final denied =
+      error is FirebaseException &&
+      UserDocPolicy.writeErrorKind(error.code) == WriteErrorKind.denied;
+  final text = denied
+      ? MessagePolicy.writeDenied
+      : MessagePolicy.fromError(error, action: action);
+  if (localMessenger != null &&
+      localMessenger.mounted &&
+      context.mounted) {
+    AppMessenger.error(context, text, messenger: localMessenger);
+  } else if (rootContext != null &&
+      rootContext.mounted &&
+      rootMessenger != null &&
+      rootMessenger.mounted) {
+    AppMessenger.error(rootContext, text, messenger: rootMessenger);
+  }
 }

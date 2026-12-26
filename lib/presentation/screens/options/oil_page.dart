@@ -279,56 +279,52 @@ class _OilPageState extends State<OilPage> {
     }
   }
 
-  OilPurchase _purchaseFromDoc(
-    QueryDocumentSnapshot<Map<String, dynamic>> doc,
-  ) {
-    final data = doc.data();
-    final rawDate = data['purchase_date'];
-    DateTime? date;
-    if (rawDate is String) {
-      date = DateTime.tryParse(rawDate);
-    } else if (rawDate is Timestamp) {
-      date = rawDate.toDate();
+  /// Διαβάζει το ιστορικό αγορών από τη cache· `null` σε σφάλμα/αδυναμία
+  /// ανάγνωσης (κανένα write).
+  Future<List<OilPurchase>?> _readPurchasesCache(String userId) async {
+    QuerySnapshot<Map<String, dynamic>> snapshot;
+    try {
+      snapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(userId)
+          .collection('oil_purchases')
+          .get(const GetOptions(source: Source.cache));
+    } catch (_) {
+      return null;
     }
-    return OilPurchase(
-      id: doc.id,
-      purchaseDate: date,
-      liters: (data['liters'] as num).toDouble(),
-      pricePerLiter: (data['price_per_liter'] as num).toDouble(),
-    );
+    try {
+      return snapshot.docs.map(purchaseFromDoc).toList();
+    } catch (_) {
+      return null;
+    }
   }
 
-  Future<void> _recalculateAvgCost(
-    String userId, {
-    double litersDelta = 0,
-  }) async {
-    final snapshot = await FirebaseFirestore.instance
-        .collection('users')
-        .doc(userId)
-        .collection('oil_purchases')
-        .orderBy('purchase_date', descending: true)
-        .get();
-
-    final purchases = snapshot.docs.map(_purchaseFromDoc).toList();
-    final fields = computeTankFields(
-      purchases: purchases,
-      currentLiters: _settings?.litersAtLastPurchase ?? 0,
-      litersDelta: litersDelta,
-      capacity: _calculator?.capacity ?? 0,
-    );
-
-    await FirebaseFirestore.instance
-        .collection('users')
-        .doc(userId)
-        .collection('settings')
-        .doc('oil_tank')
-        .set({
-          'avg_cost_per_liter': fields.avgCostPerLiter,
-          'liters_at_last_purchase': fields.litersAtLastPurchase,
-          'last_purchase_date':
-              fields.lastPurchaseDate?.toUtc().toIso8601String(),
-          'updated_at': FieldValue.serverTimestamp(),
-        }, SetOptions(merge: true));
+  /// E169/E173: γράφει τα 3 υπολογισμένα πεδία στο `oil_tank` μέσα στο batch
+  /// (merge αν υπάρχει doc, αλλιώς πλήρες createMap).
+  void _setTankFieldsInBatch(
+    WriteBatch batch,
+    DocumentReference<Map<String, dynamic>> tankRef,
+    TankSettings currentSettings,
+    OilTankFields fields,
+  ) {
+    if (_hasOilTankDoc) {
+      batch.set(tankRef, {
+        'avg_cost_per_liter': fields.avgCostPerLiter,
+        'liters_at_last_purchase': fields.litersAtLastPurchase,
+        'last_purchase_date':
+            fields.lastPurchaseDate?.toUtc().toIso8601String(),
+        'updated_at': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } else {
+      final createMap = currentSettings
+          .withComputedFields(
+            avgCostPerLiter: fields.avgCostPerLiter,
+            litersAtLastPurchase: fields.litersAtLastPurchase,
+            lastPurchaseDate: fields.lastPurchaseDate,
+          )
+          .toMap();
+      batch.set(tankRef, createMap, SetOptions(merge: true));
+    }
   }
 
   /// E169/E177: edit αγοράς με cache read + atomic batch (αγορά + oil_tank).
@@ -341,33 +337,16 @@ class _OilPageState extends State<OilPage> {
     required double newLiters,
     required void Function(Object error) onLateError,
   }) async {
-    if (_settings == null) return null;
+    final currentSettings = _settings;
+    if (currentSettings == null) return null;
 
-    QuerySnapshot<Map<String, dynamic>> snapshot;
-    try {
-      snapshot = await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .collection('oil_purchases')
-          .get(const GetOptions(source: Source.cache));
-    } catch (_) {
-      return null;
-    }
-
-    List<OilPurchase> before;
-    try {
-      before = snapshot.docs.map(_purchaseFromDoc).toList();
-    } catch (_) {
-      return null;
-    }
+    final before = await _readPurchasesCache(userId);
+    if (before == null) return null;
 
     if (!before.any((purchase) => purchase.id == docId)) return null;
 
     final delta = editLitersDelta(before, docId, newDate, newLiters);
     if (delta == null) return null;
-
-    final currentSettings = _settings;
-    if (currentSettings == null) return null;
 
     final after = before
         .map(
@@ -397,25 +376,57 @@ class _OilPageState extends State<OilPage> {
       'price_per_liter': newPrice,
       'liters': newLiters,
     });
-    final tankRef = userRef.collection('settings').doc('oil_tank');
-    if (_hasOilTankDoc) {
-      batch.set(tankRef, {
-        'avg_cost_per_liter': fields.avgCostPerLiter,
-        'liters_at_last_purchase': fields.litersAtLastPurchase,
-        'last_purchase_date':
-            fields.lastPurchaseDate?.toUtc().toIso8601String(),
-        'updated_at': FieldValue.serverTimestamp(),
-      }, SetOptions(merge: true));
-    } else {
-      final createMap = currentSettings
-          .withComputedFields(
-            avgCostPerLiter: fields.avgCostPerLiter,
-            litersAtLastPurchase: fields.litersAtLastPurchase,
-            lastPurchaseDate: fields.lastPurchaseDate,
-          )
-          .toMap();
-      batch.set(tankRef, createMap, SetOptions(merge: true));
-    }
+    _setTankFieldsInBatch(
+      batch,
+      userRef.collection('settings').doc('oil_tank'),
+      currentSettings,
+      fields,
+    );
+
+    return awaitWriteOutcome(
+      batch.commit(),
+      timeout: const Duration(seconds: 3),
+      onLateError: onLateError,
+    );
+  }
+
+  /// E173: delete αγοράς με cache read + atomic batch (delete + oil_tank).
+  /// Επιστρέφει `null` όταν δεν στάλθηκε τίποτα (cache/προετοιμασία).
+  Future<WriteOutcome?> _savePurchaseDelete(
+    String userId, {
+    required String docId,
+    required void Function(Object error) onLateError,
+  }) async {
+    final currentSettings = _settings;
+    if (currentSettings == null) return null;
+
+    final before = await _readPurchasesCache(userId);
+    if (before == null) return null;
+
+    if (!before.any((purchase) => purchase.id == docId)) return null;
+
+    final delta = deleteLitersDelta(before, docId);
+    if (delta == null) return null;
+
+    final after = before.where((purchase) => purchase.id != docId).toList();
+    final fields = computeTankFields(
+      purchases: after,
+      currentLiters: currentSettings.litersAtLastPurchase,
+      litersDelta: delta,
+      capacity: _calculator?.capacity ?? 0,
+    );
+
+    final userRef = FirebaseFirestore.instance
+        .collection('users')
+        .doc(userId);
+    final batch = FirebaseFirestore.instance.batch();
+    batch.delete(userRef.collection('oil_purchases').doc(docId));
+    _setTankFieldsInBatch(
+      batch,
+      userRef.collection('settings').doc('oil_tank'),
+      currentSettings,
+      fields,
+    );
 
     return awaitWriteOutcome(
       batch.commit(),
@@ -520,16 +531,47 @@ class _OilPageState extends State<OilPage> {
     });
   }
 
-  void _onPurchaseSaved(TankSettings updatedSettings) {
+  /// E174: εφαρμόζει μόνο τη νέα στάθμη· τα 3 υπολογισμένα πεδία τα φέρνει
+  /// ο listener του `oil_tank`.
+  void _onPurchaseSaved(double newHeight) {
+    if (!mounted || _settings == null) return;
     setState(() {
-      _settings = updatedSettings;
-      _calculator = TankCalculator(
-        type: updatedSettings.type,
-        dim1: updatedSettings.dim1,
-        dim2: updatedSettings.dim2,
-        dim3: updatedSettings.dim3,
-      );
+      _settings = _settings!.copyWith(currentHeight: newHeight);
     });
+  }
+
+  /// E174: επαναφορά στάθμης μετά από late error, μόνο αν δεν έχει αλλάξει
+  /// στο μεταξύ.
+  void _onPurchaseReverted(double previousHeight, double appliedHeight) {
+    if (!mounted || _settings == null) return;
+    if (_settings!.currentHeight != appliedHeight) return;
+    setState(() {
+      _settings = _settings!.copyWith(currentHeight: previousHeight);
+    });
+  }
+
+  Future<PurchaseSaveResult?> _savePurchaseAdd({
+    required String userId,
+    required DateTime purchaseDate,
+    required double pricePerLiter,
+    required double liters,
+    required double existingPrice,
+    required void Function(Object error) onLateError,
+  }) async {
+    final settings = _settings;
+    final calculator = _calculator;
+    if (settings == null || calculator == null) return null;
+    return savePurchaseAdd(
+      userId: userId,
+      settings: settings,
+      calculator: calculator,
+      hasOilTankDoc: _hasOilTankDoc,
+      purchaseDate: purchaseDate,
+      pricePerLiter: pricePerLiter,
+      liters: liters,
+      existingPrice: existingPrice,
+      onLateError: onLateError,
+    );
   }
 
   double get currentLiters =>
@@ -593,8 +635,8 @@ class _OilPageState extends State<OilPage> {
               ),
               builder: (_) => PurchaseHistorySheet(
                 userId: context.session.userId,
-                onRecalculateAvgCost: _recalculateAvgCost,
                 onSaveEdit: _savePurchaseEdit,
+                onDeletePurchase: _savePurchaseDelete,
               ),
             ),
             icon: const ExcludeSemantics(child: Icon(Icons.history_rounded)),
@@ -671,7 +713,8 @@ class _OilPageState extends State<OilPage> {
                               settings: _settings!,
                               calculator: _calculator!,
                               onPurchaseSaved: _onPurchaseSaved,
-                              recalculateAvgCost: _recalculateAvgCost,
+                              onPurchaseReverted: _onPurchaseReverted,
+                              onSavePurchase: _savePurchaseAdd,
                             ),
                             const SizedBox(height: 12),
                             ConsumptionCard(
