@@ -45,13 +45,13 @@ class TransactionsShowPage extends StatefulWidget {
   State<TransactionsShowPage> createState() => _TransactionsShowPageState();
 }
 
-final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey =
-    GlobalKey<ScaffoldMessengerState>();
-
 class _TransactionsShowPageState extends State<TransactionsShowPage> {
   // ============================================================
   // STATE VARIABLES
   // ============================================================
+
+  final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey =
+      GlobalKey<ScaffoldMessengerState>();
 
   List<Map<String, dynamic>> _transactions = [];
   bool _isLoading = true;

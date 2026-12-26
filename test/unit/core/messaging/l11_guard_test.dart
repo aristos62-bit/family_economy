@@ -297,6 +297,43 @@ class Demo {
     expect(violations, isEmpty, reason: violations.join('\n'));
   });
 
+  test('E161: καμία δεύτερη ανακοίνωση στο accounts_page', () {
+    final source = File(
+      'lib/presentation/screens/accounts/accounts_page.dart',
+    ).readAsStringSync();
+
+    expect(source, isNot(contains('AccessibilityService.announceError(')));
+    expect(source, isNot(contains('AccessibilityService.announceSuccess(')));
+    for (final text in const [
+      "'Σφάλμα διαγραφής λογαριασμού'",
+      "'Σφάλμα αρχειοθέτησης λογαριασμού'",
+      "'Σφάλμα επαναφοράς λογαριασμού'",
+    ]) {
+      expect(source, contains(text), reason: text);
+    }
+  });
+
+  test('E163: το messenger key ανήκει στο State', () {
+    final source = File(
+      'lib/presentation/screens/transactions/transactions_show_page.dart',
+    ).readAsStringSync();
+
+    expect(
+      RegExp(
+        r'^final GlobalKey<ScaffoldMessengerState>',
+        multiLine: true,
+      ).hasMatch(source),
+      isFalse,
+    );
+    expect(
+      RegExp(
+        r'^  final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey',
+        multiLine: true,
+      ).hasMatch(source),
+      isTrue,
+    );
+  });
+
   test('E162/E168: ορατά μηνύματα και offline έλεγχος', () {
     final history = File(
       'lib/presentation/screens/options/oil/purchase_history.dart',

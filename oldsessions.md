@@ -24,10 +24,10 @@
 
 | | |
 |---|---|
-| Έκδοση | **2.4.35+75** |
-| Τελευταίο κεφάλαιο | **145** — E181: late σφάλμα αγοράς μετά την αφαίρεση της κάρτας (root messenger) |
-| Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1439/1439** · rules emulator ✅ **151/151** (2.4.26+66) · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.18+58) · apk release ✅ (2.4.21+61) · apk debug ✅ (2.4.35+75) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.32+72) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.34+74) |
-| Επόμενη εκκρεμότητα | **E169** ✅ · **E173** ✅ · **E174** ✅ · **E177** ✅ · **E178–E180** ✅ FIXED (26/12/2026, `2.4.34+74`) · **E181** ✅ FIXED (26/12/2026, `2.4.35+75`) · **E128** 🚫 WITHDRAWN (21/12/2026) · απομένουν **AUD-006-R4** (Low) + **E161/E163** + **E175/E176** + λοιπά ανοιχτά στο `error_list.md` · «Μελλοντικά Features»: P4, F1 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
+| Έκδοση | **2.4.36+76** |
+| Τελευταίο κεφάλαιο | **146** — E161/E163: μία πηγή ανακοίνωσης & state-scoped messenger key |
+| Quality gates (τελευταία επιτυχής εκτέλεση ανά gate) | `flutter analyze` ✅ **No issues found** · `flutter test` ✅ **1441/1441** · rules emulator ✅ **151/151** (2.4.26+66) · stale-delete emulator ✅ · aud042 emulator ✅ · aud058 emulator ✅ · rules deploy ✅ (2.4.18+58) · apk release ✅ (2.4.21+61) · apk debug ✅ (2.4.36+76) · web ✅ (2.4.14+54) · chrome smoke ✅ (2.4.32+72) · Windows installer ✅ (2.4.12.52) · device test ✅ (2.4.36+76) |
+| Επόμενη εκκρεμότητα | **E169** ✅ · **E173** ✅ · **E174** ✅ · **E177** ✅ · **E178–E180** ✅ FIXED (26/12/2026, `2.4.34+74`) · **E181** ✅ FIXED (26/12/2026, `2.4.35+75`) · **E161/E163** ✅ FIXED (26/12/2026, `2.4.36+76`) · **E128** 🚫 WITHDRAWN (21/12/2026) · απομένουν **AUD-006-R4** (Low) + **E175/E176** + λοιπά ανοιχτά στο `error_list.md` · «Μελλοντικά Features»: P4, F1 & SEC-010 🔮 · SEC-008 🚫 WITHDRAWN (01/12/2026) |
 
 ## Κεφάλαια
 
@@ -178,6 +178,7 @@
 | 143 | 2026-12-26 | — | [E169/E177: atomic edit αγοράς πετρελαίου, listener υπολοίπου & timeout εγγραφής](oldsessions/143-e169-oil-edit-batch-listener.md) | E169/E177 ✅ FIXED (`2.4.33+73`): καθαρές `computeTankFields`/`editLitersDelta` (`avg_cost_calculator.dart`), `PurchaseEditDialog` (offline guard, disabled κατά save, inline σφάλματα, `WriteOutcome`), atomic `WriteBatch` (αγορά + `oil_tank`) με `awaitWriteOutcome` 3s + late error handler, listener `settings/oil_tank` μετά την επιτυχή `_loadSettings` μόνο για 3 πεδία + `_hasOilTankDoc`, `TankSettings` `includeComputedFields`/`withComputedFields`, `_saveSettings` χωρίς τα recalc πεδία· +28 tests (1403/1403), rules 151/151, analyze 0/0/0, apk debug `2.4.33+73`· Device test: POCO X3 ✅ (build 73) |
 | 144 | 2026-12-26 | — | [E173/E174: προσθήκη & διαγραφή αγοράς πετρελαίου (atomic, timeout, παλαιότερη αγορά)](oldsessions/144-e173-e174-oil-add-delete.md) | E173/E174/E178–E180 ✅ FIXED (`2.4.34+74`): `purchase_writes.dart` (`savePurchaseAdd` atomic batch + online get 3s + Web cache guard), `computePurchaseAdd`/`isOlderPurchaseDay`/`deleteLitersDelta`, `PurchaseCard` με injectable save/validation-before-saving/E180/rollback, `PurchaseDeleteDialog` + `_savePurchaseDelete` atomic batch, κοινός `showLateWriteError`· analyze 0/0/0, **1435/1435**, apk debug `2.4.34+74`· Device test: POCO X3 ✅ (build 74) |
 | 145 | 2026-12-26 | — | [E181: late σφάλμα αγοράς μετά την αφαίρεση της κάρτας (root messenger)](oldsessions/145-e181-late-error-unmounted-card.md) | E181 ✅ FIXED (`2.4.35+75`): `handleLateError` → `context: mounted ? context : rootContext`, `localMessenger: mounted ? localMessenger : null`· νέο widget test αφαίρεσης κάρτας πριν το late error· analyze 0/0/0, **1439/1439**, apk debug `2.4.35+75` |
+| 146 | 2026-12-26 | — | [E161/E163: μία πηγή ανακοίνωσης & state-scoped messenger key](oldsessions/146-e161-e163-messenger-announce.md) | E161/E163 ✅ FIXED (`2.4.36+76`): αφαίρεση 12 διπλών `announceSuccess/announceError` στο `accounts_page.dart` (το `AppMessenger` ανακοινώνει ήδη) + 3 ενοποιημένα μηνύματα σφάλματος· `_scaffoldMessengerKey` μέσα στο `_TransactionsShowPageState`· 2 νέοι guards· analyze 0/0/0, **1441/1441**, apk debug `2.4.36+76`· Device test: POCO X3 ✅ (build 76) |
 
 ## Έλεγχος συνέπειας
 

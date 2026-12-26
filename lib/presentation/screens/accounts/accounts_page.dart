@@ -752,7 +752,6 @@ class _AccountsPageState extends State<AccountsPage>
     if (_isOfflineConfirmed(context)) {
       const offlineMessage = 'Ο επανυπολογισμός απαιτεί σύνδεση στο internet';
       _showErrorSnack(context, offlineMessage);
-      AccessibilityService.announceError(offlineMessage);
       return;
     }
 
@@ -826,10 +825,8 @@ class _AccountsPageState extends State<AccountsPage>
 
                             if (outcome.isSuccess) {
                               _showSuccessSnack(context, message);
-                              AccessibilityService.announceSuccess(message);
                             } else {
                               _showErrorSnack(context, message);
-                              AccessibilityService.announceError(message);
                             }
                           },
                     style: ElevatedButton.styleFrom(
@@ -1383,9 +1380,6 @@ class _AccountsPageState extends State<AccountsPage>
         scaffoldContext,
         'Η διαγραφή λογαριασμού απαιτεί σύνδεση στο internet',
       );
-      AccessibilityService.announceError(
-        'Η διαγραφή λογαριασμού απαιτεί σύνδεση στο internet',
-      );
       return;
     }
 
@@ -1407,9 +1401,6 @@ class _AccountsPageState extends State<AccountsPage>
       if (!scaffoldContext.mounted) return;
       _showErrorSnack(
         scaffoldContext,
-        'Σφάλμα ανάγνωσης δεδομένων λογαριασμού',
-      );
-      AccessibilityService.announceError(
         'Σφάλμα ανάγνωσης δεδομένων λογαριασμού',
       );
       return;
@@ -1534,13 +1525,11 @@ class _AccountsPageState extends State<AccountsPage>
 
       if (!scaffoldContext.mounted) return;
       _showSuccessSnack(scaffoldContext, 'Ο λογαριασμός διαγράφηκε');
-      AccessibilityService.announceSuccess('Ο λογαριασμός διαγράφηκε');
     } catch (error) {
       DebugConfig.print('Delete account error: $error');
       if (!scaffoldContext.mounted) return;
 
-      _showErrorSnack(scaffoldContext, 'Σφάλμα Διαγραφής');
-      AccessibilityService.announceError('Σφάλμα διαγραφής λογαριασμού');
+      _showErrorSnack(scaffoldContext, 'Σφάλμα διαγραφής λογαριασμού');
     }
   }
 
@@ -1579,9 +1568,6 @@ class _AccountsPageState extends State<AccountsPage>
         if (!scaffoldContext.mounted) return;
         _showErrorSnack(
           scaffoldContext,
-          'Σφάλμα ανάγνωσης δεδομένων λογαριασμού',
-        );
-        AccessibilityService.announceError(
           'Σφάλμα ανάγνωσης δεδομένων λογαριασμού',
         );
         return;
@@ -1626,12 +1612,10 @@ class _AccountsPageState extends State<AccountsPage>
 
       if (!scaffoldContext.mounted) return;
       _showSuccessSnack(scaffoldContext, 'Ο λογαριασμός αρχειοθετήθηκε');
-      AccessibilityService.announceSuccess('Ο λογαριασμός αρχειοθετήθηκε');
     } catch (error) {
       DebugConfig.print('Archive account error: $error');
       if (!scaffoldContext.mounted) return;
-      _showErrorSnack(scaffoldContext, 'Σφάλμα Αρχειοθέτησης');
-      AccessibilityService.announceError('Σφάλμα αρχειοθέτησης λογαριασμού');
+      _showErrorSnack(scaffoldContext, 'Σφάλμα αρχειοθέτησης λογαριασμού');
     }
   }
 
@@ -1650,12 +1634,10 @@ class _AccountsPageState extends State<AccountsPage>
 
       if (!scaffoldContext.mounted) return;
       _showSuccessSnack(scaffoldContext, 'Ο λογαριασμός επανήλθε');
-      AccessibilityService.announceSuccess('Ο λογαριασμός επανήλθε');
     } catch (error) {
       DebugConfig.print('Restore account error: $error');
       if (!scaffoldContext.mounted) return;
-      _showErrorSnack(scaffoldContext, 'Σφάλμα Επαναφοράς');
-      AccessibilityService.announceError('Σφάλμα επαναφοράς λογαριασμού');
+      _showErrorSnack(scaffoldContext, 'Σφάλμα επαναφοράς λογαριασμού');
     }
   }
 

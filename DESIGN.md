@@ -61,7 +61,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 | Android SDK | 36.0.0 · platform `android-36` · build-tools 36.0.0 |
 | Gradle / AGP / Kotlin | **9.5.0 / 9.3.1 / 2.4.20** (βλ. §2.1) |
 | Visual Studio | Community **2026 18.1.1** · Windows SDK **10.0.26100.0**· ⚠️ με **2022 17.10.1** + SDK 10.0.22621.0 αποτυγχάνει (§2.5, §11 L33) |
-| App version | **`2.4.35+75`** (`pubspec.yaml`) |
+| App version | **`2.4.36+76`** (`pubspec.yaml`) |
 
 ### 1.2 Constraint vs resolved
 
@@ -131,7 +131,7 @@ git ls-files | Measure-Object      # τι είναι tracked
 #### 1.5.2 Single source of truth
 
 ```
-pubspec.yaml  (version: 2.4.35+75)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
+pubspec.yaml  (version: 2.4.36+76)       ← ΜΟΝΟ εδώ αλλάζει η έκδοση
    │
    ├── Android   build.gradle.kts  versionName/versionCode = flutter.*      (auto)
    ├── iOS/macOS Info.plist        $(FLUTTER_BUILD_NAME)/$(…NUMBER)         (auto)
@@ -563,9 +563,11 @@ lib/
 | Στοιχείο | Ρόλος |
 |---|---|
 | `core/utils/message_policy.dart` | Καθαρή πολιτική: `MessageKind` (success/info/warning/error), χρόνοι **3/3/5/6s**, semantic χρώματα + max-contrast foreground, πλάτος **560** σε οθόνες >600px, `fromError(e, action:)`, `fromProvider(message, action:)` (allowlist μόνο για τα γνωστά μηνύματα `TagsProvider`), `genericError`, `queuedMessage(isWeb, verification)` — Web queued warning **8s** χωρίς persist (AUD-047), `sessionExpired` (μήνυμα λήξης συνεδρίας, AUD-013) |
-| `core/messaging/app_messenger.dart` | Presenter: `success` / `info` / `warning` / `error`, προαιρετικό `actionLabel`+`onAction`, `persist`, `messenger:` για στοχευμένο `ScaffoldMessengerState`. Ουρά ανά messenger (`Expando`)· μη-persist αντικαθίσταται, persistent προστατεύεται. **E111:** μετά το `state.showSnackBar(...)` καλεί ρητά `AccessibilityService.announceLiveRegion(spec.text, assertive: kind == error || warning)` — μόνο ρητή ανακοίνωση, χωρίς δικό του `Semantics`/`liveRegion` wrapper (device-confirmed με TalkBack — §5.9). **E139:** `showWriteOutcome(result)` — κοινή εμφάνιση confirmed/queued/denied/failed/partial για budget writes (Web queued warning 8″ χωρίς persist) |
+| `core/messaging/app_messenger.dart` | Presenter: `success` / `info` / `warning` / `error`, προαιρετικό `actionLabel`+`onAction`, `persist`, `messenger:` για στοχευμένο `ScaffoldMessengerState`. Ουρά ανά messenger (`Expando`)· μη-persist αντικαθίσταται, persistent προστατεύεται. **E111:** μετά το `state.showSnackBar(...)` καλεί ρητά `AccessibilityService.announceLiveRegion(spec.text, assertive: kind == error || warning)` — μόνο ρητή ανακοίνωση, χωρίς δικό του `Semantics`/`liveRegion` wrapper (device-confirmed με TalkBack — §5.9). **E139:** `showWriteOutcome(result)` — κοινή εμφάνιση confirmed/queued/denied/failed/partial για budget writes (Web queued warning 8″ χωρίς persist). **E161:** στο `accounts_page.dart` οι `_show*Snack` είναι η μόνη πηγή ανακοίνωσης (κανένα επιπλέον `announceSuccess`/`announceError`). |
 | `core/errors/user_message_exception.dart` | `UserMessageException`: μήνυμα ασφαλές για χρήστη· οτιδήποτε άλλο → `MessagePolicy` generic |
-| Guard test | `test/unit/core/messaging/l11_guard_test.dart`: (1) κανένα `SnackBar(` έξω από το `app_messenger.dart`, (2) κανένα raw `$e`/`$error` σε UI sinks (taint tracking ανά αρχείο: πιάνει και `_error = e.toString(); Text(_error)`), εξαιρούνται σχόλια/logging/allowlist `MessagePolicy` και fixtures αυτοελέγχου (E82) |
+| Guard test | `test/unit/core/messaging/l11_guard_test.dart`: (1) κανένα `SnackBar(` έξω από το `app_messenger.dart`, (2) κανένα raw `$e`/`$error` σε UI sinks (taint tracking ανά αρχείο: πιάνει και `_error = e.toString(); Text(_error)`), εξαιρούνται σχόλια/logging/allowlist `MessagePolicy` και fixtures αυτοελέγχου (E82)· (3) **E161:** μηδέν `announceError(`/`announceSuccess(` στο `accounts_page.dart` + 3 ενιαία μηνύματα σφαλμάτων· (4) **E163:** το `_scaffoldMessengerKey` του `transactions_show_page.dart` δηλώνεται μέσα στο `_TransactionsShowPageState` (state-scoped, όχι top-level) |
+
+> **E163:** το `transactions_show_page.dart` κρατά τοπικό `ScaffoldMessenger` για απομόνωση της σελίδας, αλλά το `GlobalKey<ScaffoldMessengerState>` ανήκει πλέον στο `_TransactionsShowPageState` (κάθε mounted instance έχει δικό της messenger key/ουρά).
 
 | Μέτρηση | Τιμή |
 |---|---|
