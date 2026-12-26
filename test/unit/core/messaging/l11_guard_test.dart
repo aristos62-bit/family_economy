@@ -269,7 +269,7 @@ class Demo {
       'lib/core/widgets/tag_selector_widget.dart': [
         'errorText: nameError',
       ],
-      'lib/presentation/screens/options/oil/purchase_history.dart': [
+      'lib/presentation/screens/options/oil/purchase_edit_dialog.dart': [
         'externalErrorText: priceError',
         'externalErrorText: litersError',
         'saveError!',
@@ -297,18 +297,27 @@ class Demo {
     final history = File(
       'lib/presentation/screens/options/oil/purchase_history.dart',
     ).readAsStringSync();
+    final editDialog = File(
+      'lib/presentation/screens/options/oil/purchase_edit_dialog.dart',
+    ).readAsStringSync();
     final tags = File(
       'lib/presentation/screens/tags/tags_management_page.dart',
     ).readAsStringSync();
 
     for (final marker in const [
       'ScaffoldMessenger(',
-      "action: 'διαγραφής αγοράς'",
+      'showWriteOutcome(',
       "action: 'αποθήκευσης αγοράς'",
+      "action: 'διαγραφής αγοράς'",
       "offlineBlocked('διαγραφή')",
-      "offlineBlocked('αποθήκευση')",
     ]) {
       expect(history, contains(marker), reason: marker);
+    }
+    for (final marker in const [
+      "actionError('αποθήκευσης αγοράς')",
+      "offlineBlocked('αποθήκευση')",
+    ]) {
+      expect(editDialog, contains(marker), reason: marker);
     }
     expect(tags, contains("actionError('διαγραφής tag')"));
     expect(
@@ -320,6 +329,7 @@ class Demo {
       "announceError('Σφάλμα διαγραφής.')",
     ]) {
       expect(history, isNot(contains(removed)), reason: removed);
+      expect(editDialog, isNot(contains(removed)), reason: removed);
     }
   });
 

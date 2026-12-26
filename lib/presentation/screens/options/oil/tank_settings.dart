@@ -86,7 +86,7 @@ class TankSettings {
     );
   }
 
-  Map<String, dynamic> toMap() {
+  Map<String, dynamic> toMap({bool includeComputedFields = true}) {
     // Μετατροπή dimensionsByType σε Map<String, List<num>>
     final dimensionsMap = dimensionsByType.map((key, value) => MapEntry(key, value.map((e) => e).toList()));
 
@@ -102,22 +102,51 @@ class TankSettings {
       'last_order_liters': lastOrderLiters,
       'price_per_liter': pricePerLiter,
       'show_future_as_height': showFutureAsHeight,
-      'avg_cost_per_liter': avgCostPerLiter,
-      'liters_at_last_purchase': litersAtLastPurchase,
-      'last_purchase_date': lastPurchaseDate?.toUtc().toIso8601String(),
+      if (includeComputedFields) ...{
+        'avg_cost_per_liter': avgCostPerLiter,
+        'liters_at_last_purchase': litersAtLastPurchase,
+        'last_purchase_date': lastPurchaseDate?.toUtc().toIso8601String(),
+      },
       'last_usage_end_date': lastUsageEndDate?.toUtc().toIso8601String(),
       'dimensions_by_type': dimensionsMap,
       'updated_at': FieldValue.serverTimestamp(),
     };
   }
 
-  Future<void> save(String userId) async {
+  Future<void> save(
+    String userId, {
+    bool includeComputedFields = true,
+  }) async {
     await FirebaseFirestore.instance
         .collection('users')
         .doc(userId)
         .collection('settings')
         .doc('oil_tank')
-        .set(toMap(), SetOptions(merge: true));
+        .set(toMap(includeComputedFields: includeComputedFields), SetOptions(merge: true));
+  }
+
+  /// Ρητή ενημέρωση των 3 υπολογισμένων πεδίων (επιτρέπει `lastPurchaseDate:
+  /// null`, που το `copyWith` δεν μπορεί να μηδενίσει).
+  TankSettings withComputedFields({
+    required double avgCostPerLiter,
+    required double litersAtLastPurchase,
+    required DateTime? lastPurchaseDate,
+  }) {
+    return TankSettings(
+      type: type,
+      dim1: dim1,
+      dim2: dim2,
+      dim3: dim3,
+      currentHeight: currentHeight,
+      lastOrderLiters: lastOrderLiters,
+      pricePerLiter: pricePerLiter,
+      showFutureAsHeight: showFutureAsHeight,
+      avgCostPerLiter: avgCostPerLiter,
+      litersAtLastPurchase: litersAtLastPurchase,
+      lastPurchaseDate: lastPurchaseDate,
+      lastUsageEndDate: lastUsageEndDate,
+      dimensionsByType: dimensionsByType,
+    );
   }
   TankSettings copyWith({
     TankType? type,

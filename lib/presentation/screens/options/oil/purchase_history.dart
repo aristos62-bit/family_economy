@@ -4,23 +4,35 @@ import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import 'package:family_economy/core/services/connectivity_service.dart';
 import 'package:family_economy/core/theme/ui_tokens.dart';
-import 'package:family_economy/core/accessibility/accessibility_service.dart';
+import 'package:family_economy/core/data/user_doc_policy.dart';
 import 'package:family_economy/core/messaging/app_messenger.dart';
-import 'package:family_economy/core/utils/amount_parser.dart';
 import 'package:family_economy/core/utils/currency_formatter.dart';
 import 'package:family_economy/core/utils/message_policy.dart';
 import 'package:family_economy/core/utils/number_display.dart';
-import 'utils.dart' as oil_utils;
+import 'package:family_economy/core/utils/write_outcome.dart';
+import 'purchase_edit_dialog.dart';
+
+typedef SavePurchaseEditCallback =
+    Future<WriteOutcome?> Function(
+      String userId, {
+      required String docId,
+      required DateTime newDate,
+      required double newPrice,
+      required double newLiters,
+      required void Function(Object error) onLateError,
+    });
 
 class PurchaseHistorySheet extends StatelessWidget {
   final String userId;
   final Future<void> Function(String userId, {double litersDelta})
   onRecalculateAvgCost;
+  final SavePurchaseEditCallback onSaveEdit;
 
   const PurchaseHistorySheet({
     super.key,
     required this.userId,
     required this.onRecalculateAvgCost,
+    required this.onSaveEdit,
   });
 
   @override
@@ -214,11 +226,9 @@ class PurchaseHistorySheet extends StatelessWidget {
                                 onPressed: () => _showEditPurchaseDialog(
                                   context,
                                   docId: doc.id,
-                                  userId: userId,
                                   currentDate: date,
                                   currentPrice: price,
                                   currentLiters: liters,
-                                  isLatest: i == 0,
                                 ),
                               ),
                               IconButton(
@@ -257,263 +267,66 @@ class PurchaseHistorySheet extends StatelessWidget {
     );
   }
 
-  void _showEditPurchaseDialog(
+  Future<void> _showEditPurchaseDialog(
     BuildContext context, {
     required String docId,
-    required String userId,
     required DateTime currentDate,
     required double currentPrice,
     required double currentLiters,
-    required bool isLatest,
-  }) {
-    final brightness = context.brightness;
-    final fmt = DateFormat('dd/MM/yyyy');
-    final priceCtrl = TextEditingController(
-      text: CurrencyFormatter.formatForInput(
-        currentPrice,
-        decimalDigits: 4,
-        trimTrailingZeros: true,
-      ),
-    );
-    final litersCtrl = TextEditingController(
-      text: CurrencyFormatter.formatForInput(
-        currentLiters,
-        decimalDigits: 3,
-        trimTrailingZeros: true,
-      ),
-    );
-    DateTime editDate = currentDate;
-    bool isSaving = false;
-    String? priceError;
-    String? litersError;
-    String? saveError;
+  }) async {
+    final localMessenger = ScaffoldMessenger.maybeOf(context);
+    final rootContext = Navigator.of(context).context;
+    final rootMessenger = ScaffoldMessenger.maybeOf(rootContext);
 
-    showDialog(
-      context: context,
-      builder: (dialogCtx) {
-        return StatefulBuilder(
-          builder: (ctx, setDialogState) {
-            Future<void> pickEditDate() async {
-              final picked = await showDatePicker(
-                context: ctx,
-                initialDate: editDate.toLocal(),
-                firstDate: DateTime(2000),
-                lastDate: DateTime.now(),
-                helpText: 'Ημερομηνία αγοράς',
-                cancelText: 'Άκυρο',
-                confirmText: 'Επιλογή',
-              );
-              if (picked != null) {
-                setDialogState(() => editDate = picked);
-              }
-            }
-
-            return AlertDialog(
-              title: Row(
-                children: [
-                  ExcludeSemantics(
-                    child: Icon(
-                      Icons.edit_rounded,
-                      color: ColorsUI.getPrimary(brightness),
-                      size: 22,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  const Expanded(child: Text('Επεξεργασία Αγοράς')),
-                ],
-              ),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    AccessibilityService.semanticButton(
-                      label: 'Ημερομηνία: ${fmt.format(editDate.toLocal())}',
-                      onPressed: pickEditDate,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: pickEditDate,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
-                          ),
-                          decoration: BoxDecoration(
-                            border: Border.all(
-                              color: ColorsUI.getBorder(brightness),
-                            ),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Row(
-                            children: [
-                              ExcludeSemantics(
-                                child: Icon(
-                                  Icons.calendar_today_rounded,
-                                  size: 16,
-                                  color: ColorsUI.getPrimary(brightness),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                fmt.format(editDate.toLocal()),
-                                style: TypographyUI.bodyMedium(brightness),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    oil_utils.buildNumberField(
-                      label: 'Τιμή (€/λίτρο)',
-                      controller: priceCtrl,
-                      icon: Icons.euro_rounded,
-                      policy: AmountFieldPolicy.pricePerLiter,
-                      externalErrorText: priceError,
-                      onResult: (_) {
-                        if (priceError != null) {
-                          setDialogState(() => priceError = null);
-                        }
-                      },
-                      onEditingComplete: () => {},
-                    ),
-                    const SizedBox(height: 12),
-                    oil_utils.buildNumberField(
-                      label: 'Λίτρα',
-                      controller: litersCtrl,
-                      icon: Icons.local_gas_station_rounded,
-                      policy: AmountFieldPolicy.liters,
-                      externalErrorText: litersError,
-                      onResult: (_) {
-                        if (litersError != null) {
-                          setDialogState(() => litersError = null);
-                        }
-                      },
-                      onEditingComplete: () => {},
-                    ),
-                    if (saveError != null) ...[
-                      const SizedBox(height: 8),
-                      Text(
-                        saveError!,
-                        style: TypographyUI.bodySmall(
-                          brightness,
-                        ).copyWith(color: ColorsUI.getError(brightness)),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(dialogCtx),
-                  child: const Text('Άκυρο'),
-                ),
-                ElevatedButton(
-                  onPressed: isSaving
-                      ? null
-                      : () async {
-                          final newPrice = oil_utils.parseOilPrice(
-                            priceCtrl.text,
-                          );
-                          final newLiters = oil_utils.parseOilLiters(
-                            litersCtrl.text,
-                          );
-                          if (newPrice == null || newLiters == null) {
-                            const priceMessage =
-                                'Συμπληρώστε έγκυρη τιμή.';
-                            const litersMessage =
-                                'Συμπληρώστε έγκυρα λίτρα.';
-                            setDialogState(() {
-                              priceError = newPrice == null
-                                  ? priceMessage
-                                  : null;
-                              litersError = newLiters == null
-                                  ? litersMessage
-                                  : null;
-                              saveError = null;
-                            });
-                            AccessibilityService.announceError(
-                              newPrice == null && newLiters == null
-                                  ? 'Συμπληρώστε έγκυρη τιμή και λίτρα.'
-                                  : (newPrice == null
-                                        ? priceMessage
-                                        : litersMessage),
-                            );
-                            return;
-                          }
-
-                          if (ctx.read<ConnectivityService>().isOffline) {
-                            final message = MessagePolicy.offlineBlocked('αποθήκευση');
-                            setDialogState(() => saveError = message);
-                            AccessibilityService.announceError(message);
-                            return;
-                          }
-
-                          setDialogState(() {
-                            isSaving = true;
-                            saveError = null;
-                          });
-                          var saved = false;
-                          try {
-                            await FirebaseFirestore.instance
-                                .collection('users')
-                                .doc(userId)
-                                .collection('oil_purchases')
-                                .doc(docId)
-                                .update({
-                                  'purchase_date': editDate
-                                      .toUtc()
-                                      .toIso8601String(),
-                                  'price_per_liter': newPrice,
-                                  'liters': newLiters,
-                                });
-                            saved = true;
-                            await onRecalculateAvgCost(
-                              userId,
-                              litersDelta: isLatest
-                                  ? newLiters - currentLiters
-                                  : 0,
-                            );
-                            if (context.mounted) {
-                              Navigator.pop(dialogCtx);
-                              AppMessenger.success(
-                                context,
-                                'Η αγορά ενημερώθηκε.',
-                              );
-                            }
-                          } catch (e) {
-                            final message = saved
-                                ? 'Η αγορά αποθηκεύτηκε, αλλά δεν ενημερώθηκε το μέσο κόστος. Πατήστε ξανά «Αποθήκευση».'
-                                : MessagePolicy.fromError(
-                                    e,
-                                    action: 'αποθήκευσης αγοράς',
-                                  );
-                            if (ctx.mounted) {
-                              setDialogState(() {
-                                isSaving = false;
-                                saveError = message;
-                              });
-                              AccessibilityService.announceError(message);
-                            }
-                          }
-                        },
-                  child: isSaving
-                      ? SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: ExcludeSemantics(
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: ColorsUI.getOnPrimary(brightness),
-                            ),
-                          ),
-                        )
-                      : const Text('Αποθήκευση'),
-                ),
-              ],
-            );
-          },
+    void showLateError(Object error) {
+      final denied =
+          error is FirebaseException &&
+          UserDocPolicy.writeErrorKind(error.code) == WriteErrorKind.denied;
+      final text = denied
+          ? MessagePolicy.writeDenied
+          : MessagePolicy.fromError(error, action: 'αποθήκευσης αγοράς');
+      if (localMessenger != null &&
+          localMessenger.mounted &&
+          context.mounted) {
+        AppMessenger.error(
+          context,
+          text,
+          messenger: localMessenger,
         );
-      },
+      } else if (rootMessenger != null && rootMessenger.mounted) {
+        AppMessenger.error(rootContext, text, messenger: rootMessenger);
+      }
+    }
+
+    final outcome = await showDialog<WriteOutcome?>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => PurchaseEditDialog(
+        docId: docId,
+        initialDate: currentDate,
+        initialPrice: currentPrice,
+        initialLiters: currentLiters,
+        onSaveEdit: ({
+          required docId,
+          required newDate,
+          required newPrice,
+          required newLiters,
+        }) => onSaveEdit(
+          userId,
+          docId: docId,
+          newDate: newDate,
+          newPrice: newPrice,
+          newLiters: newLiters,
+          onLateError: showLateError,
+        ),
+      ),
+    );
+    if (!context.mounted || outcome == null) return;
+    AppMessenger.showWriteOutcome(
+      context,
+      WriteOutcomeResult.single(outcome),
+      successText: 'Η αγορά ενημερώθηκε.',
+      failureAction: 'αποθήκευσης αγοράς',
     );
   }
 

@@ -33,6 +33,7 @@ Widget buildNumberField({
   AmountFieldPolicy policy = AmountFieldPolicy.dimension,
   String? externalErrorText,
   ValueChanged<AmountParseResult>? onResult,
+  bool enabled = true,
 }) {
   return CustomCurrencyField(
     controller: controller,
@@ -43,6 +44,7 @@ Widget buildNumberField({
     prefixIcon: icon,
     externalErrorText: externalErrorText,
     onResult: onResult,
+    enabled: enabled,
     textInputAction: TextInputAction.done,
     onEditingComplete: () {
       onEditingComplete();
